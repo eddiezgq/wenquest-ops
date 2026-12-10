@@ -12,11 +12,8 @@ name: Deploy to the WenQuest server in China
 # project lead); without them nothing happens. The site's name comes from the WenQuest platform's SITE_DOMAIN on the
 # server (qms.<domain> and qms-erp.<domain>), or from the repository variable CN_QMS_DOMAIN.
 # The DeepSeek key and the owner's password are set on the server by the project lead, never here.
+# ADR-0032 (2026-12-09): no more automatic deploys after Images; the ERP is a download now. Manual only.
 on:
-  workflow_run:
-    workflows: [Images]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

@@ -1,0 +1,82 @@
+# Remove WenQuest Ops (the quality ERP) from a server — ADR-0032 (project lead 2026-12-09: "erp 删掉", "erp 改为下载";
+# "没数据"; "美国一样"). The ERP becomes a download that a company installs on its own machine; the servers keep only
+# the learning platform. This removes, on the chosen server:
+#   - the cron lines this repository installed (daily backup, pilot-runner, demo-reset);
+#   - every compose project of the installation: the shared demo (qms, or the one found by the qms-demo-edge container)
+#     and each pilot company under qms-tenants (qms-<id>), with their containers, networks and VOLUMES (no undo);
+#   - the installation folders, and the images this repository put in the server's registry are left to the
+#     WenQuest registry clean-up (server-check slim).
+# Manual only. Type the server name again in "confirm" to run.
+name: Teardown
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "cn or us"
+        type: choice
+        options: [cn, us]
+      confirm:
+        description: "Type the server name again (cn / us) to remove the ERP there; anything else only lists what would go"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  teardown:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CN_HOST: ${{ secrets.CN_DEPLOY_HOST }}
+      US_HOST: ${{ secrets.US_DEPLOY_HOST }}
+      SERVER: ${{ github.event.inputs.server }}
+      CONFIRM: ${{ github.event.inputs.confirm }}
+    steps:
+      - name: Set up SSH
+        run: |
+          if [ "$SERVER" = cn ]; then HOST=$CN_HOST; KEY='${{ secrets.CN_DEPLOY_SSH_KEY }}'; else HOST=$US_HOST; KEY='${{ secrets.US_DEPLOY_SSH_KEY }}'; fi
+          [ -n "$HOST" ] || { echo "::error::no host secret for $SERVER"; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 "$HOST" > ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host srv\n  HostName %s\n  User deploy\n  ServerAliveInterval 30\n  ServerAliveCountMax 6\n' "$HOST" > ~/.ssh/config
+          ssh srv 'echo connected; df -h / | tail -1'
+      - name: Remove (or list) the ERP
+        run: |
+          [ "$CONFIRM" = "$SERVER" ] && DO=1 || DO=0
+          echo "remove: $DO"
+          ssh srv "DO=$DO bash -s" <<'SH'
+          set -u
+          run() { echo "+ $*"; [ "$DO" = 1 ] && "$@"; }
+          # where the shared demo was installed: the folder the qms-demo-edge container was started from
+          main=$(docker inspect qms-demo-edge --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}' 2>/dev/null)
+          [ -n "$main" ] || for d in /opt/wenquest/qms /opt/qms /opt/wqo; do [ -f "$d/docker-compose.yml" ] && main=$d && break; done
+          echo "installation: ${main:-none}"
+          tenants=$(dirname "${main:-/opt/wenquest/qms}")/qms-tenants
+          echo "== cron"
+          crontab -l 2>/dev/null | grep -E "qms.*backup.sh|pilot-runner.sh|demo-reset.sh" || echo "(none)"
+          if [ "$DO" = 1 ]; then
+            { crontab -l 2>/dev/null | grep -vE "qms.*backup.sh|pilot-runner.sh|demo-reset.sh" || true; } | crontab -
+          fi
+          echo "== compose projects"
+          projects=$(docker ps -a --format '{{ .Label "com.docker.compose.project" }}' | sort -u | grep -E '^(qms|wqo)(-|$)' || true)
+          echo "$projects"
+          for p in $projects; do
+            wd=$(docker ps -a --filter "label=com.docker.compose.project=$p" --format '{{ .Label "com.docker.compose.project.working_dir" }}' | head -1)
+            echo "-- $p ($wd)"
+            ids=$(docker ps -aq --filter "label=com.docker.compose.project=$p")
+            vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$p")
+            nets=$(docker network ls -q --filter "label=com.docker.compose.project=$p")
+            echo "   containers $(echo $ids | wc -w), volumes: $(echo $vols)"
+            [ -n "$ids" ] && run docker rm -f $ids >/dev/null
+            [ -n "$vols" ] && run docker volume rm $vols >/dev/null
+            [ -n "$nets" ] && run docker network rm $nets >/dev/null
+          done
+          echo "== folders"
+          for d in "$main" "$tenants"; do [ -n "$d" ] && [ -d "$d" ] && { du -sh "$d"; run rm -rf "$d"; }; done
+          [ "$DO" = 1 ] && docker image prune -af >/dev/null 2>&1
+          echo "== after"; df -h / | tail -1
+          docker ps -a --format '{{ .Names }}' | grep -E '^(qms|wqo)' || echo "no ERP containers left"
+          SH
