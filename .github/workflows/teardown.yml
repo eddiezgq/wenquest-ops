@@ -47,6 +47,7 @@ jobs:
         run: |
           [ "$CONFIRM" = "$SERVER" ] && DO=1 || DO=0
           echo "remove: $DO"
+          # shellcheck disable=SC2029   # DO is meant to expand here, before ssh
           ssh srv "DO=$DO bash -s" <<'SH'
           set -u
           run() { echo "+ $*"; [ "$DO" = 1 ] && "$@"; }
