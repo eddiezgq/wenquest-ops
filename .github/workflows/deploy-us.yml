@@ -13,11 +13,8 @@ name: Deploy to the WenQuest server in the US
 # Needs the secrets US_DEPLOY_HOST and US_DEPLOY_SSH_KEY (a key only for this repository, made on the server by the
 # project lead for the user deploy); without them nothing happens. The site's name comes from the WenQuest
 # platform's SITE_DOMAIN on the server (qms.<domain> and qms-erp.<domain>), or the repository variable US_QMS_DOMAIN.
+# ADR-0032 (2026-12-09): no more automatic deploys after Images; the ERP is a download now. Manual only.
 on:
-  workflow_run:
-    workflows: [Images]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       host:
