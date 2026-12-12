@@ -21,11 +21,12 @@
 #                       Caddy is qms-demo-edge on the external network qms-edge
 #   --small             memory limits on every container, about 2.4 GB in all (ADR-0024)
 #   --project NAME      the compose project name (default wqo; qms on the WenQuest server)
+#   --keep-days N       keep the nightly backups this many days (default 14; ADR-0034 34c)
 # --china, --mirror, --edge, --small and --project are kept in .env: running again needs only the other options.
 # The first owner in the manifest gets a password: from WQO_OWNER_PASSWORD, or asked for when run in a terminal.
 . "$(dirname "$0")/lib.sh"
 
-MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
+IMAGE_GIVEN=0 KEEP_DAYS="" MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --modules) MODS=$2; shift 2 ;;
@@ -34,7 +35,7 @@ while [ $# -gt 0 ]; do
         --erp-domain) ERP_DOMAIN=$2; shift 2 ;;
         --email) EMAIL=$2; shift 2 ;;
         --tls-internal) TLS_INTERNAL=1; shift ;;
-        --image) TAG=$2; shift 2 ;;
+        --image) TAG=$2; IMAGE_GIVEN=1; shift 2 ;;
         --no-pull) PULL=0; shift ;;
         --registry-token) REG_TOKEN=$2; shift 2 ;;
         --china) CHINA=1; shift ;;
@@ -42,7 +43,8 @@ while [ $# -gt 0 ]; do
         --edge) EDGE=1; shift ;;
         --small) SMALL=1; shift ;;
         --project) PROJ=$2; shift 2 ;;
-        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+        --keep-days) KEEP_DAYS=$2; shift 2 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
@@ -109,17 +111,25 @@ if [[ ":$files:" != *:docker-compose.edge.yml:* ]]; then   # without ERPNext Cad
     if has_erp; then envset WQO_CADDYFILE Caddyfile; else envset WQO_CADDYFILE Caddyfile.quality; fi
 fi
 [ -n "$MIRROR" ] || MIRROR=$(envval WQO_MIRROR)      # running again keeps the registry chosen the first time
+# the hub image: WQO_HUB_IMAGE from the caller, else --image, else what this installation already runs (running again
+# must not switch it to "latest": an upgrade is upgrade.sh's job), else the registry's image of the release or latest
+hub_image() {
+    local keep; keep=$(envval WQO_HUB_IMAGE)
+    if [ -n "${WQO_HUB_IMAGE:-}" ]; then printf '%s' "$WQO_HUB_IMAGE"
+    elif [ "$IMAGE_GIVEN" = 0 ] && [ -n "$keep" ]; then printf '%s' "$keep"
+    else printf '%s/wenquest-ops-hub:%s' "$1" "$TAG"; fi
+}
 if [ -n "$MIRROR" ]; then
     envset WQO_MIRROR "$MIRROR"
     # the same images under one registry (images.yml copies them); the names keep their tags
-    envset WQO_HUB_IMAGE "${WQO_HUB_IMAGE:-$MIRROR/wenquest-ops-hub:$TAG}"
+    envset WQO_HUB_IMAGE "$(hub_image "$MIRROR")"
     envset WQO_ERP_IMAGE "$MIRROR/erpnext:v16.34.1"
     envset WQO_CADDY_IMAGE "$MIRROR/caddy:2.10-alpine"
     envset WQO_DB_IMAGE "$MIRROR/postgres:16-alpine"
     envset WQO_MARIADB_IMAGE "$MIRROR/mariadb:11.8"
     envset WQO_REDIS_IMAGE "$MIRROR/redis:6.2-alpine"
 else
-    envset WQO_HUB_IMAGE "${WQO_HUB_IMAGE:-ghcr.io/eddiezgq/wenquest-ops-hub:$TAG}"
+    envset WQO_HUB_IMAGE "$(hub_image ghcr.io/eddiezgq)"
 fi
 if [ "$CHINA" = 1 ]; then envset WQO_DEPLOYMENT cn; fi
 for k in WQO_DB_PASSWORD WQO_SECRET WQO_ERP_SSO_SECRET ERP_DB_ROOT_PASSWORD; do
@@ -219,7 +229,23 @@ if [ "$has_pw" != 1 ]; then
     fi
 fi
 
+if [ -n "$KEEP_DAYS" ]; then
+    [[ "$KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || die "--keep-days is a whole number of days"
+    envset WQO_KEEP_DAYS "$KEEP_DAYS"
+fi
 "$WD/backup.sh" >/dev/null && log "First backup done (backups/)"
+# every night at 02:30 (ADR-0034 34c); one line per installation, so running again does not add another
+line="30 2 * * * $WD/backup.sh >> $WD/backups/backup.log 2>&1"
+days=$(envval WQO_KEEP_DAYS); days=${days:-14}
+if [ -w /etc/cron.d ]; then
+    printf '%s\n' "${line/\* \* \* /* * * root }" > "/etc/cron.d/wenquest-ops-backup-$(project)"
+    log "Nightly backup at 02:30: /etc/cron.d/wenquest-ops-backup-$(project) (kept $days days)"
+elif command -v crontab >/dev/null; then
+    { crontab -l 2>/dev/null | grep -vF "$WD/backup.sh" || true; echo "$line"; } | crontab -
+    log "Nightly backup at 02:30 (your crontab; kept $days days)"
+else
+    log "note: no cron on this machine; run $WD/backup.sh every day (docs/ops/README.md, Backup)"
+fi
 envset WQO_INSTALLED "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "Installed:"
 log "  WenQuest Ops  https://$DOMAIN (sign in as the owner in company.yaml)"

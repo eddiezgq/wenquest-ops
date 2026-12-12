@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Restore from a backup: ./restore.sh backups/wqo-<time>.tar.gz [--yes]
+# Restore from a backup: ./restore.sh backups/wqo-<time>.tar.gz | latest | YYYY-MM-DD [--yes]
+#   a date restores the newest backup made that day (ADR-0034 34c); ./restore.sh --list shows them
 # Restores the hub database, the document library files and ERPNext. The configuration in the backup (.env, company manifest) is unpacked into
 # backups/restore-<time>/ for comparison and is NOT copied over the current one.
 . "$(dirname "$0")/lib.sh"
-arg=${1:?usage: ./restore.sh backups/wqo-<time>.tar.gz [--yes]}
+arg=${1:?usage: ./restore.sh backups/wqo-<time>.tar.gz | latest | YYYY-MM-DD [--yes]}
+if [ "$arg" = --list ]; then ls -1t backups/wqo-*.tar.gz 2>/dev/null || echo "no backups yet"; exit 0; fi
+picked=$(pick_backup "$arg")
+[ -n "$picked" ] || die "no backup for $arg (./restore.sh --list shows them)"
+[ "$picked" = "$arg" ] || log "Restoring $picked"
+arg=$picked
 f=$(abspath "$arg")
 [ -f "$f" ] || f="$WD/$arg"              # also accept a path relative to the install directory
 [ -f "$f" ] || die "no such backup: $arg"

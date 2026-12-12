@@ -147,27 +147,29 @@ in your calendar.
 ### Backup
 
 `backup.sh` writes `backups/wqo-<time>.tar.gz` with the WenQuest Ops database, the document library files, the
-ERPNext database and files,
-`.env` and the company manifest, and keeps the newest 14 (`WQO_KEEP`). Schedule it daily:
-
-```bash
-echo "30 2 * * * root /opt/wenquest-ops/backup.sh" > /etc/cron.d/wenquest-ops-backup
-```
+ERPNext database and files (when ERPNext is installed), `.env` and the company manifest. `install.sh` schedules it
+every night at 02:30 (`/etc/cron.d/wenquest-ops-backup-<project>` when run as root, else the user's crontab; log in
+`backups/backup.log`). Backups older than 14 days are deleted, the newest is always kept: change the days with
+`install.sh --keep-days N` (or `WQO_KEEP_DAYS` in `.env`); `WQO_KEEP` still limits the number of files.
 
 Set `WQO_BACKUP_COPY_TO=/mnt/offsite` to copy each backup to a second location. A backup contains passwords:
 store it like one.
 
 ### Restore
 
-`restore.sh backups/wqo-<time>.tar.gz` asks for confirmation (or pass `--yes`), then restores both databases, the
-document library files and the ERPNext files. The configuration inside the backup is unpacked into `backups/restore-<time>/` for comparison and is
-not copied over the current `.env`.
+`restore.sh --list` shows the backups. `restore.sh 2026-12-10` restores the newest backup of that day, `restore.sh
+latest` the newest of all, or give the file. It asks for confirmation (or pass `--yes`), then restores the
+WenQuest Ops database, the document library files and ERPNext. The configuration inside the backup is unpacked into
+`backups/restore-<time>/` for comparison and is not copied over the current `.env`.
 
 ### Upgrade
 
-`upgrade.sh` backs up first, pulls the new image and restarts. With `--company` it checks the new manifest first
-(nothing changes if it has errors) and then creates new warehouses, departments and addresses. The company name,
-currency and time zone are fixed at installation.
+`upgrade.sh [tag]` backs up first, pulls the new image and restarts; the hub migrates its database when it starts.
+If the new version is not healthy within 5 minutes (`WQO_UPGRADE_WAIT` checks, 5 s apart), it goes back by itself:
+the previous image, the company manifest, and the database and files from the backup taken just before; it then
+says that the upgrade failed. With `--company` it checks the new manifest first (nothing changes if it has errors)
+and then creates new warehouses, departments and addresses. The company name, currency and time zone are fixed at
+installation.
 
 ### ERPNext sync
 

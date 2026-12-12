@@ -398,10 +398,43 @@ jobs:
           "$RUNNER_TEMP/pw/bin/playwright" install --with-deps --only-shell chromium
           "$RUNNER_TEMP/pw/bin/python" -I .github/scripts/smoke_modules.py https://ops.localtest.me dana@demo.example \
             Ci-owner-pass-2026 ${{ matrix.modules }}
+      - name: Nightly backup scheduled; back up, change, restore; a failed upgrade rolls back (ADR-0034 34c)
+        if: matrix.modules == 'quality'
+        run: |
+          exec > >(tee "$RUNNER_TEMP/upgrade.log") 2>&1
+          set -x -o pipefail
+          R=(--resolve ops.localtest.me:443:127.0.0.1)
+          crontab -l | grep -F "$WQO_DIR/backup.sh"
+          login() { curl -fsk "${R[@]}" -c jar -H 'content-type: application/json' \
+                      -d '{"email":"dana@demo.example","password":"Ci-owner-pass-2026"}' https://ops.localtest.me/api/login >/dev/null; }
+          add() { curl -fsk "${R[@]}" -b jar -H 'content-type: application/json' -d "{\"rows\":[{\"code\":\"$1\"}]}" \
+                    https://ops.localtest.me/api/masterdata/item; }
+          codes() { curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/masterdata/item \
+                      | python3 -c "import json,sys; print(' '.join(r['code'] for r in json.load(sys.stdin)['rows']))"; }
+          healthy() { for _ in $(seq 1 30); do curl -fsk "${R[@]}" https://ops.localtest.me/api/health >/dev/null && return 0; sleep 5; done; return 1; }
+          login
+          b=$("$WQO_DIR/backup.sh" | tail -n 1); echo "backup: $b"
+          add AFTER-BACKUP
+          "$WQO_DIR/restore.sh" "$(date +%F)" --yes | tee restore.out     # by date: today's newest is the one above
+          grep -qF "Restoring $b" restore.out
+          healthy; login
+          c=$(codes); echo "$c"
+          [[ " $c " == *" BOLT-M8 "* && " $c " != *" AFTER-BACKUP "* ]]
+          add BEFORE-UPGRADE
+          printf 'FROM wenquest-ops-hub:ci\nCMD ["false"]\n' | docker build -q -t wenquest-ops-hub:broken -
+          if WQO_NO_PULL=1 WQO_UPGRADE_WAIT=12 "$WQO_DIR/upgrade.sh" wenquest-ops-hub:broken; then
+            echo "the broken upgrade went through"; exit 1
+          fi
+          grep -qx "WQO_HUB_IMAGE=wenquest-ops-hub:ci" "$WQO_DIR/.env"
+          healthy; login
+          [[ " $(codes) " == *" BEFORE-UPGRADE "* ]]                     # the data from just before the upgrade
+          WQO_NO_PULL=1 "$WQO_DIR/upgrade.sh" wenquest-ops-hub:ci
+          healthy
+          ls -l "$WQO_DIR"/backups/
       - name: Show the end of the logs as one annotation on failure
         if: failure()
         run: |
-          for f in "$RUNNER_TEMP/install.log" "$RUNNER_TEMP/check.log" "$RUNNER_TEMP/smoke.log"; do
+          for f in "$RUNNER_TEMP/install.log" "$RUNNER_TEMP/check.log" "$RUNNER_TEMP/smoke.log" "$RUNNER_TEMP/upgrade.log"; do
             [ -f "$f" ] && echo "::error title=$(basename "$f")::$(tail -n 40 "$f" | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           docker compose -p wqo --env-file "$WQO_DIR/.env" -f "$WQO_DIR/docker-compose.yml" logs --tail 60 hub || true
