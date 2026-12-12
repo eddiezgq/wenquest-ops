@@ -10,6 +10,7 @@ Environment:
     WQO_SYNC_SECONDS    pull changes from ERPNext this often (default 300; 0 turns it off; ADR-0006)
     WQO_WEB_DIR         the built web workspace (web/dist); without it "/" shows a plain page
     WQO_FILES_DIR       the document library's file volume (default /data/files; ADR-0014)
+    WQO_INSTALL         what is installed: quality, erp or quality,erp (default; ADR-0039, wqops.hub.modules)
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from wqops.hub import accounts as A
 from wqops.hub import db as DB
 from wqops.hub import drafts as D
 from wqops.hub import erp_sso as S
+from wqops.hub import modules as MOD
 from wqops.hub import oidc as O
 from wqops.hub import permissions as P
 from wqops.hub import sync as Y
@@ -108,7 +110,8 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                web_dir: str | None = None, ai=None) -> FastAPI:
     """``sync_seconds`` > 0 pulls ERPNext changes in the background that often (the deployed app reads
     WQO_SYNC_SECONDS; tests leave it off)."""
-    checks = checks if checks is not None else {"database": check_db, "erpnext": check_erp}
+    if checks is None:
+        checks = {"database": check_db, "erpnext": check_erp} if MOD.has("erp") else {"database": check_db}
     db_url = db_url if db_url is not None else os.environ.get("WQO_DB")
     if ai is None:
         from wqops.hub.ai import llm as L  # noqa: PLC0415
@@ -167,6 +170,8 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 out = await asyncio.to_thread(sync_now, "schedule")
                 log.info("ERPNext sync: %s", out["events"])
             except Y.SyncBusy:
+                pass
+            except HTTPException:  # no ERPNext in this installation (WQO_INSTALL=quality): nothing to pull
                 pass
             except Exception:  # keep the loop alive; the run log has the error
                 log.exception("ERPNext sync failed")
@@ -261,6 +266,8 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     def erp_client():
         if erp is not None:
             return erp
+        if not MOD.has("erp"):       # 问渠质量 installed on its own (ADR-0039): say so instead of failing to connect
+            raise HTTPException(409, say("ERPNext is not installed with this package (问渠质量 on its own)"))
         from wqops.erp_setup import client_from_env  # noqa: PLC0415
 
         return client_from_env()
@@ -521,6 +528,30 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
 
     PLMA.mount(app, conn, current_user, company, erp_client, ai_model)
 
+    @app.get("/api/masterdata/{type_}")
+    def masterdata_list(type_: str, _=Depends(require("inventory:view")), c=Depends(conn)):
+        """Items, suppliers or customers (from ERPNext, or kept here when ERPNext is not installed; ADR-0039)."""
+        from wqops.hub import masterdata as MD  # noqa: PLC0415
+
+        try:
+            return {"rows": MD.listing(c, type_), "editable": not MOD.has("erp")}
+        except MD.MasterDataError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/api/masterdata/{type_}")
+    def masterdata_save(type_: str, d: dict, u=Depends(require("data:import")), c=Depends(conn)):
+        """Add or change items, suppliers or customers when 问渠质量 runs without ERPNext: ``{"rows": [...]}``."""
+        from wqops.hub import masterdata as MD  # noqa: PLC0415
+
+        if MOD.has("erp"):
+            raise HTTPException(409, say("ERPNext keeps items, suppliers and customers here: change them in ERPNext"))
+        try:
+            out = MD.save(c, type_, d.get("rows"), u["email"])
+        except MD.MasterDataError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        out["objects"] = OP.project(c, manifest=company()[0])
+        return out
+
     @app.get("/api/i18n/{lang}")
     def hub_texts(lang: str):
         """The hub's table of fixed texts (ADR-0023): the web page shows stored hub texts (history entries, signature
@@ -537,7 +568,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
         I18N.set_company_language(c.get("language"))
         return {"company": c.get("name", "WenQuest Ops"), "language": c.get("language", "en"),
                 "demo": bool(m and m.get("demo")), "currency": c.get("currency", "USD"),
-                "timezone": c.get("timezone", "UTC"), "erp_url": os.environ.get("WQO_ERP_PUBLIC_URL"),
+                "timezone": c.get("timezone", "UTC"),
+                "erp_url": os.environ.get("WQO_ERP_PUBLIC_URL") if MOD.has("erp") else None,
+                "installed": sorted(MOD.installed()),
                 "user": A.public(u), "version": wqops.__version__,
                 "departments": [{"id": d["id"], "name": d.get("name", d["id"])}
                                 for d in (m or {}).get("departments", [])],
@@ -646,7 +679,8 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
         return spa(request, u)
 
     if has_web:
-        for path in ("/objects", "/o/{rest:path}", "/anomalies", "/anomalies/{rest:path}", "/drafts", "/assistant",
+        for path in ("/objects", "/masterdata", "/o/{rest:path}", "/anomalies", "/anomalies/{rest:path}", "/drafts",
+                     "/assistant",
                      "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/people",
                      "/documents", "/documents/{rest:path}", "/system", "/system/{rest:path}", "/wall", "/scan",
                      "/plm/{rest:path}",

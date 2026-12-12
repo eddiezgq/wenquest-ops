@@ -2429,5 +2429,16 @@
  "Add an exploded view…": "加一张爆炸图…",
  "or a picture of your own": "或者上传自己的图",
  "AI drafts this chapter": "AI 起草本章",
- "Eight chapters, Chinese and English: AI drafts, a person confirms.": "8 章，中英对照：AI 起草，人确认。"
+ "Eight chapters, Chinese and English: AI drafts, a person confirms.": "8 章，中英对照：AI 起草，人确认。",
+ "Add {n} records": "添加 {n} 条",
+ "Customers": "客户",
+ "ERPNext keeps these records: change them in ERPNext. They show here after the next sync.": "这些记录由 ERPNext 管：请在 ERPNext 里改，下次同步后这里会显示。",
+ "Items": "物料",
+ "Master data": "主数据",
+ "One a line: code, name": "一行一条：编码、名称",
+ "Paste many from a spreadsheet": "从表格粘贴多条",
+ "Quality is installed without ERPNext, so items, suppliers and customers are kept here. If you add ERPNext later they move over.": "问渠质量单独安装、没有 ERPNext，所以物料、供应商和客户就记在这里。以后加装 ERPNext 时会迁过去。",
+ "Suppliers": "供应商",
+ "disabled": "已停用",
+ "{created} added, {updated} changed, {unchanged} already the same.": "新增 {created} 条，修改 {updated} 条，{unchanged} 条没有变化。"
 }

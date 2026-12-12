@@ -28,12 +28,16 @@ if [ -f "$work/hub-files.tar" ]; then             # backups made before the docu
     dc run --rm --no-deps -T --entrypoint sh hub -c 'find /data/files -mindepth 1 -delete && tar -xf - -C /data' \
         < "$work/hub-files.tar"
 fi
-log "Restoring ERPNext..."
-dc exec -T erp-backend bash -c 'rm -rf /tmp/rs && mkdir -p /tmp/rs' && dc exec -T erp-backend bash -c 'cd /tmp/rs && tar -xf -' < "$work/erpnext.tar"
-db=$(dc exec -T erp-backend bash -c 'ls -t /tmp/rs/*-database.sql.gz | head -n 1')
-pub=$(dc exec -T erp-backend bash -c 'ls -t /tmp/rs/*-files.tar 2>/dev/null | grep -v private | head -n 1' || true)
-priv=$(dc exec -T erp-backend bash -c 'ls -t /tmp/rs/*-private-files.tar 2>/dev/null | head -n 1' || true)
-dc exec -T erp-backend bench --site frontend restore "$db" --db-root-username root \
-    --db-root-password "$(envval ERP_DB_ROOT_PASSWORD)" ${pub:+--with-public-files "$pub"} ${priv:+--with-private-files "$priv"}
+if has_erp && [ -f "$work/erpnext.tar" ]; then        # 问渠质量 on its own has no ERPNext (ADR-0039)
+    log "Restoring ERPNext..."
+    dc exec -T erp-backend bash -c 'rm -rf /tmp/rs && mkdir -p /tmp/rs' && dc exec -T erp-backend bash -c 'cd /tmp/rs && tar -xf -' < "$work/erpnext.tar"
+    db=$(dc exec -T erp-backend bash -c 'ls -t /tmp/rs/*-database.sql.gz | head -n 1')
+    pub=$(dc exec -T erp-backend bash -c 'ls -t /tmp/rs/*-files.tar 2>/dev/null | grep -v private | head -n 1' || true)
+    priv=$(dc exec -T erp-backend bash -c 'ls -t /tmp/rs/*-private-files.tar 2>/dev/null | head -n 1' || true)
+    dc exec -T erp-backend bench --site frontend restore "$db" --db-root-username root \
+        --db-root-password "$(envval ERP_DB_ROOT_PASSWORD)" ${pub:+--with-public-files "$pub"} ${priv:+--with-private-files "$priv"}
+elif has_erp; then
+    log "note: this backup has no ERPNext part; ERPNext is left as it is"
+fi
 dc up -d hub
 log "Restore done; the configuration from the backup is in $work/ (env, config.tar)"

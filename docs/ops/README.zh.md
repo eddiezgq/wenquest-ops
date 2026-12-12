@@ -16,6 +16,18 @@ ERPNext 使用官方镜像，不做任何修改。
 | erp-* | ERPNext v16：网页、后台任务、定时任务、websocket | ERPNext 网页经 Caddy |
 | erp-db、erp-redis-* | ERPNext 的 MariaDB 和 Redis | 否 |
 
+### 装哪一套（ADR-0039）
+
+`install.sh --modules` 选装什么；不给时在终端里第一次会问，选择记在 `.env`（`WQO_INSTALL`）：
+
+| `--modules` | 运行哪些服务 | 说明 |
+| --- | --- | --- |
+| `quality` | caddy、db、hub：问渠质量（含 PLM） | 不装 ERPNext：物料、供应商、客户记在问渠里（“主数据”页，可从表格粘贴多条）。2 GB 内存、10 GB 硬盘够用；一个域名，单机可用 `--domain localhost --tls-internal`。 |
+| `erp` | 上表全部：问渠 ERP（含 PLM） | 不显示质量页面。 |
+| `quality,erp` | 全部（默认；加这个选项之前装的都是这种） | 两套装在同一台。 |
+
+没装 ERPNext 时，备份、恢复、升级、状态检查都跳过 ERPNext。
+
 ## 准备工作
 
 - Ubuntu 22.04 或 24.04（其他装了 Docker 的 Linux 也可以），4 核 CPU，8 GB 内存（建议 16 GB），

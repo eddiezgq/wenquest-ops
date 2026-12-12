@@ -62,7 +62,7 @@ def test_the_module_on_the_wenquest_server_fits_its_share():
     assert "auto_https off" in edgefile
     assert "http://{$WQO_DOMAIN}" in edgefile and "http://{$WQO_ERP_DOMAIN}" in edgefile
 
-    small = yaml.safe_load((ROOT / "deploy" / "docker-compose.small.yml").read_text())["services"]
+    small = yaml.load((ROOT / "deploy" / "docker-compose.small.yml").read_text(), Loader=Loader)["services"]
     base = yaml.safe_load(COMPOSE)["services"]
     running = {k for k in base if k != "erp-configurator" and "off" not in (small.get(k) or {}).get("profiles", [])}
     limits = {}

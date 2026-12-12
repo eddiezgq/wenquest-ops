@@ -382,7 +382,7 @@ class _Stop(PlmError):
     pass
 
 
-def write(conn, user: dict, iid: int, password: str, erp: ErpClient) -> dict:
+def write(conn, user: dict, iid: int, password: str, erp: ErpClient | None) -> dict:
     """All or nothing in the hub: if any part or BOM cannot be made the batch stays pending and nothing is kept.
     The ERPNext items of new parts are made after that, outside the lock; one that fails is tried again from the
     part's page, as for any part."""
@@ -404,7 +404,7 @@ def write(conn, user: dict, iid: int, password: str, erp: ErpClient) -> dict:
         PT.log(conn, "intake", iid, user["email"], "written",
                say("{p} parts made, {b} BOMs drafted", p=len(result["parts_made"]), b=len(result["boms"])) +
                ("; " + "; ".join(result["notes"]) if result["notes"] else ""))
-    for pid in result["new_ids"]:                      # ERPNext items, after the hub kept everything
+    for pid in result["new_ids"] if erp is not None else []:   # ERPNext items, after the hub kept everything
         p = PT._push(conn, erp, pid, user["email"])
         if p["erp_state"] == "failed":
             with conn.transaction():
@@ -413,7 +413,7 @@ def write(conn, user: dict, iid: int, password: str, erp: ErpClient) -> dict:
     return view(conn, iid, erp)
 
 
-def _apply(conn, user: dict, iid: int, r: dict, erp: ErpClient) -> dict:  # noqa: PLR0912
+def _apply(conn, user: dict, iid: int, r: dict, erp: ErpClient | None) -> dict:  # noqa: PLR0912
     """Parts first, STEP files onto draft revisions, then draft BOMs. Anything that cannot be done stops the whole
     write (the transaction rolls back), with the reason."""
     plan, nodes = r["plan"], {n["key"]: n for n in r["data"]["nodes"]}

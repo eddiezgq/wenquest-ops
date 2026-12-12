@@ -33,11 +33,17 @@ rand() { tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "${1:-24}" || true; }
 # The compose project and files (ADR-0024): install.sh keeps them in .env (WQO_PROJECT, WQO_COMPOSE_FILES with ":"
 # between files) for a module on a shared server, e.g. qms with docker-compose.edge.yml and docker-compose.small.yml.
 project() { local p; p=$(envval WQO_PROJECT); printf '%s' "${p:-wqo}"; }
+# What is installed (ADR-0039, issue #145): WQO_INSTALL is quality, erp or quality,erp; empty = both (installations
+# made before #145). Without ERP the ERPNext services (compose profile "erp") are not started and not backed up.
+installed() { local m; m=$(envval WQO_INSTALL); printf '%s' "${m:-quality,erp}"; }
+has_erp() { case ",$(installed)," in *,erp,*) return 0 ;; *) return 1 ;; esac; }
+has_quality() { case ",$(installed)," in *,quality,*) return 0 ;; *) return 1 ;; esac; }
 dc() {
     local list one dc_files=() dc_args=()
     list=$(envval WQO_COMPOSE_FILES)
     IFS=: read -ra dc_files <<< "${list:-docker-compose.yml}"
     for one in "${dc_files[@]}"; do dc_args+=(-f "$one"); done
+    if has_erp; then dc_args+=(--profile erp); fi
     docker compose -p "$(project)" --env-file .env "${dc_args[@]}" "$@"
 }
 small() { case ":$(envval WQO_COMPOSE_FILES):" in *:docker-compose.small.yml:*) return 0 ;; *) return 1 ;; esac; }

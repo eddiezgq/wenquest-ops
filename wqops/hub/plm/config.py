@@ -315,7 +315,7 @@ def choice_key(choice: dict) -> str:
     return hashlib.sha256(json.dumps(choice, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def generate(conn, user: dict, pid: int, choice, erp: ErpClient, seen=None) -> dict:  # noqa: PLR0917
+def generate(conn, user: dict, pid: int, choice, erp: ErpClient | None, seen=None) -> dict:  # noqa: PLR0917
     base = _base(conn, pid)
     _same_version(conn, pid, seen)
     cfg = load(conn, pid)

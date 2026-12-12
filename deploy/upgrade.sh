@@ -23,8 +23,10 @@ envset WQO_HUB_IMAGE "${cur%/wenquest-ops-hub:*}/wenquest-ops-hub:$tag"
 dc up -d
 dc restart hub
 # the ERPNext side of the company (idempotent): new settings such as signing in once reach older installations too
-dc exec -T hub python -m wqops.erp_setup apply /company/company.yaml \
-    || { [ -z "$COMPANY" ] && log "note: ERPNext setup did not finish (see above); the upgrade goes on"; } || exit 1
-erp_quiet_onboarding
+if has_erp; then
+    dc exec -T hub python -m wqops.erp_setup apply /company/company.yaml \
+        || { [ -z "$COMPANY" ] && log "note: ERPNext setup did not finish (see above); the upgrade goes on"; } || exit 1
+    erp_quiet_onboarding
+fi
 log "Upgrade done ($tag)"
 "$WD/status.sh"

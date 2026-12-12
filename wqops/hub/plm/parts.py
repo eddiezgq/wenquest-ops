@@ -80,7 +80,7 @@ def set_numbering(conn, email: str, category: str, prefix: str, digits: int) -> 
         log(conn, "numbering", 0, email, "numbering changed", f"{category}: {prefix} / {digits}")
 
 
-def _next_code(conn, erp: ErpClient, category: str) -> str:
+def _next_code(conn, erp: ErpClient | None, category: str) -> str:
     rule = numbering(conn)[category]
     conn.execute("select pg_advisory_xact_lock(hashtext('wqo-plm-code'))")
     pat = re.compile(rf"^{re.escape(rule['prefix'])}-(\d+)$")
@@ -90,6 +90,8 @@ def _next_code(conn, erp: ErpClient, category: str) -> str:
     for _ in range(100):      # an item made in ERPNext by hand may already have the next number
         n += 1
         code = f"{rule['prefix']}-{n:0{rule['digits']}d}"
+        if erp is None:       # no ERPNext in this installation (问渠质量 on its own, ADR-0039)
+            return code
         try:
             free = erp.get("Item", code) is None
         except Exception as exc:
@@ -249,7 +251,8 @@ def check_similar(conn, category: str, params: dict) -> list[dict]:
             for o in R.similar(category, params, _others(conn, category))]
 
 
-def create(conn, user: dict, data: dict, erp: ErpClient, *, push: bool = True) -> dict:
+def create(conn, user: dict, data: dict, erp: ErpClient | None, *, push: bool = True) -> dict:
+    push = push and erp is not None     # without ERPNext the part is made here only (ADR-0039)
     name = str(data.get("name") or "").strip()
     if not name:
         raise PlmError(say("give the part a name"))

@@ -56,6 +56,8 @@ async function signOut() {
 }
 
 const can = (p) => ws.value?.user.permissions.includes(p)
+// what is installed (ADR-0039): the quality pages only where 问渠质量 is installed; older hubs do not say, so all
+const hasQ = computed(() => !ws.value?.installed || ws.value.installed.includes('quality'))
 const menu = computed(() => [
   { label: t('My account'), icon: 'lucide-user', route: '/account' },
   { label: t('Help'), icon: 'lucide-circle-help', route: '/help' },
@@ -85,24 +87,25 @@ const menu = computed(() => [
               <SidebarItem :label="t('Design data')" icon="lucide-inbox" route="/plm/intake" />
             </template>
             <SidebarLabel divider>{{ t('Records') }}</SidebarLabel>
-            <SidebarItem v-if="can('quality:view')" :label="t('Quality')" icon="lucide-shield-check" route="/quality" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Complaints')" icon="lucide-message-square-warning" route="/quality/complaints" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Quality tools')" icon="lucide-chart-column" route="/quality/tools" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Process flow')" icon="lucide-workflow" route="/quality/flow" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Process FMEA')" icon="lucide-list-tree" route="/quality/fmea" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Incoming inspection')" icon="lucide-scan-search" route="/quality/iqc" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Approved suppliers')" icon="lucide-badge-check" route="/quality/suppliers" />
-            <SidebarItem v-if="can('quality:view')" :label="t('From machines')" icon="lucide-inbox" route="/quality/inbox" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Measuring equipment')" icon="lucide-ruler" route="/quality/gauges" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Changes')" icon="lucide-git-pull-request-arrow" route="/quality/changes" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Risk')" icon="lucide-triangle-alert" route="/quality/risk" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Production')" icon="lucide-factory" route="/quality/production" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Trace and recalls')" icon="lucide-route" route="/quality/recalls" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Management reviews')" icon="lucide-presentation" route="/quality/reviews" />
-            <SidebarItem v-if="can('quality:view')" :label="t('Quality system')" icon="lucide-list-checks" route="/system" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality')" icon="lucide-shield-check" route="/quality" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Complaints')" icon="lucide-message-square-warning" route="/quality/complaints" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality tools')" icon="lucide-chart-column" route="/quality/tools" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process flow')" icon="lucide-workflow" route="/quality/flow" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process FMEA')" icon="lucide-list-tree" route="/quality/fmea" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Incoming inspection')" icon="lucide-scan-search" route="/quality/iqc" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Approved suppliers')" icon="lucide-badge-check" route="/quality/suppliers" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('From machines')" icon="lucide-inbox" route="/quality/inbox" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Measuring equipment')" icon="lucide-ruler" route="/quality/gauges" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Changes')" icon="lucide-git-pull-request-arrow" route="/quality/changes" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Risk')" icon="lucide-triangle-alert" route="/quality/risk" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Production')" icon="lucide-factory" route="/quality/production" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Trace and recalls')" icon="lucide-route" route="/quality/recalls" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Management reviews')" icon="lucide-presentation" route="/quality/reviews" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality system')" icon="lucide-list-checks" route="/system" />
             <SidebarItem v-if="can('documents:view')" :label="t('Documents')" icon="lucide-folder-open" route="/documents" />
             <SidebarItem :label="t('My reading')" icon="lucide-book-open-check" route="/documents/control" />
             <SidebarItem :label="t('Objects')" icon="lucide-boxes" route="/objects" />
+            <SidebarItem v-if="can('inventory:view')" :label="t('Master data')" icon="lucide-database" route="/masterdata" />
             <SidebarLabel divider>{{ t('Workspace') }}</SidebarLabel>
             <SidebarItem v-if="can('users:view')" :label="t('People')" icon="lucide-users" route="/people" />
             <SidebarItem v-if="can('integrations:manage')" :label="t('Machines and systems')" icon="lucide-cable" route="/integrations" />

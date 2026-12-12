@@ -42,6 +42,7 @@ import Scan from './pages/Scan.vue'
 import Integrations from './pages/Integrations.vue'
 import MachineInbox from './pages/MachineInbox.vue'
 import DeviceIds from './pages/DeviceIds.vue'
+import MasterData from './pages/MasterData.vue'
 import ReviewPage from './pages/ReviewPage.vue'
 import ChangePage from './pages/ChangePage.vue'
 import Parts from './pages/Parts.vue'
@@ -77,6 +78,7 @@ const router = createRouter({
     { path: '/', component: Dashboard, meta: { title: 'Dashboard' } },
     { path: '/wall', component: Wall, meta: { title: 'Big screen', bare: true } },
     { path: '/objects', component: Objects, meta: { title: 'Objects' } },
+    { path: '/masterdata', component: MasterData, meta: { title: 'Master data' } },
     { path: '/o/:type/:key(.*)', component: ObjectPage, meta: { title: 'Object' } },
     { path: '/anomalies', component: Anomalies, meta: { title: 'Anomalies' } },
     { path: '/anomalies/:id', component: AnomalyPage, meta: { title: 'Anomaly' } },

@@ -229,9 +229,11 @@ def _erp_bom(erp: ErpClient, b: dict, part: dict, ls: list[dict]) -> str:
     return doc["name"]
 
 
-def to_erp(conn, user: dict, bid: int, erp: ErpClient) -> dict:
+def to_erp(conn, user: dict, bid: int, erp: ErpClient | None) -> dict:
     """Make the Draft BOM in ERPNext for a released revision (again, if it failed). The BOM row stays locked while
-    ERPNext is asked, so two clicks make one BOM."""
+    ERPNext is asked, so two clicks make one BOM. Without ERPNext (问渠质量 on its own, ADR-0039) nothing is sent."""
+    if erp is None:
+        return view(conn, bid)
     with conn.transaction():
         b = conn.execute("select * from plm_boms where id = %s for update", (bid,)).fetchone()
         if b is None:
@@ -250,7 +252,7 @@ def to_erp(conn, user: dict, bid: int, erp: ErpClient) -> dict:
     return view(conn, bid, erp)
 
 
-def release(conn, user: dict, bid: int, password: str, erp: ErpClient) -> dict:
+def release(conn, user: dict, bid: int, password: str, erp: ErpClient | None) -> dict:
     b = get(conn, bid)
     if b["status"] != "draft":
         raise PlmError(say("there is no draft revision to release"))
