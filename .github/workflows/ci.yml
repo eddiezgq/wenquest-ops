@@ -440,6 +440,7 @@ jobs:
               if ($code -eq 2 -and -not ($t -match 'wsl|WSL')) { throw "$ps ${l}: missing pieces but no steps" }
             }
           }
+          exit 0    # 2 (something missing) is the expected answer on this runner, not a failure of the step
       - name: Pictures of the two reports
         shell: powershell
         run: |
