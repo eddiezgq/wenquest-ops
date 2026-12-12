@@ -217,3 +217,19 @@ def test_install_modules_option(tmp_path):
     for bad in ("crm", "quality,crm", ""):
         r = subprocess.run(["bash", "-c", fn + f"norm_modules '{bad}'"], capture_output=True, text=True, check=False)
         assert r.returncode != 0, bad
+
+
+def test_windows_installer_only_checks_and_guides():
+    """install.ps1 (#146): read correctly by Windows PowerShell 5.1 (UTF-8 with BOM, the Chinese steps), never changes
+    Windows settings itself (it prints the commands), and installs through the same install.sh. Its branches are
+    tested with Pester on the Windows runner (tests/windows, ci.yml install-windows)."""
+    raw = (D / "install.ps1").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    text = raw.decode("utf-8-sig")
+    calls = re.findall(r"Invoke-WqExe '(\w+\.exe)' @\(([^)]*)\)", text)
+    assert calls and all(a.split(",")[0].strip(" '") in ("--list", "-d", "version", "info") for _, a in calls), calls
+    for change in ("Enable-WindowsOptionalFeature", "dism", "Set-ItemProperty", "--set-default-version",
+                   "Restart-Computer"):
+        assert change not in text, change
+    assert "./install.sh" in text and "wsl --install -d Ubuntu-24.04" in text
+    assert "以管理员身份打开 PowerShell" in text

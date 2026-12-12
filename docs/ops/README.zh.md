@@ -28,6 +28,19 @@ ERPNext 使用官方镜像，不做任何修改。
 
 没装 ERPNext 时，备份、恢复、升级、状态检查都跳过 ERPNext。
 
+### Windows（ADR-0034 34b）
+
+Windows 10（2004 版以上）、Windows 11 或 Windows Server 2022 以上：把 `deploy/` 复制到电脑上，在 PowerShell 里运行：
+
+```powershell
+.\install.ps1 -CheckOnly                                   # 看缺什么、怎么补
+.\install.ps1 -Modules quality -Company C:\wenquest\company.yaml   # 只在这台电脑上用：https://localhost
+```
+
+它检查 WSL 2 和 Linux 发行版、Docker Desktop（已启动、接通了这个发行版、内存够），缺什么就用中文或英文（`-Lang zh|en`）
+写出照做的步骤，不替你改 Windows 设置。都齐了就把本文件夹复制进发行版（`~/wenquest-ops`）运行 `install.sh`；本手册里的
+其他命令都在这个发行版里运行（先 `wsl`，再 `cd ~/wenquest-ops`）。
+
 ## 准备工作
 
 - Ubuntu 22.04 或 24.04（其他装了 Docker 的 Linux 也可以），4 核 CPU，8 GB 内存（建议 16 GB），
