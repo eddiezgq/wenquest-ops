@@ -133,12 +133,12 @@ $Text = @{
         fixwindows  = '先更新 Windows：设置 > Windows 更新。WSL 2 需要 Windows 10 2004 版（内部版本 19041）或 Windows 11。'
         fixwsl      = "以管理员身份打开 PowerShell，运行：`n      wsl --install -d Ubuntu-24.04`n然后重启电脑，从开始菜单打开一次 Ubuntu，设好 Linux 用户名和密码。"
         fixdistro   = "在 WSL 2 上装 Ubuntu（以管理员身份打开 PowerShell）：`n      wsl --install -d Ubuntu-24.04`n已有的 WSL 1 发行版可以用这条命令升级：wsl --set-version <名称> 2"
-        fixdocker   = "安装 Docker Desktop：https://www.docker.com/products/docker-desktop/`n安装时保留勾选“Use WSL 2 instead of Hyper-V”，按提示重启。"
+        fixdocker   = "安装 Docker Desktop：https://www.docker.com/products/docker-desktop/`n安装时保留勾选「Use WSL 2 instead of Hyper-V」，按提示重启。"
         fixrunning  = '从开始菜单启动 Docker Desktop，等它显示 Engine running。'
         fixintegr   = '在 Docker Desktop 里：Settings > Resources > WSL integration > 打开 {0} > Apply & restart。'
         fixmemory   = "给 WSL 多分一些内存：新建文件 %UserProfile%\.wslconfig，内容`n      [wsl2]`n      memory={0}GB`n然后运行 wsl --shutdown，再启动 Docker Desktop。"
         allgood     = '装问渠需要的都齐了。'
-        fixfirst    = '把标“缺”的几项按上面的步骤补上，再运行一次本脚本。这台电脑上什么都没有改。'
+        fixfirst    = '把标「缺」的几项按上面的步骤补上，再运行一次本脚本。这台电脑上什么都没有改。'
         nocompany   = '第一次安装要给企业清单：-Company C:\路径\company.yaml'
         copying     = '把安装文件复制进 {0}（~/wenquest-ops）……'
         running_sh  = '在 {0} 里运行 install.sh……'

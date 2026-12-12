@@ -226,6 +226,9 @@ def test_windows_installer_only_checks_and_guides():
     raw = (D / "install.ps1").read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")
     text = raw.decode("utf-8-sig")
+    # PowerShell takes curly quotes for quote marks: one inside a string ends it (the first Windows run, #146)
+    for p in (D / "install.ps1", ROOT / "tests" / "windows" / "install.Tests.ps1"):
+        assert not set("\u201c\u201d\u2018\u2019") & set(p.read_text(encoding="utf-8-sig")), p
     calls = re.findall(r"Invoke-WqExe '(\w+\.exe)' @\(([^)]*)\)", text)
     assert calls and all(a.split(",")[0].strip(" '") in ("--list", "-d", "version", "info") for _, a in calls), calls
     for change in ("Enable-WindowsOptionalFeature", "dism", "Set-ItemProperty", "--set-default-version",
