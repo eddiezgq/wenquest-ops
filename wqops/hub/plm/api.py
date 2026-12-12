@@ -127,7 +127,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, erp_client, ai_model=None) 
         need(u, "plm:edit")
         d = await body(request)
         try:
-            p = run(lambda: PT.create(c, u, d, erp_client()))
+            p = run(lambda: PT.create(c, u, d, erp_or_none()))
         except PT.Similar as exc:      # the similar parts go back with the message; the person confirms or reuses
             return JSONResponse({"detail": str(exc), "similar": exc.parts}, status_code=409)
         return {"id": p["id"], "code": p["item_code"], "erp_state": p["erp_state"]}
@@ -190,7 +190,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, erp_client, ai_model=None) 
         need(u, "plm:edit")
         d = await body(request)
         try:
-            return run(lambda: CFG.generate(c, u, ident(pid), d.get("choice"), erp_client(), d.get("version")))
+            return run(lambda: CFG.generate(c, u, ident(pid), d.get("choice"), erp_or_none(), d.get("version")))
         except psycopg.errors.UniqueViolation as exc:      # the same choice generated at the same moment elsewhere
             raise HTTPException(409, say("this model is being made by someone else: open the list again")) from exc
 
@@ -457,7 +457,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, erp_client, ai_model=None) 
     async def bom_act(bid: int, action: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         d = await body(request)
         ident(bid)
-        steps = {"release": ("plm:release", lambda: B.release(c, u, bid, str(d.get("password") or ""), erp_client())),
+        steps = {"release": ("plm:release", lambda: B.release(c, u, bid, str(d.get("password") or ""), erp_or_none())),
                  "to-erp": ("plm:edit", lambda: B.to_erp(c, u, bid, erp_client()))}
         if action not in steps:
             raise HTTPException(404, say("not found"))
@@ -555,7 +555,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, erp_client, ai_model=None) 
         need(u, "plm:edit")
         d = await body(request)
         ident(iid)
-        steps = {"write": lambda: IN.write(c, u, iid, str(d.get("password") or ""), erp_client()),
+        steps = {"write": lambda: IN.write(c, u, iid, str(d.get("password") or ""), erp_or_none()),
                  "reject": lambda: IN.reject(c, u, iid, d.get("note"))}
         if action not in steps:
             raise HTTPException(404, say("not found"))

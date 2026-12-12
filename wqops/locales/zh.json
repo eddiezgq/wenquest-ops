@@ -3548,5 +3548,18 @@
  "the model did not write the chapter": "模型没有写出这一章",
  "no chapter is confirmed yet": "还没有确认过的章节",
  "edition {n}, {p} chapters": "第 {n} 版，{p} 章",
- "choose a picture": "请选一张图"
+ "choose a picture": "请选一张图",
+ "ERPNext is not installed with this package (问渠质量 on its own)": "这一套没有装 ERPNext（问渠质量单独安装）",
+ "ERPNext keeps items, suppliers and customers here: change them in ERPNext": "这里的物料、供应商和客户由 ERPNext 管：请在 ERPNext 里改",
+ "at most {n} rows at a time": "一次最多 {n} 条",
+ "no rows": "没有数据",
+ "row {i}: not a record": "第 {i} 行：不是一条记录",
+ "row {i}: {code} is given twice": "第 {i} 行：{code} 重复了",
+ "row {i}: {exc}": "第 {i} 行：{exc}",
+ "the code": "编码",
+ "the name": "名称",
+ "unknown record type {t}: use item, supplier or customer": "不认识的记录类型 {t}：只能是物料、供应商或客户",
+ "{code} came from ERPNext; change it there": "{code} 来自 ERPNext，请在 ERPNext 里改",
+ "{what} has a control character": "{what}里有控制字符",
+ "{what} is missing": "缺少{what}"
 }

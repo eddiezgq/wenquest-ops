@@ -1,0 +1,7 @@
+# 问渠质量 installed on its own (ADR-0039, install.sh --modules quality): only the WenQuest Ops address, no ERPNext.
+# WQO_TLS: an email for Let's Encrypt, or "internal" for Caddy's own self-signed certificate (intranet, one PC).
+{$WQO_DOMAIN} {
+	tls {$WQO_TLS}
+	encode gzip
+	reverse_proxy hub:8100
+}

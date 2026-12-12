@@ -2,7 +2,10 @@
 # WenQuest Ops - first installation on one server (docs/ops/README.md). Safe to run again: finished steps are skipped.
 #
 #   ./install.sh --company company.yaml --domain ops.example.com --email it@example.com
+#   ./install.sh --modules quality --company company.yaml --domain localhost --tls-internal    # one PC, no ERPNext
 #
+#   --modules LIST      what to install (ADR-0039): quality (问渠质量 + PLM, no ERPNext), erp (问渠 ERP + PLM) or
+#                       quality,erp (both; the default). Asked in a terminal the first time when not given; kept in .env
 #   --company FILE      the company manifest (python -m wqops.company template / import); required the first time
 #   --domain NAME       the WenQuest Ops address; ERPNext gets erp.<NAME> unless --erp-domain is given
 #   --erp-domain NAME
@@ -22,9 +25,10 @@
 # The first owner in the manifest gets a password: from WQO_OWNER_PASSWORD, or asked for when run in a terminal.
 . "$(dirname "$0")/lib.sh"
 
-COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
+MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
 while [ $# -gt 0 ]; do
     case "$1" in
+        --modules) MODS=$2; shift 2 ;;
         --company) COMPANY=$(abspath "$2"); shift 2 ;;
         --domain) DOMAIN=$2; shift 2 ;;
         --erp-domain) ERP_DOMAIN=$2; shift 2 ;;
@@ -38,10 +42,35 @@ while [ $# -gt 0 ]; do
         --edge) EDGE=1; shift ;;
         --small) SMALL=1; shift ;;
         --project) PROJ=$2; shift 2 ;;
-        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
+
+# ---------------------------------------------------------------- 0 what to install (ADR-0039, issue #145)
+norm_modules() {   # quality / erp / both, any order, "+" or spaces allowed -> quality, erp or quality,erp
+    local v q=0 e=0 one
+    v=$(printf '%s' "$1" | tr 'A-Z+ ' 'a-z,,')
+    [ "$v" != both ] || v=quality,erp
+    IFS=, read -ra parts <<< "$v"
+    for one in "${parts[@]}"; do
+        case "$one" in quality) q=1 ;; erp) e=1 ;; "") ;; *) return 1 ;; esac
+    done
+    if [ $q = 1 ] && [ $e = 1 ]; then echo quality,erp; elif [ $q = 1 ]; then echo quality; elif [ $e = 1 ]; then echo erp
+    else return 1; fi
+}
+[ -n "$MODS" ] || MODS=$(envval WQO_INSTALL)
+if [ -z "$MODS" ] && [ -t 0 ]; then
+    echo "Which package? / 安装哪一套？"
+    echo "  1) Quality (with PLM), no ERPNext / 问渠质量（含 PLM），不装 ERPNext"
+    echo "  2) ERP (with PLM) / 问渠 ERP（含 PLM）"
+    echo "  3) Quality + ERP on this server / 质量 + ERP，装在同一台"
+    read -r -p "1, 2 or 3 [3]: " pick
+    case "${pick:-3}" in 1) MODS=quality ;; 2) MODS=erp ;; 3) MODS=quality,erp ;; *) die "answer 1, 2 or 3" ;; esac
+fi
+MODS=$(norm_modules "${MODS:-quality,erp}") || die "--modules is quality, erp or quality,erp"
+envset WQO_INSTALL "$MODS"
+log "Installing: $MODS (PLM comes with it)"
 
 # ---------------------------------------------------------------- 1 checks
 log "Checking this server..."
@@ -49,9 +78,10 @@ command -v docker >/dev/null || die "Docker is missing. On Ubuntu: curl -fsSL ht
 docker compose version >/dev/null 2>&1 || die "the docker compose plugin is missing"
 command -v curl >/dev/null || die "curl is missing"
 mem_gb=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo 2>/dev/null || echo 0)
-[ "$mem_gb" -ge "${WQO_MIN_MEM_GB:-7}" ] || die "${mem_gb} GB of memory; at least 8 GB is needed (16 GB recommended)"
+if has_erp; then need_mem=7 need_disk=40; else need_mem=1 need_disk=10; fi    # 问渠质量 alone: caddy, db, hub
+[ "$mem_gb" -ge "${WQO_MIN_MEM_GB:-$need_mem}" ] || die "${mem_gb} GB of memory; at least $((need_mem + 1)) GB is needed"
 disk_gb=$(df -Pk "$WD" | awk 'NR==2 {printf "%d", $4/1024/1024}')
-[ "$disk_gb" -ge "${WQO_MIN_DISK_GB:-40}" ] || die "${disk_gb} GB of free disk; at least 40 GB is needed"
+[ "$disk_gb" -ge "${WQO_MIN_DISK_GB:-$need_disk}" ] || die "${disk_gb} GB of free disk; at least $need_disk GB is needed"
 [ -z "$COMPANY" ] || [ -f "$COMPANY" ] || die "no such company manifest: $COMPANY"
 [ -n "$COMPANY" ] || [ -f company/company.yaml ] || die "give --company company.yaml (see docs/ops/README.md)"
 
@@ -74,6 +104,9 @@ if [[ ":$files:" == *:docker-compose.edge.yml:* ]]; then
 elif [ "$TLS_INTERNAL" = 1 ]; then envset WQO_TLS internal
 elif [ -n "$EMAIL" ]; then envset WQO_TLS "$EMAIL"
 elif [ -z "$(envval WQO_TLS)" ]; then die "give --email (Let's Encrypt) or --tls-internal"
+fi
+if [[ ":$files:" != *:docker-compose.edge.yml:* ]]; then   # without ERPNext Caddy serves only the WenQuest Ops address
+    if has_erp; then envset WQO_CADDYFILE Caddyfile; else envset WQO_CADDYFILE Caddyfile.quality; fi
 fi
 [ -n "$MIRROR" ] || MIRROR=$(envval WQO_MIRROR)      # running again keeps the registry chosen the first time
 if [ -n "$MIRROR" ]; then
@@ -104,7 +137,8 @@ fi
 if [ -n "$COMPANY" ]; then log "Checking the company manifest..."; company_put "$COMPANY"; fi
 log "Domains: $DOMAIN and $ERP_DOMAIN; certificate: $(envval WQO_TLS)"
 
-# ---------------------------------------------------------------- 4 ERPNext
+# ---------------------------------------------------------------- 4 ERPNext (not when 问渠质量 is installed on its own)
+if has_erp; then
 log "Starting ERPNext..."
 workers=(erp-queue-short erp-queue-long)
 if small; then
@@ -145,17 +179,20 @@ if [ -z "$(envval WQO_ERP_API_KEY)" ]; then
     envset WQO_ERP_API_KEY "$(printf '%s' "$keys" | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_key"])')"
     envset WQO_ERP_API_SECRET "$(printf '%s' "$keys" | python3 -c 'import json,sys; print(json.load(sys.stdin)["api_secret"])')"
 fi
+fi   # has_erp
 
 # ---------------------------------------------------------------- 5 hub, entry point, the business in ERPNext
 log "Starting the hub..."
 dc up -d db hub caddy
-log "Creating warehouses, departments and addresses in ERPNext..."
-ok=0
-for i in 1 2 3 4 5; do
-    if dc exec -T hub python -m wqops.erp_setup apply /company/company.yaml; then ok=1; break; fi
-    log "not yet, retrying in 20 s ($i)..."; sleep 20
-done
-[ "$ok" = 1 ] || die "could not create the business in ERPNext (see above)"
+if has_erp; then
+    log "Creating warehouses, departments and addresses in ERPNext..."
+    ok=0
+    for i in 1 2 3 4 5; do
+        if dc exec -T hub python -m wqops.erp_setup apply /company/company.yaml; then ok=1; break; fi
+        log "not yet, retrying in 20 s ($i)..."; sleep 20
+    done
+    [ "$ok" = 1 ] || die "could not create the business in ERPNext (see above)"
+fi
 for _ in $(seq 1 60); do
     dc exec -T hub python -c "import urllib.request; urllib.request.urlopen('http://localhost:8100/api/health', timeout=5)" \
         >/dev/null 2>&1 && break
@@ -186,7 +223,11 @@ fi
 envset WQO_INSTALLED "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "Installed:"
 log "  WenQuest Ops  https://$DOMAIN (sign in as the owner in company.yaml)"
-log "  ERPNext       https://$ERP_DOMAIN (user Administrator; password is ERP_ADMIN_PASSWORD in $WD/.env)"
+if has_erp; then
+    log "  ERPNext       https://$ERP_DOMAIN (user Administrator; password is ERP_ADMIN_PASSWORD in $WD/.env)"
+else
+    log "  No ERPNext: items, suppliers and customers are kept in WenQuest Ops (Objects > Master data)"
+fi
 log "  Health check  https://$DOMAIN/api/health"
 log "  Open source   https://$DOMAIN/help/about (components and licenses; THIRD_PARTY_NOTICES.md in the hub image)"
 "$WD/status.sh"

@@ -2,6 +2,8 @@
 #   Public: Caddy on 80/443 -> the hub (https://<WQO_DOMAIN>) and ERPNext (https://<WQO_ERP_DOMAIN>)
 #   Internal only: PostgreSQL (hub), the ERPNext services, MariaDB, Redis
 # install.sh writes .env (passwords, keys) and starts it.
+# What is installed (ADR-0039, issue #145; WQO_INSTALL in .env): the ERPNext services carry the profile "erp" and are
+# started only when ERP is installed (lib.sh passes --profile erp); 问渠质量 on its own is caddy + db + hub.
 name: wqo
 
 x-logging: &logging
@@ -10,6 +12,7 @@ x-logging: &logging
 
 x-erpnext: &erpnext
   image: ${WQO_ERP_IMAGE:-frappe/erpnext:v16.34.1}
+  profiles: [erp]
   restart: unless-stopped
   networks: [erp]
   logging: *logging
@@ -32,7 +35,7 @@ services:
       WQO_ERP_DOMAIN: ${WQO_ERP_DOMAIN:?}
       WQO_TLS: ${WQO_TLS:?}               # Let's Encrypt contact email, or "internal" for a self-signed certificate
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${WQO_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro   # Caddyfile.quality when ERPNext is not installed
       - caddy-data:/data
       - caddy-config:/config
     networks: [default, erp]
@@ -59,6 +62,7 @@ services:
     environment:
       WQO_DB: postgresql://wqo:${WQO_DB_PASSWORD:?}@db:5432/wqo
       WQO_COMPANY_FILE: /company/company.yaml
+      WQO_INSTALL: ${WQO_INSTALL:-quality,erp}          # quality, erp or quality,erp (ADR-0039, wqops.hub.modules)
       WQO_ERP_URL: http://erp-frontend:8080
       WQO_ERP_SITE: frontend
       WQO_ERP_API_KEY: ${WQO_ERP_API_KEY:-}
@@ -162,6 +166,7 @@ services:
 
   erp-db:
     image: ${WQO_MARIADB_IMAGE:-mariadb:11.8}
+    profiles: [erp]
     restart: unless-stopped
     logging: *logging
     networks: [erp]
@@ -182,6 +187,7 @@ services:
 
   erp-redis-queue:
     image: ${WQO_REDIS_IMAGE:-redis:6.2-alpine}
+    profiles: [erp]
     restart: unless-stopped
     logging: *logging
     networks: [erp]
@@ -189,6 +195,7 @@ services:
 
   erp-redis-cache:
     image: ${WQO_REDIS_IMAGE:-redis:6.2-alpine}
+    profiles: [erp]
     restart: unless-stopped
     logging: *logging
     networks: [erp]

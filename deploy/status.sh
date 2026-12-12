@@ -15,7 +15,7 @@ check() {
     else echo "$1: FAILED"; bad=1; fi
 }
 check "WenQuest Ops https://$d/api/health" "$d" /api/health
-check "ERPNext https://$e" "$e" /api/method/ping
+if has_erp; then check "ERPNext https://$e" "$e" /api/method/ping; else echo "ERPNext: not installed ($(installed))"; fi
 echo "Free disk: $(df -Ph "$WD" | awk 'NR==2 {print $4}')"
 echo "Newest backup: $(ls -1t backups/wqo-*.tar.gz 2>/dev/null | head -n 1 || echo none)"
 exit "$bad"

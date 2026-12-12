@@ -12,9 +12,11 @@ log "Backing up the hub database..."
 dc exec -T db pg_dump -U wqo -d wqo -Fc > "$work/wqo.dump"
 log "Backing up the document library files..."
 dc exec -T hub tar -cf - -C /data files > "$work/hub-files.tar"
-log "Backing up ERPNext..."
-dc exec -T erp-backend bench --site frontend backup --with-files >/dev/null
-dc exec -T erp-backend bash -c 'cd sites/frontend/private/backups && tar -cf - $(ls -t | head -n 4)' > "$work/erpnext.tar"
+if has_erp; then        # 问渠质量 on its own has no ERPNext (ADR-0039)
+    log "Backing up ERPNext..."
+    dc exec -T erp-backend bench --site frontend backup --with-files >/dev/null
+    dc exec -T erp-backend bash -c 'cd sites/frontend/private/backups && tar -cf - $(ls -t | head -n 4)' > "$work/erpnext.tar"
+fi
 cp .env "$work/env"
 tar -cf "$work/config.tar" company Caddyfile* docker-compose*.yml 2>/dev/null || true
 tar -czf "backups/wqo-$ts.tar.gz" -C "$work" .

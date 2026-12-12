@@ -19,7 +19,7 @@ services:
   erp-websocket:
     mem_limit: 96m
   erp-queue-short:
-    profiles: ["off"]               # the long worker below also takes the short and default queues
+    profiles: !override ["off"]     # the long worker below also takes the short and default queues
   erp-queue-long:
     mem_limit: 320m
   erp-scheduler:

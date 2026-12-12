@@ -15,3 +15,12 @@ Windows 与 Linux 一键安装（含 Docker 检查、ERPNext、中枢、网页�
 ## 后果
 
 项目负责人同意后再拆 issue、写代码。2026-12-12 总控已拆：#145（34a）、#146（34b）、#147（34c）、#148（34d），验收标准写在各 issue 里。
+
+## 施工记录
+
+- 34a（#145，2026-12-12）：`install.sh --modules quality|erp|quality,erp`（不给时终端里问，记进 `.env` 的 `WQO_INSTALL`）；
+  ERPNext 各服务放进 compose 的 `erp` 配置组，只装质量时不启动、不备份、不检查；质量单独装时 Caddy 只服务问渠一个域名
+  （`Caddyfile.quality`）。中枢按 `WQO_INSTALL` 关掉 ERPNext 同步与健康检查，需要 ERPNext 的操作返回 409“这一套没有装
+  ERPNext”而不是连不上的 5xx；PLM 不连 ERPNext 也能建零件、发布 BOM、接设计数据。物料、供应商、客户记在中枢（“主数据”页，
+  可从表格粘贴），和 ERPNext 同步来的走同一套记录，所有页面照常读。验收：单元测试逐个 GET 接口无 5xx；CI 新加
+  `install-modules`（quality、erp 各装一遍，浏览器里加物料、开 NCR、逐页逐接口无 5xx，备份恢复）。

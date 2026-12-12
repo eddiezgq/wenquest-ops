@@ -16,6 +16,19 @@ ERPNext runs from its official, unmodified images.
 | erp-* | ERPNext v16: web, workers, scheduler, websocket | ERPNext web through Caddy |
 | erp-db, erp-redis-* | MariaDB and Redis for ERPNext | no |
 
+### Which package (ADR-0039)
+
+`install.sh --modules` chooses what is installed; asked in a terminal the first time when not given, and kept in `.env`
+(`WQO_INSTALL`):
+
+| `--modules` | What runs | Notes |
+| --- | --- | --- |
+| `quality` | caddy, db, hub: WenQuest Quality with PLM | No ERPNext: items, suppliers and customers are kept in WenQuest Ops (**Master data** page, or paste many from a spreadsheet). 2 GB memory and 10 GB disk are enough; one DNS name, or `--domain localhost --tls-internal` on one PC. |
+| `erp` | everything in the table above: WenQuest ERP with PLM | The quality pages are not shown. |
+| `quality,erp` | everything (the default; installations made before this option) | Both on one server. |
+
+Backup, restore, upgrade and status leave ERPNext out when it is not installed.
+
 ## Requirements
 
 - Ubuntu 22.04 or 24.04 (other Linux with Docker works), 4 CPU cores, 8 GB memory (16 GB recommended),
