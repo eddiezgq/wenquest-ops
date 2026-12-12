@@ -1,0 +1,48 @@
+# What each package contains, with versions (ADR-0039 §4, issue #148). The one place a release reads; checked by
+# `python tools/bundles.py check` (CI) so it cannot drift from the code.
+#
+# quality, plm and erp are built into the same hub image, so they carry the hub version (pyproject.toml); erp also
+# names the ERPNext image it runs (deploy/docker-compose.yml). wqcad is the desktop installer released from
+# eddiezgq/wenquest-cad; the release workflow checks that this version is released there.
+modules:
+  quality:
+    name: {en: WenQuest Quality, zh: 问渠质量}
+    version: "0.1.0"
+  plm:
+    name: {en: WenQuest PLM, zh: 问渠 PLM}
+    version: "0.1.0"
+  erp:
+    name: {en: WenQuest ERP, zh: 问渠 ERP}
+    version: "0.1.0"
+    erpnext: v16.34.1
+  wqcad:
+    name: {en: WenQuest CAD (with CAM), zh: 问渠 CAD（含 CAM）}
+    version: 0.19.0-beta
+    repo: eddiezgq/wenquest-cad
+
+# Each package: its own version; which modules; how the server part is installed (install.sh --modules).
+bundles:
+  quality-erp:
+    name: {en: Quality + ERP, zh: 质量 + ERP}
+    version: 2026.12.0-beta
+    modules: [quality, plm, erp]
+    install: quality,erp
+  quality-cad:
+    name: {en: Quality + CAD, zh: 质量 + CAD}
+    version: 2026.12.0-beta
+    modules: [quality, plm, wqcad]
+    install: quality
+  quality:
+    name: {en: Quality, zh: 问渠质量}
+    version: 2026.12.0-beta
+    modules: [quality, plm]
+    install: quality
+  erp:
+    name: {en: ERP, zh: 问渠 ERP}
+    version: 2026.12.0-beta
+    modules: [erp, plm]
+    install: erp
+
+# Releases (wenquest-cad rule, ADR-0039 §3): only when the project lead asks, at least 7 days apart, as a GitHub
+# pre-release; the download page is updated only after he says “上线”.
+min_days_between_releases: 7

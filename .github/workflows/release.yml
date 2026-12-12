@@ -1,0 +1,85 @@
+name: Release a package (test version)
+
+# ADR-0039 §3-4, issue #148: a package from bundles.yaml as a GitHub pre-release - the server part (deploy/ pinned to the
+# hub version, install.sh and install.ps1) and bilingual notes; the hub image for that version is pushed if missing.
+# Rules (wenquest-cad's, ADR-0039 §3): run by hand only when the project lead asks; at least 7 days after the previous
+# release (checked here); never updates the download page - that waits for his “上线”.
+on:
+  workflow_dispatch:
+    inputs:
+      bundle:
+        description: Which package
+        type: choice
+        options: [quality-erp, quality-cad, quality, erp]
+      confirm:
+        description: Type the package name again (the project lead asked for this release)
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUNDLE: ${{ inputs.bundle }}
+    steps:
+      - name: Asked for this package
+        if: inputs.confirm != inputs.bundle
+        run: |
+          echo "::error::confirm must repeat the package name"
+          exit 1
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: The manifest agrees with the code
+        run: |
+          pip install -q pyyaml==6.0.3
+          python tools/bundles.py check
+      - name: At least 7 days since the last release; this version not released yet
+        run: |
+          tag=$(python tools/bundles.py tag "$BUNDLE")
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "::error::$tag is released already"; exit 1; fi
+          last=$(gh release list --limit 1 --json publishedAt --jq '.[0].publishedAt // ""')
+          python tools/bundles.py may-release "$last"
+      - name: The WenQuest CAD version in the package is released
+        run: |
+          python - <<'PY' > cad.txt
+          import yaml
+          m = yaml.safe_load(open("bundles.yaml"))
+          if "wqcad" in m["bundles"]["${{ inputs.bundle }}"]["modules"]:
+              print(m["modules"]["wqcad"]["repo"], m["modules"]["wqcad"]["version"])
+          PY
+          if [ -s cad.txt ]; then
+            read -r repo ver < cad.txt
+            gh api "repos/$repo/releases/tags/v$ver" --jq .html_url
+          fi
+      - name: The hub image for this version (pushed if missing)
+        run: |
+          ver=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          img="ghcr.io/${{ github.repository_owner }}/wenquest-ops-hub:$ver"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if docker manifest inspect "$img" >/dev/null 2>&1; then
+            echo "$img exists"
+          else
+            docker build -q -t "$img" .
+            docker push -q "$img"
+          fi
+      - name: Package and pre-release
+        run: |
+          set -o pipefail
+          python tools/bundles.py notes "$BUNDLE" > notes.md
+          f=$(python tools/bundles.py pack "$BUNDLE" out)
+          title=$(head -n 1 notes.md | sed 's/^# //')
+          gh release create "$TAG" "$f" --prerelease --target "$GITHUB_SHA" --title "$title" --notes-file notes.md
+          echo "Released $TAG as a pre-release. The download page is not updated (waits for the project lead)." \
+            >> "$GITHUB_STEP_SUMMARY"
