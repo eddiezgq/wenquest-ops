@@ -120,6 +120,8 @@ def test_one_run_at_a_time(conn, erp, db_url):
         other.execute("select pg_advisory_lock(%s)", (Y.LOCK_ID,))
         with pytest.raises(Y.SyncBusy):
             Y.run(conn, erp)
+        # Release explicitly: on close() the server drops the lock asynchronously, so the run below could still see it.
+        other.execute("select pg_advisory_unlock(%s)", (Y.LOCK_ID,))
     finally:
         other.close()
     assert Y.run(conn, erp)["events"]["Item"] == 1
