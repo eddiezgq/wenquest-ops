@@ -402,7 +402,7 @@ jobs:
         if: matrix.modules == 'quality'
         run: |
           exec > >(tee "$RUNNER_TEMP/upgrade.log") 2>&1
-          set -x
+          set -x -o pipefail
           R=(--resolve ops.localtest.me:443:127.0.0.1)
           crontab -l | grep -F "$WQO_DIR/backup.sh"
           login() { curl -fsk "${R[@]}" -c jar -H 'content-type: application/json' \

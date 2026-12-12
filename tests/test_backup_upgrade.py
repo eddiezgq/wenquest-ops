@@ -100,3 +100,27 @@ def test_upgrade_that_comes_up_healthy_stays(tmp_path):
     assert "WQO_HUB_IMAGE=ghcr.io/eddiezgq/wenquest-ops-hub:1.1" in (inst / ".env").read_text().splitlines()
     assert "pg_restore" not in (tmp_path / "docker.log").read_text()
     assert not (inst / "company" / "company.before-upgrade.yaml").exists()
+
+
+def test_running_install_again_keeps_the_hub_image(tmp_path):
+    """Running install.sh again must not move an installation to "latest" (found in CI: the restore after it then
+    tried to pull the published image); WQO_HUB_IMAGE or --image still choose."""
+    import re
+
+    text = (D / "install.sh").read_text(encoding="utf-8")
+    fn = re.search(r"hub_image\(\) \{.*?\n\}\n", text, re.S).group(0)
+    shutil.copy(D / "lib.sh", tmp_path)
+
+    def run(env_file: str, given: int, caller: str = "") -> str:
+        (tmp_path / ".env").write_text(env_file)
+        e = {"PATH": "/usr/bin:/bin", "WQO_DIR": str(tmp_path)}
+        if caller:
+            e["WQO_HUB_IMAGE"] = caller
+        r = subprocess.run(["bash", "-c", f". ./lib.sh; TAG=1.2; IMAGE_GIVEN={given}; {fn} hub_image ghcr.io/x"],
+                           cwd=tmp_path, env=e, capture_output=True, text=True, check=True)
+        return r.stdout
+
+    assert run("WQO_HUB_IMAGE=mirror/wenquest-ops-hub:1.0\n", 0) == "mirror/wenquest-ops-hub:1.0"
+    assert run("WQO_HUB_IMAGE=mirror/wenquest-ops-hub:1.0\n", 1) == "ghcr.io/x/wenquest-ops-hub:1.2"
+    assert run("", 0) == "ghcr.io/x/wenquest-ops-hub:1.2"
+    assert run("WQO_HUB_IMAGE=a:1\n", 0, "local:ci") == "local:ci"
