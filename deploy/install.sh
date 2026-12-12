@@ -26,7 +26,12 @@
 # The first owner in the manifest gets a password: from WQO_OWNER_PASSWORD, or asked for when run in a terminal.
 . "$(dirname "$0")/lib.sh"
 
-IMAGE_GIVEN=0 KEEP_DAYS="" MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
+IMAGE_GIVEN=0 REL_MODS="" KEEP_DAYS="" MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
+# a release package (tools/bundles.py pack, issue #148) pins the hub version and says which package it is
+if [ -f .release ]; then
+    TAG=$(envval WQO_RELEASE_TAG .release); TAG=${TAG:-latest}
+    REL_MODS=$(envval WQO_RELEASE_MODULES .release)
+fi
 while [ $# -gt 0 ]; do
     case "$1" in
         --modules) MODS=$2; shift 2 ;;
@@ -62,6 +67,7 @@ norm_modules() {   # quality / erp / both, any order, "+" or spaces allowed -> q
     else return 1; fi
 }
 [ -n "$MODS" ] || MODS=$(envval WQO_INSTALL)
+[ -n "$MODS" ] || MODS=${REL_MODS:-}              # the package this release is (quality-cad -> quality, ...)
 if [ -z "$MODS" ] && [ -t 0 ]; then
     echo "Which package? / 安装哪一套？"
     echo "  1) Quality (with PLM), no ERPNext / 问渠质量（含 PLM），不装 ERPNext"

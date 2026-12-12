@@ -244,6 +244,14 @@ then append `~/.ssh/wqo-deploy.pub` to `~/.ssh/authorized_keys`), adds the repos
 `US_DEPLOY_SSH_KEY` (the private key), and runs the workflow by hand. The installation made by hand in October is
 upgraded in place; if its folder does not belong to deploy, `sudo chown -R deploy: <folder>` as the error says.
 
+### Packages and releases (ADR-0039)
+
+`bundles.yaml` lists the packages (Quality + ERP, Quality + CAD, Quality, ERP) and the version of each module in them;
+`python tools/bundles.py check` keeps it in step with the code. A release is the manual workflow **Release a package
+(test version)**: a GitHub pre-release with `wenquest-ops-<package>-<version>.tar.gz` (this `deploy/` folder with the
+hub version pinned in `.release`) and notes in English and Chinese. Releases are at least 7 days apart and made only
+when the project lead asks; the download page is updated only after he says it goes live.
+
 ### Monitoring
 
 - `https://<domain>/api/health` returns 200 with `{"ok": true, ...}` when the database, ERPNext and the company

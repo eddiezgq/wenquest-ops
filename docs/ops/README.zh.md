@@ -279,6 +279,12 @@ CSV 支持 GBK/GB18030 和 UTF-8。在有人选择“用 AI 分类”之前，�
   并写明哪一项失败。可以让监控系统定时访问它。
 - `status.sh` 有检查失败时退出码为 1；它也显示剩余磁盘和最新的备份。
 
+## 安装包与发布（ADR-0039）
+
+`bundles.yaml` 写明四个包（质量 + ERP、质量 + CAD、质量、ERP）和包里每个模块的版本；`python tools/bundles.py check` 保证它和代码一致。
+发布用手动工作流“Release a package (test version)”：发 GitHub 测试版，附 `wenquest-ops-<包名>-<版本>.tar.gz`（本 `deploy/` 文件夹，
+`.release` 里固定中枢版本）和中英文发布说明。两次发布至少隔 7 天，只在项目负责人要时发；他说“上线”之后才登记下载页。
+
 ## 自己构建镜像（可选）
 
 一般不需要：直接用国内仓库里的镜像即可。如果要在国内自己构建 hub 镜像，`Dockerfile` 支持三个构建参数，
