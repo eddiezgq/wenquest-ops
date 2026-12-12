@@ -24,6 +24,23 @@ try:
         print({k: row[k] for k in ("stock", "purchase_orders", "work_orders", "sales_orders")})
         tops = sorted(a["code"] for a in row["used_in"] if a["top"])
         print(tops)
+        if row["stock"] != "120":         # issue #155: is ERPNext short, or the sync? say both before failing
+            erp = client_from_env()
+            bins = erp.list("Bin", filters=[["item_code", "=", "WQ88-1711"]], fields=["warehouse", "actual_qty"])
+            sle = erp.list("Stock Ledger Entry", filters=[["item_code", "=", "WQ88-1711"], ["is_cancelled", "=", 0]],
+                           fields=["name", "voucher_type", "actual_qty", "modified", "creation"], limit=1000)
+            hub = {r["name"]: r["data"] for r in conn.execute(
+                "select name, data from erp_docs where doctype = 'Stock Ledger Entry' and not deleted and "
+                "data->>'item_code' = 'WQ88-1711'")}
+            print("ERPNext bins:", bins)
+            print("ERPNext SLE:", len(sle), "sum", sum(float(x["actual_qty"]) for x in sle), "hub SLE:", len(hub))
+            for x in sle:
+                if x["name"] not in hub:
+                    print("  missing in hub:", x)
+            for name, d in hub.items():
+                if name not in {x["name"] for x in sle}:
+                    print("  in hub, not live in ERPNext:", name, d.get("voucher_type"), d.get("actual_qty"),
+                          d.get("is_cancelled"), d.get("docstatus"), d.get("modified"))
         assert row["stock"] == "120", row["stock"]
         assert [p["open"] for p in row["purchase_orders"]] == ["60", "60"], row["purchase_orders"]
         assert len(row["work_orders"]) == 2 and len(row["sales_orders"]) == 3, row
