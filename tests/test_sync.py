@@ -219,3 +219,25 @@ def test_background_sync(db_url, fake):
     c.__exit__(None, None, None)
     assert len(runs) >= 2 and {r["trigger"] for r in runs} == {"schedule"}
     assert len(Y.status(DB.connect(db_url))["doctypes"]) == len(Y.SPECS)
+
+
+def test_a_document_committed_late_with_an_earlier_time_is_still_pulled(conn, erp, fake):
+    """ERPNext stamps "modified" at write time, not commit time: a stock movement of a long transaction can show up
+    after the sync moved past its time. Each run starts LAG_SECONDS back, so it is pulled; nothing is recorded twice."""
+    Y.run(conn, erp)
+    fake.put("Item", "WIDGET-02", item_name="Later")                     # the cursor moves past 09:00:0x
+    Y.run(conn, erp)
+    late = fake.put("Stock Ledger Entry", "SLE-0002", modified="2026-10-12 09:00:03.000000",
+                    item_code="WIDGET-01", actual_qty=-40, docstatus=1)   # older than the cursor
+    assert late["modified"] < conn.execute("select max(cursor_modified) as m from erp_sync_state").fetchone()["m"]
+    out = Y.run(conn, erp)
+    assert out["events"]["Stock Ledger Entry"] == 1
+    assert ("Stock Ledger Entry", "SLE-0002", "created") in events(conn)
+    assert Y.run(conn, erp)["events"]["Stock Ledger Entry"] == 0           # read again, not recorded again
+    assert len([e for e in events(conn) if e[0] == "Item"]) == 2
+
+
+def test_lag_keeps_erpnext_time_format():
+    assert Y._lagged(("2026-10-12 09:20:00.000000", "X")) == ("2026-10-12 09:10:00.000000", "")
+    assert Y._lagged(("", "")) == ("", "")
+    assert Y._lagged(("not a time", "X")) == ("not a time", "X")

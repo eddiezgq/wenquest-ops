@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime as dt
 import hashlib
 import json
 import os
@@ -43,6 +44,11 @@ SPECS: tuple[Spec, ...] = (
 DELETED = "Deleted Document"
 LOCK_ID = 0x5751_0006
 PAGE = 100
+# Each run starts this far before the newest change it saw. ERPNext stamps "modified" when it writes a document, not
+# when its transaction commits, so a document written during a run can appear later with an earlier time than the
+# cursor and would otherwise never be pulled (seen in CI: stock movements of a long demo load went missing, 12-12).
+# Documents read again are unchanged and make no event (record() compares a hash).
+LAG_SECONDS = 600
 
 
 class SyncBusy(RuntimeError):
@@ -72,6 +78,18 @@ def _cursor(conn, doctype: str) -> tuple[str, str]:
     r = conn.execute("select cursor_modified, cursor_name from erp_sync_state where doctype = %s",
                      (doctype,)).fetchone()
     return (r["cursor_modified"], r["cursor_name"]) if r else ("", "")
+
+
+def _lagged(cursor: tuple[str, str]) -> tuple[str, str]:
+    """Where a run starts: LAG_SECONDS before the cursor (in ERPNext's own time format), from the first name."""
+    modified, _name = cursor
+    if not modified or LAG_SECONDS <= 0:
+        return cursor
+    try:
+        t = dt.datetime.fromisoformat(modified)
+    except ValueError:
+        return cursor
+    return ((t - dt.timedelta(seconds=LAG_SECONDS)).strftime("%Y-%m-%d %H:%M:%S.%f"), "")
 
 
 def _save_cursor(conn, doctype: str, row: dict) -> None:
@@ -123,16 +141,24 @@ def record_deleted(conn, run_id: int | None, doctype: str, name: str, deleted_at
 def _sync_doctype(conn, erp: ErpClient, run_id: int, spec: Spec, page: int) -> int:
     events = 0
     fields = ["name", "modified"] if spec.full else ["*"]
+    cursor = _lagged(_cursor(conn, spec.doctype))
     while True:
-        rows = fetch_page(erp, spec.doctype, _cursor(conn, spec.doctype), page, fields=fields)
+        rows = fetch_page(erp, spec.doctype, cursor, page, fields=fields)
         if not rows:
             return events
-        docs = [erp.get(spec.doctype, r["name"]) for r in rows] if spec.full else rows
+        if spec.full:          # whole documents only for those not already kept at this time (the lag reads some again)
+            have = {r["name"]: r["modified"] for r in conn.execute(
+                "select name, modified from erp_docs where doctype = %s and name = any(%s) and not deleted",
+                (spec.doctype, [str(x["name"]) for x in rows]))}
+            docs = [erp.get(spec.doctype, r["name"]) for r in rows if have.get(str(r["name"])) != str(r["modified"])]
+        else:
+            docs = rows
         with conn.transaction():
             for d in docs:
                 if d is not None and record(conn, run_id, spec.doctype, d):  # None: deleted in between
                     events += 1
             _save_cursor(conn, spec.doctype, rows[-1])
+        cursor = (str(rows[-1]["modified"]), str(rows[-1]["name"]))
         if len(rows) < page:
             return events
 
@@ -140,8 +166,9 @@ def _sync_doctype(conn, erp: ErpClient, run_id: int, spec: Spec, page: int) -> i
 def _sync_deleted(conn, erp: ErpClient, run_id: int, doctypes: list[str], page: int) -> int:
     events = 0
     extra = [["deleted_doctype", "in", doctypes]]
+    cursor = _lagged(_cursor(conn, DELETED))
     while True:
-        rows = fetch_page(erp, DELETED, _cursor(conn, DELETED), page,
+        rows = fetch_page(erp, DELETED, cursor, page,
                           fields=["name", "modified", "creation", "deleted_doctype", "deleted_name"], extra=extra)
         if not rows:
             return events
@@ -151,6 +178,7 @@ def _sync_deleted(conn, erp: ErpClient, run_id: int, doctypes: list[str], page: 
                                   str(r.get("creation") or r["modified"])):
                     events += 1
             _save_cursor(conn, DELETED, rows[-1])
+        cursor = (str(rows[-1]["modified"]), str(rows[-1]["name"]))
         if len(rows) < page:
             return events
 
