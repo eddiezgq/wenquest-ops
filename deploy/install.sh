@@ -21,11 +21,12 @@
 #                       Caddy is qms-demo-edge on the external network qms-edge
 #   --small             memory limits on every container, about 2.4 GB in all (ADR-0024)
 #   --project NAME      the compose project name (default wqo; qms on the WenQuest server)
+#   --keep-days N       keep the nightly backups this many days (default 14; ADR-0034 34c)
 # --china, --mirror, --edge, --small and --project are kept in .env: running again needs only the other options.
 # The first owner in the manifest gets a password: from WQO_OWNER_PASSWORD, or asked for when run in a terminal.
 . "$(dirname "$0")/lib.sh"
 
-MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
+KEEP_DAYS="" MODS="" COMPANY="" DOMAIN="" ERP_DOMAIN="" EMAIL="" TLS_INTERNAL=0 TAG=latest PULL=1 REG_TOKEN="${WQO_REGISTRY_TOKEN:-}" CHINA=0 MIRROR="" EDGE=0 SMALL=0 PROJ=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --modules) MODS=$2; shift 2 ;;
@@ -42,7 +43,8 @@ while [ $# -gt 0 ]; do
         --edge) EDGE=1; shift ;;
         --small) SMALL=1; shift ;;
         --project) PROJ=$2; shift 2 ;;
-        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+        --keep-days) KEEP_DAYS=$2; shift 2 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
@@ -219,7 +221,22 @@ if [ "$has_pw" != 1 ]; then
     fi
 fi
 
+if [ -n "$KEEP_DAYS" ]; then
+    [[ "$KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || die "--keep-days is a whole number of days"
+    envset WQO_KEEP_DAYS "$KEEP_DAYS"
+fi
 "$WD/backup.sh" >/dev/null && log "First backup done (backups/)"
+# every night at 02:30 (ADR-0034 34c); one line per installation, so running again does not add another
+line="30 2 * * * $WD/backup.sh >> $WD/backups/backup.log 2>&1"
+if [ -w /etc/cron.d ]; then
+    printf '%s\n' "${line/\* \* \* /* * * root }" > "/etc/cron.d/wenquest-ops-backup-$(project)"
+    log "Nightly backup at 02:30: /etc/cron.d/wenquest-ops-backup-$(project) (kept $(envval WQO_KEEP_DAYS | sed 's/^$/14/') days)"
+elif command -v crontab >/dev/null; then
+    { crontab -l 2>/dev/null | grep -vF "$WD/backup.sh" || true; echo "$line"; } | crontab -
+    log "Nightly backup at 02:30 (your crontab; kept $(envval WQO_KEEP_DAYS | sed 's/^$/14/') days)"
+else
+    log "note: no cron on this machine; run $WD/backup.sh every day (docs/ops/README.md, Backup)"
+fi
 envset WQO_INSTALLED "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 log "Installed:"
 log "  WenQuest Ops  https://$DOMAIN (sign in as the owner in company.yaml)"

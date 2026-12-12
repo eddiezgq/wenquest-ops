@@ -201,27 +201,26 @@ Administrator 账号保留自己的密码。
 
 ### 备份
 
-`backup.sh` 生成 `backups/wqo-<时间>.tar.gz`，包含 WenQuest Ops 数据库、文件库的文件、ERPNext 的数据库和文件、
-`.env` 和企业清单，保留最新的 14 份（`WQO_KEEP`）。设成每天自动备份：
-
-```bash
-echo "30 2 * * * root /opt/wenquest-ops/backup.sh" > /etc/cron.d/wenquest-ops-backup
-```
+`backup.sh` 生成 `backups/wqo-<时间>.tar.gz`，包含 WenQuest Ops 数据库、文件库的文件、ERPNext 的数据库和文件（装了 ERPNext 时）、
+`.env` 和企业清单。`install.sh` 会把它设成每晚 02:30 自动备份（以 root 运行时写 `/etc/cron.d/wenquest-ops-backup-<项目名>`，
+否则写当前用户的 crontab；日志在 `backups/backup.log`）。超过 14 天的备份自动删掉，最新一份总会保留；天数用
+`install.sh --keep-days N` 改（或 `.env` 里的 `WQO_KEEP_DAYS`）；`WQO_KEEP` 仍可限制份数。
 
 设置 `WQO_BACKUP_COPY_TO=/mnt/offsite` 可把每份备份再复制到另一个位置（另一块磁盘、挂载的存储桶）。
 备份里有密码，请按保管密码的要求保管备份。
 
 ### 恢复
 
-`restore.sh backups/wqo-<时间>.tar.gz` 先要求确认（或加 `--yes`），然后恢复两个数据库、文件库的文件和 ERPNext 的文件。
-备份里的配置解压到 `backups/restore-<时间>/` 供对照，不会覆盖当前的 `.env`。
+`restore.sh --list` 列出备份。`restore.sh 2026-12-10` 恢复那一天最新的一份，`restore.sh latest` 恢复最新的一份，也可以直接给文件。
+先要求确认（或加 `--yes`），然后恢复 WenQuest Ops 数据库、文件库的文件和 ERPNext。备份里的配置解压到 `backups/restore-<时间>/`
+供对照，不会覆盖当前的 `.env`。
 
 ### 升级
 
-`upgrade.sh` 先备份，再拉新镜像并重启。它沿用安装时的镜像仓库，国内安装会继续从国内仓库拉。标签可用 `latest`、
-版本号或 `sha-<7 位提交号>`，以国内仓库里实际有的为准。带 `--company` 时先检查新清单（有错误就什么都不改），
-再建新增的仓库、部门和地址。公司名称、币种和时区在安装时定下，不能通过升级改。
-
+`upgrade.sh [标签]` 先备份，再拉新镜像并重启；中枢启动时自己迁移数据库。新版本 5 分钟内（`WQO_UPGRADE_WAIT` 次检查，
+每次隔 5 秒）没有正常起来，就自动退回：换回原来的镜像和企业清单，用升级前那份备份恢复数据库和文件，然后报升级失败。
+它沿用安装时的镜像仓库，国内安装会继续从国内仓库拉。标签可用 `latest`、版本号或 `sha-<7 位提交号>`，以国内仓库里实际有的为准。
+带 `--company` 时先检查新清单（有错误就什么都不改），再建新增的仓库、部门和地址。公司名称、币种和时区在安装时定下，不能通过升级改。
 ### ERPNext 同步
 
 WenQuest Ops 每 5 分钟读一次 ERPNext（`.env` 里的 `WQO_SYNC_SECONDS`；设为 `0` 关闭）：物料、仓库、客户、供应商、

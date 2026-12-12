@@ -48,6 +48,29 @@ dc() {
 }
 small() { case ":$(envval WQO_COMPOSE_FILES):" in *:docker-compose.small.yml:*) return 0 ;; *) return 1 ;; esac; }
 
+# The backup to restore (ADR-0034 34c): a file, "latest", or a date (YYYY-MM-DD: the newest backup of that day)
+pick_backup() {
+    local want=$1 f
+    case "$want" in
+        latest) ls -1 backups/wqo-*.tar.gz 2>/dev/null | sort | tail -n 1 ;;   # the names sort by time
+        [0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9])
+            f=$(ls -1 backups/wqo-"${want//-/}"-*.tar.gz 2>/dev/null | sort | tail -n 1)
+            printf '%s' "$f" ;;
+        *) printf '%s' "$want" ;;
+    esac
+}
+
+# Wait for the hub's health check (inside its container, so it works with any address and certificate)
+hub_healthy() {
+    local tries=${1:-60} i
+    for ((i = 0; i < tries; i++)); do
+        dc exec -T hub python -c "import urllib.request; urllib.request.urlopen('http://localhost:8100/api/health', timeout=5)" \
+            >/dev/null 2>&1 && return 0
+        sleep 5
+    done
+    return 1
+}
+
 # Run a Python function inside ERPNext (bench execute) and print its return value
 bench_exec() { dc exec -T erp-backend bench --site frontend execute "$@"; }
 

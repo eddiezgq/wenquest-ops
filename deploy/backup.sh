@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Back up the hub database and document files, ERPNext (database and files) and the configuration to
 # backups/wqo-<time>.tar.gz.
-# Keeps the newest WQO_KEEP (default 14). Run daily from cron, e.g.:
+# Keeps the backups of the last WQO_KEEP_DAYS days (default 14; the newest is always kept), and at most WQO_KEEP files
+# when that is set. install.sh puts it in cron every night (ADR-0034 34c); by hand, e.g.:
 #   echo "30 2 * * * root /opt/wenquest-ops/backup.sh" > /etc/cron.d/wenquest-ops-backup
 # WQO_BACKUP_COPY_TO: also copy each backup there (another disk, a mounted bucket).
 . "$(dirname "$0")/lib.sh"
@@ -21,7 +22,9 @@ cp .env "$work/env"
 tar -cf "$work/config.tar" company Caddyfile* docker-compose*.yml 2>/dev/null || true
 tar -czf "backups/wqo-$ts.tar.gz" -C "$work" .
 chmod 600 "backups/wqo-$ts.tar.gz"
-ls -1t backups/wqo-*.tar.gz | tail -n +"$(( ${WQO_KEEP:-14} + 1 ))" | xargs -r rm -f
+days=${WQO_KEEP_DAYS:-$(envval WQO_KEEP_DAYS)}; days=${days:-14}
+find backups -maxdepth 1 -name 'wqo-*.tar.gz' -mtime +"$((days - 1))" ! -name "wqo-$ts.tar.gz" -delete
+[ -z "${WQO_KEEP:-}" ] || ls -1t backups/wqo-*.tar.gz | tail -n +"$(( WQO_KEEP + 1 ))" | xargs -r rm -f
 [ -z "${WQO_BACKUP_COPY_TO:-}" ] || cp "backups/wqo-$ts.tar.gz" "$WQO_BACKUP_COPY_TO/"
 log "Backup done: backups/wqo-$ts.tar.gz"
 echo "backups/wqo-$ts.tar.gz"
