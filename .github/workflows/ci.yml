@@ -430,7 +430,7 @@ jobs:
           foreach ($l in 'en', 'zh') {
             foreach ($ps in 'powershell.exe', 'pwsh.exe') {
               $f = "out/check-$l-$($ps -replace '\.exe$','').txt"
-              & $ps -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ./deploy/install.ps1 -CheckOnly -Lang $l -Modules quality" | Out-File -Encoding utf8 $f
+              & $ps -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ./deploy/install.ps1 -CheckOnly -Lang $l -Modules quality; exit `$LASTEXITCODE" | Out-File -Encoding utf8 $f
               $code = $LASTEXITCODE
               Get-Content $f -Encoding utf8
               if ($code -ne 0 -and $code -ne 2) { throw "$ps $l exit code $code" }
