@@ -35,7 +35,9 @@ def test_recordings_present():
     assert len(summary["runs"]) == 3
 
 
-def test_replay_real_erpnext(conn):
+def test_replay_real_erpnext(conn, monkeypatch):
+    # recorded before each run started LAG_SECONDS back (12-12); the lag itself is tested in test_sync.py
+    monkeypatch.setattr(Y, "LAG_SECONDS", 0)
     summary = json.loads((REC / "summary.json").read_text(encoding="utf-8"))
     # every doctype the sync reads was recorded (re-record with the CI install job when the list changes)
     specs = tuple(s for s in Y.SPECS if s.doctype in summary["runs"][0])

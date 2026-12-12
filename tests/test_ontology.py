@@ -146,8 +146,9 @@ def test_rebuild_matches_incremental(conn, erp, fake):
     assert gone is None or gone["deleted"]
 
 
-def test_real_erpnext_documents_become_objects(conn):
+def test_real_erpnext_documents_become_objects(conn, monkeypatch):
     """The replies recorded from a real ERPNext map without errors and give the expected objects."""
+    monkeypatch.setattr(Y, "LAG_SECONDS", 0)     # recorded before runs started LAG_SECONDS back (test_sync.py)
     summary = json.loads((REC / "summary.json").read_text(encoding="utf-8"))
     specs = tuple(s for s in Y.SPECS if s.doctype in summary["runs"][0])     # the doctypes that were recorded
     for n in (1, 2, 3):
