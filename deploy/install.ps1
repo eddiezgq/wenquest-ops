@@ -195,13 +195,13 @@ function Show-WqReport($R, [string]$L) {
     Write-Output $t.fixfirst
 }
 
-function Get-WqInstallArgs([string]$CompanyInLinux) {
+function Get-WqInstallArgs([string]$CompanyInLinux, [string]$Mods, [string]$Dom, [string]$Mail, [string[]]$Extra) {
     $a = @()
-    if ($Modules) { $a += @('--modules', ($Modules -replace '\s', '')) }
+    if ($Mods) { $a += @('--modules', ($Mods -replace '\s', '')) }
     if ($CompanyInLinux) { $a += @('--company', $CompanyInLinux) }
-    $a += @('--domain', $Domain)
-    if ($Email) { $a += @('--email', $Email) } else { $a += '--tls-internal' }
-    return $a + $More
+    $a += @('--domain', $Dom)
+    if ($Mail) { $a += @('--email', $Mail) } else { $a += '--tls-internal' }
+    return $a + @($Extra | Where-Object { $_ })
 }
 
 function Install-Wq($R, [string]$L) {
@@ -221,7 +221,7 @@ function Install-Wq($R, [string]$L) {
     $r = Invoke-WqExe 'wsl.exe' @('-d', $name, '--', 'bash', '-c', $copy)
     if ($r.Code -ne 0) { throw $r.Text }
     Write-Output ($t.running_sh -f $name)
-    $quoted = (Get-WqInstallArgs $inLinux | ForEach-Object { "'" + ($_ -replace "'", "'\''") + "'" }) -join ' '
+    $quoted = (Get-WqInstallArgs $inLinux $Modules $Domain $Email $More | ForEach-Object { "'" + ($_ -replace "'", "'\''") + "'" }) -join ' '
     & wsl.exe -d $name -- bash -lc "cd ~/wenquest-ops && ./install.sh $quoted"   # in this window: it may ask questions
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     Write-Output ($t.done -f "https://$Domain")

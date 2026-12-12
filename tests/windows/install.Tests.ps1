@@ -106,14 +106,11 @@ Describe 'the check, step by step' {
 
 Describe 'install.sh options' {
     It 'one PC: Caddy''s own certificate' {
-        $script:Modules = 'quality, erp'; $script:Domain = 'localhost'; $script:Email = ''; $script:More = @()
-        Get-WqInstallArgs 'company.input.yaml' | Should -Be @('--modules', 'quality,erp', '--company',
+        Get-WqInstallArgs 'company.input.yaml' 'quality, erp' 'localhost' '' @() | Should -Be @('--modules', 'quality,erp', '--company',
             'company.input.yaml', '--domain', 'localhost', '--tls-internal')
     }
     It 'a real domain: Let''s Encrypt' {
-        $script:Modules = ''; $script:Domain = 'ops.example.com'; $script:Email = 'it@example.com'
-        $script:More = @('--registry-token', 'abc')
-        Get-WqInstallArgs '' | Should -Be @('--domain', 'ops.example.com', '--email', 'it@example.com',
+        Get-WqInstallArgs '' '' 'ops.example.com' 'it@example.com' @('--registry-token', 'abc') | Should -Be @('--domain', 'ops.example.com', '--email', 'it@example.com',
             '--registry-token', 'abc')
     }
 }
