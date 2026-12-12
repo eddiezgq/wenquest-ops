@@ -29,6 +29,20 @@ ERPNext runs from its official, unmodified images.
 
 Backup, restore, upgrade and status leave ERPNext out when it is not installed.
 
+### Windows (ADR-0034 34b)
+
+On Windows 10 (2004 or later), Windows 11 or Windows Server 2022+, copy `deploy/` to the PC and run in PowerShell:
+
+```powershell
+.\install.ps1 -CheckOnly                                   # what is missing, with the steps to fix it
+.\install.ps1 -Modules quality -Company C:\wenquest\company.yaml   # this PC only: https://localhost
+```
+
+It checks WSL 2 with a Linux distribution and Docker Desktop (running, integrated with that distribution, enough memory)
+and prints the steps for anything missing in English or Chinese (`-Lang en|zh`); it never changes Windows settings.
+When all is there it copies this folder into the distribution (`~/wenquest-ops`) and runs `install.sh` there, so every
+other command in this runbook is run in that distribution (`wsl`, then `cd ~/wenquest-ops`).
+
 ## Requirements
 
 - Ubuntu 22.04 or 24.04 (other Linux with Docker works), 4 CPU cores, 8 GB memory (16 GB recommended),

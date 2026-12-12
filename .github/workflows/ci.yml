@@ -406,6 +406,62 @@ jobs:
           done
           docker compose -p wqo --env-file "$WQO_DIR/.env" -f "$WQO_DIR/docker-compose.yml" logs --tail 60 hub || true
 
+  install-windows:
+    # ADR-0034 34b, issue #146: install.ps1 on a Windows server. The runner has no WSL 2, so the real run shows the
+    # "what is missing" steps; Pester covers every branch of the check with stand-ins for wsl.exe and docker.exe. The
+    # English and Chinese reports are kept as text and pictures. Docker itself is installed by the Linux jobs above.
+    needs: [test, scope]
+    if: needs.scope.outputs.install == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pester tests of install.ps1
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.6 -Force -SkipPublisherCheck -Scope CurrentUser
+          Import-Module Pester -MinimumVersion 5.6
+          $r = Invoke-Pester -Path tests/windows -Output Detailed -PassThru
+          if ($r.FailedCount -gt 0 -or $r.PassedCount -lt 10) { throw "Pester: $($r.FailedCount) failed, $($r.PassedCount) passed" }
+      - name: Check this server in English and Chinese (Windows PowerShell 5.1 and PowerShell 7)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          foreach ($l in 'en', 'zh') {
+            foreach ($ps in 'powershell.exe', 'pwsh.exe') {
+              $f = "out/check-$l-$($ps -replace '\.exe$','').txt"
+              & $ps -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ./deploy/install.ps1 -CheckOnly -Lang $l -Modules quality; exit `$LASTEXITCODE" | Out-File -Encoding utf8 $f
+              $code = $LASTEXITCODE
+              Get-Content $f -Encoding utf8
+              if ($code -ne 0 -and $code -ne 2) { throw "$ps $l exit code $code" }
+              $t = Get-Content $f -Raw -Encoding utf8
+              $want = if ($l -eq 'zh') { '问渠 WenQuest Ops' } else { 'WenQuest Ops - checking' }
+              if (-not $t.Contains($want)) { throw "$ps ${l}: no report title" }
+              if ($code -eq 2 -and -not ($t -match 'wsl|WSL')) { throw "$ps ${l}: missing pieces but no steps" }
+            }
+          }
+          exit 0    # 2 (something missing) is the expected answer on this runner, not a failure of the step
+      - name: Pictures of the two reports
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($l in 'en', 'zh') {
+            $lines = Get-Content "out/check-$l-powershell.txt" -Encoding utf8
+            $font = New-Object System.Drawing.Font('Microsoft YaHei', 13)
+            $bmp = New-Object System.Drawing.Bitmap(1100, [Math]::Max(200, 26 * $lines.Count + 40))
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.Clear([System.Drawing.Color]::FromArgb(12, 12, 12))
+            $y = 20
+            foreach ($line in $lines) { $g.DrawString($line, $font, [System.Drawing.Brushes]::Gainsboro, 20, $y); $y += 26 }
+            $bmp.Save("out/check-$l.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: install-windows
+          path: out
+          retention-days: 14
+
   install-cn:
     # ADR-0023 steps 23e-23f: the same one-command install for a company in China (Chinese, CNY, Asia/Shanghai,
     # metric): ERPNext set up in Chinese, the business in ERPNext, the hub's texts in Chinese, the Chinese help tours.
