@@ -104,6 +104,30 @@ def test_deleted_documents(conn, erp, fake):
     assert Y.run(conn, erp)["events"]["deleted"] == 0
 
 
+def test_documents_deleted_without_a_record(conn, erp, fake):
+    """ERPNext reposting stock deletes the ledger entries of a back-dated voucher and makes them again under new
+    names, with no Deleted Document (issue #155). The hub must not keep both."""
+    Y.run(conn, erp)
+    fake.docs["Stock Ledger Entry"].pop("SLE-0001")
+    fake.put("Stock Ledger Entry", "SLE-0002", item_code="WIDGET-01", actual_qty=100, docstatus=1)
+    out = Y.run(conn, erp)
+    assert out["events"]["deleted"] == 0 and out["events"]["gone"] == 1
+    assert events(conn, doctype="Stock Ledger Entry")[-1] == ("Stock Ledger Entry", "SLE-0001", "deleted")
+    live = conn.execute("select sum((data->>'actual_qty')::numeric) as q from erp_docs "
+                        "where doctype = 'Stock Ledger Entry' and not deleted").fetchone()["q"]
+    assert live == 100
+    assert "gone" not in Y.run(conn, erp)["events"]
+
+
+def test_gone_only_looks_inside_the_window_read(conn, erp, fake, monkeypatch):
+    """Without the lag the run starts after a named cursor; nothing is marked gone from a partial window."""
+    monkeypatch.setattr(Y, "LAG_SECONDS", 0)
+    Y.run(conn, erp)
+    fake.docs["Stock Ledger Entry"].pop("SLE-0001")
+    assert "gone" not in Y.run(conn, erp)["events"]
+    assert not conn.execute("select deleted from erp_docs where name = 'SLE-0001'").fetchone()["deleted"]
+
+
 def test_document_gone_between_list_and_fetch(conn, fake):
     class Vanishing(ErpClient):
         def get(self, doctype, name):
