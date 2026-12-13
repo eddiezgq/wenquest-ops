@@ -1,0 +1,137 @@
+"""Characteristic lists and inspection specifications, step 38a (ADR-0038). Seeing needs quality:view; importing,
+accepting and drafting need quality:edit; releasing a specification needs quality:edit and the person's password.
+"""
+
+from __future__ import annotations
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+
+from wqops import i18n as I18N
+from wqops.hub import permissions as P
+from wqops.hub.quality import char_import as IM
+from wqops.hub.quality import char_lists as CL
+from wqops.hub.quality import char_rules as R
+from wqops.hub.quality import records as Q
+from wqops.i18n import say
+
+MAX_UPLOAD = IM.MAX_BYTES
+
+
+def mount(app: FastAPI, conn_dep, user_dep) -> None:  # noqa: PLR0915 - one route per action
+    def need(u: dict, perm: str) -> None:
+        if not P.allows(u["roles"], perm):
+            raise HTTPException(403, say("your role does not allow: {PERMISSIONS}",
+                                         PERMISSIONS=I18N.label(P.PERMISSIONS[perm])))
+
+    def run(fn):
+        try:
+            return fn()
+        except (CL.CharListError, Q.QualityError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(404, say("not found")) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+
+    def ident(v: int) -> int:
+        if not 0 < v < 2**63:
+            raise HTTPException(404, say("not found"))
+        return v
+
+    async def body(request: Request) -> dict:
+        raw = await request.body()
+        d = (await request.json()) if raw else {}
+        return d if isinstance(d, dict) else {}
+
+    @app.get("/api/chars")
+    def home(part: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Characteristic lists and inspection specifications, newest first; with ?part= for one part."""
+        need(u, "quality:view")
+        return {"lists": CL.lists(c, part), "specs": CL.specs(c, part), "kinds": list(R.KINDS),
+                "can_edit": P.allows(u["roles"], "quality:edit")}
+
+    @app.get("/api/chars/template.xlsx")
+    def template(u=Depends(user_dep)):
+        need(u, "quality:view")
+        return Response(IM.template(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": 'attachment; filename="characteristics-template.xlsx"'})
+
+    @app.post("/api/chars/import", status_code=201)
+    async def import_list(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """A list from a file (multipart: file, and part fields) or JSON (``{"source": "json", "doc": {...}}``)."""
+        need(u, "quality:edit")
+        if request.headers.get("content-type", "").startswith("multipart/"):
+            form = await request.form()
+            f = form.get("file")
+            if f is None or not hasattr(f, "read"):
+                raise HTTPException(400, say("choose a file"))
+            try:
+                data = await f.read(MAX_UPLOAD + 1)
+            finally:
+                await f.close()
+            if len(data) > MAX_UPLOAD:
+                raise HTTPException(413, say("the file is larger than 20 MB"))
+            name = (getattr(f, "filename", "") or "").lower()
+            source = "qif" if name.endswith((".qif", ".xml")) else "json" if name.endswith(".json") else "excel"
+            part = {k: str(form.get(k) or "").strip() for k in ("code", "name", "drawing_no", "drawing_rev",
+                                                                "general_tolerance") if form.get(k)}
+            return run(lambda: CL.create(c, u["email"], source, data, part=part, file_name=name))
+        d = await body(request)
+        return run(lambda: CL.create(c, u["email"], str(d.get("source") or "json"), d.get("doc") or {},
+                                     part=d.get("part") or None))
+
+    @app.get("/api/chars/lists/{lid}")
+    def list_view(lid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return run(lambda: CL.view(c, ident(lid)))
+
+    @app.put("/api/chars/lists/{lid}")
+    async def list_update(lid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CL.update(c, u["email"], ident(lid), d.get("doc") or {}))
+
+    @app.post("/api/chars/lists/{lid}/accept")
+    async def list_accept(lid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CL.accept(c, u["email"], ident(lid), d.get("seen")))
+
+    @app.post("/api/chars/lists/{lid}/discard")
+    def list_discard(lid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        return run(lambda: CL.discard(c, u["email"], ident(lid)))
+
+    @app.post("/api/chars/lists/{lid}/spec", status_code=201)
+    def spec_new(lid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        return run(lambda: CL.new_spec(c, u["email"], ident(lid)))
+
+    @app.get("/api/chars/specs/{sid}")
+    def spec_view(sid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return run(lambda: CL.spec_view(c, ident(sid)))
+
+    @app.put("/api/chars/specs/{sid}")
+    async def spec_update(sid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CL.update_spec(c, u["email"], ident(sid), d.get("rows"), d.get("note")))
+
+    @app.post("/api/chars/specs/{sid}/release")
+    async def spec_release(sid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CL.release(c, u, ident(sid), str(d.get("password") or ""), d.get("seen")))
+
+    @app.post("/api/chars/specs/{sid}/discard")
+    def spec_discard(sid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        return run(lambda: CL.discard_spec(c, u["email"], ident(sid)))
+
+    @app.post("/api/chars/specs/{sid}/version", status_code=201)
+    async def spec_version(sid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        lid = d.get("list_id")
+        return run(lambda: CL.new_version(c, u["email"], ident(sid), ident(int(lid)) if lid else None))
