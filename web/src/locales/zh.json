@@ -2619,5 +2619,22 @@
  "Does not balance": "数量不平",
  "Not counted yet": "尚未清点",
  "Report on the floor": "现场报异常",
- "See this report": "查看这份报告"
+ "See this report": "查看这份报告",
+ "Work reports": "报工",
+ "Reported.": "已报工。",
+ "After each batch of work: scan the lot, say how many good, how many scrap and how many minutes.": "每做完一批：扫批号，填合格数、报废数和用了多少分钟。",
+ "Minutes": "分钟",
+ "Machine": "设备",
+ "Shift": "班次",
+ "A lot, per operation": "按工序看一个批次",
+ "Scrap share": "报废率",
+ "{n} typed": "{n} 条手填",
+ "No work reported for this lot.": "这个批次还没有报工。",
+ "Latest reports": "最近报工",
+ "{good} good, {scrap} scrap": "合格 {good}，报废 {scrap}",
+ "{n} min": "{n} 分钟",
+ "Submit work report": "提交报工",
+ "Min / good piece": "分钟/件",
+ "unknown ({n} no time)": "未知（{n} 条缺时间）",
+ "Shop operation": "工序"
 }
