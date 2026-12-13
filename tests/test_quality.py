@@ -19,6 +19,7 @@ from wqops.hub.ont import metrics as M
 from wqops.hub.ont import project as OP
 from wqops.hub.quality import auto as AUTO
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import writeback as WB
 
 PW = "Demo pass 2026"
 JORDAN, SAM = "jordan@demo.example", "sam@demo.example"
@@ -122,16 +123,28 @@ def test_sso_only_people_need_a_password_to_sign(world):
         Q.close_ncr(world, n["id"], sso, "")
 
 
+def nothing_changes(conn, ncr_id: int) -> None:
+    """D7 write-back where no controlled document changes: Jordan gives the reasons, Sam signs them (ADR-0042 42d)."""
+    for k in WB.KINDS:
+        WB.not_changed(conn, ncr_id, JORDAN, kind=k, reason="a one-off: the supplier's lot, not our process")
+        WB.confirm(conn, ncr_id, k, Acc.get(conn, SAM), PW)
+
+
 def test_8d_is_signed(world):
     n = ncr(world)
     Q.save_8d(world, n["id"], JORDAN, {"d1": "Jordan, Pat", "d2": "12 of 50 bent"})
     with pytest.raises(Q.QualityError, match="still to write: D3 Containment, D4 Root cause"):
         Q.complete_8d(world, n["id"], who(world, JORDAN), PW)
     Q.save_8d(world, n["id"], JORDAN, {k: f"text {k}" for k in ("d3", "d4", "d5", "d6", "d7", "d8")})
+    with pytest.raises(Q.QualityError, match="D7 write-back is not done: PFMEA: not written"):
+        Q.complete_8d(world, n["id"], who(world, JORDAN), PW)
+    nothing_changes(world, n["id"])
     with pytest.raises(Q.SignatureError):
         Q.complete_8d(world, n["id"], who(world, JORDAN), "nope")
     e = Q.complete_8d(world, n["id"], who(world, JORDAN), PW)
-    assert e["complete"] and Q.signatures(world, "ncr", n["id"])[0]["meaning"] == "8D completed"
+    sigs = Q.signatures(world, "ncr", n["id"])
+    assert e["complete"] and sigs[-1]["meaning"] == "8D completed" and sigs[-1]["email"] == JORDAN
+    assert [s["meaning"] for s in sigs[:-1]] == [f"Not changed by the 8D: {WB.LABELS[k]}" for k in WB.KINDS]
     with pytest.raises(Q.QualityError, match="complete"):
         Q.save_8d(world, n["id"], JORDAN, {"d1": "changed"})
 

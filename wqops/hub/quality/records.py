@@ -415,6 +415,10 @@ def complete_8d(conn, ncr_id: int, user: dict, password: str) -> dict:
     missing = [I18N.label(SECTIONS[k]) for k in SECTIONS if not (cur and cur["sections"].get(k))]
     if missing:
         raise QualityError(say("still to write: {list}", list=join(missing)))
+    from wqops.hub.quality import writeback as WB  # noqa: PLC0415 - writeback imports this module
+    bad = WB.problems(conn, ncr_id)
+    if bad:
+        raise QualityError(say("D7 write-back is not done: {list}", list=join(bad)))
     check_signer(conn, user, password)
     with conn.transaction():
         out = conn.execute("update eightd set complete = true, completed_by = %s, completed_at = now() "

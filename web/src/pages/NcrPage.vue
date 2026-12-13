@@ -9,6 +9,7 @@ import Trail from '../ui/Trail.vue'
 import OwnFields from '../components/OwnFields.vue'
 import CauseLinks from '../components/CauseLinks.vue'
 import Containment from '../components/Containment.vue'
+import WriteBack from '../components/WriteBack.vue'
 import { STATUS } from '../ui/themes'
 import { api, objectPath } from '../api'
 import { ago, fmt } from '../format'
@@ -121,6 +122,7 @@ const label = (s) => s.replaceAll('_', ' ')
         <label v-for="(lbl, k) in n.sections" :key="k" class="wq-field">{{ lbl }}
           <textarea v-model="eight[k]" class="wq-textarea" :disabled="!canEdit || n.eightd?.complete || ['closed', 'cancelled'].includes(n.status)" rows="2"></textarea></label>
       </div>
+      <WriteBack :ncr="n" />
       <div v-if="canEdit && !n.eightd?.complete && !['closed', 'cancelled'].includes(n.status)" class="mt-4 flex flex-wrap items-center gap-2 border-t border-outline-gray-1 pt-4">
         <Button :label="t('Save 8D')" @click="step('8d', { sections: eight })" />
         <input v-model="f.password" class="wq-input max-w-56" type="password" :placeholder="t('Your password to sign')" autocomplete="current-password">
