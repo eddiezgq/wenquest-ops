@@ -1,5 +1,6 @@
-"""Characteristic lists and inspection specifications, step 38a (ADR-0038). Seeing needs quality:view; importing,
-accepting and drafting need quality:edit; releasing a specification needs quality:edit and the person's password.
+"""Characteristic lists, inspection specifications (38a) and first article reports (38b), ADR-0038. Seeing needs
+quality:view; importing, accepting, drafting and entering results need quality:edit; releasing a specification and
+signing a report need quality:edit and the person's password.
 """
 
 from __future__ import annotations
@@ -8,16 +9,18 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
 from wqops import i18n as I18N
 from wqops.hub import permissions as P
+from wqops.hub.ont import api as OA
 from wqops.hub.quality import char_import as IM
 from wqops.hub.quality import char_lists as CL
 from wqops.hub.quality import char_rules as R
+from wqops.hub.quality import fai as F
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
 MAX_UPLOAD = IM.MAX_BYTES
 
 
-def mount(app: FastAPI, conn_dep, user_dep) -> None:  # noqa: PLR0915 - one route per action
+def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 - one route per action
     def need(u: dict, perm: str) -> None:
         if not P.allows(u["roles"], perm):
             raise HTTPException(403, say("your role does not allow: {PERMISSIONS}",
@@ -26,7 +29,7 @@ def mount(app: FastAPI, conn_dep, user_dep) -> None:  # noqa: PLR0915 - one rout
     def run(fn):
         try:
             return fn()
-        except (CL.CharListError, Q.QualityError) as exc:
+        except (CL.CharListError, F.FaiError, Q.QualityError) as exc:
             raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, say("not found")) from exc
@@ -47,8 +50,8 @@ def mount(app: FastAPI, conn_dep, user_dep) -> None:  # noqa: PLR0915 - one rout
     def home(part: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
         """Characteristic lists and inspection specifications, newest first; with ?part= for one part."""
         need(u, "quality:view")
-        return {"lists": CL.lists(c, part), "specs": CL.specs(c, part), "kinds": list(R.KINDS),
-                "can_edit": P.allows(u["roles"], "quality:edit")}
+        return {"lists": CL.lists(c, part), "specs": CL.specs(c, part), "reports": F.listing(c, part),
+                "kinds": list(R.KINDS), "reasons": list(F.REASONS), "can_edit": P.allows(u["roles"], "quality:edit")}
 
     @app.get("/api/chars/template.xlsx")
     def template(u=Depends(user_dep)):
@@ -135,3 +138,65 @@ def mount(app: FastAPI, conn_dep, user_dep) -> None:  # noqa: PLR0915 - one rout
         d = await body(request)
         lid = d.get("list_id")
         return run(lambda: CL.new_version(c, u["email"], ident(sid), ident(int(lid)) if lid else None))
+
+    # ---- first article reports (38b)
+
+    def today():
+        return OA.today(company()[0])
+
+    @app.post("/api/chars/specs/{sid}/fai", status_code=201)
+    async def fai_new(sid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: F.create(c, u["email"], ident(sid), str(d.get("reason") or ""),
+                                    reason_note=str(d.get("reason_note") or ""), serial=str(d.get("serial") or ""),
+                                    supplier=str(d.get("supplier") or "")))
+
+    @app.get("/api/fai/{fid}")
+    def fai_view(fid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return {**run(lambda: F.view(c, ident(fid), today())), "can_edit": P.allows(u["roles"], "quality:edit")}
+
+    @app.put("/api/fai/{fid}")
+    async def fai_update(fid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: F.update(c, u["email"], ident(fid), d))
+
+    @app.post("/api/fai/{fid}/results")
+    async def fai_results(fid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        run(lambda: F.enter(c, u["email"], ident(fid), d.get("results") or [], today=today()))
+        return run(lambda: F.view(c, fid, today()))
+
+    @app.post("/api/fai/materials")
+    async def fai_materials(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Form 2 material rows from released incoming inspections: ``{"items": [item codes]}``."""
+        need(u, "quality:view")
+        d = await body(request)
+        return {"rows": F.bring_in_materials(c, d.get("items") or [])}
+
+    @app.post("/api/fai/{fid}/sign")
+    async def fai_sign(fid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: F.sign(c, u, ident(fid), str(d.get("password") or ""), today=today()))
+
+    @app.post("/api/fai/{fid}/void")
+    async def fai_void(fid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: F.void(c, u["email"], ident(fid), str(d.get("reason") or "")))
+
+    @app.get("/api/fai/{fid}/export.{fmt}")
+    def fai_export(fid: int, fmt: str, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        v = run(lambda: F.view(c, ident(fid), today()))
+        if fmt == "xlsx":
+            return Response(F.to_excel(v), headers={"Content-Disposition": f'attachment; filename="{v["name"]}.xlsx"'},
+                            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        if fmt == "pdf":
+            return Response(F.to_pdf(v), media_type="application/pdf",
+                            headers={"Content-Disposition": f'inline; filename="{v["name"]}.pdf"'})
+        raise HTTPException(404, say("not found"))
