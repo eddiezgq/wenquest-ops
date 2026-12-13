@@ -89,6 +89,12 @@ const newVersion = () => act(async () => {
   router.push(`/quality/characteristics/spec/${s.id}`)
 })
 const editable = computed(() => spec.value?.status === 'draft')
+const faiReason = ref('new_part')
+const newFai = () => act(async () => {
+  const r = await api(`/api/chars/specs/${spec.value.id}/fai`, { method: 'POST', body: { reason: faiReason.value } })
+  router.push(`/quality/fai/${r.id}`)
+})
+const REASONS = { new_part: 'New part', design_change: 'Design change', new_supplier: 'New supplier', process_change: 'Process change', new_location: 'New location', lapse: 'Two years without production' }
 </script>
 
 <template>
@@ -115,13 +121,22 @@ const editable = computed(() => spec.value?.status === 'draft')
           <td>{{ l.drawing_no }}</td><td>{{ l.drawing_rev }}</td><td>{{ l.n }}</td><td>{{ l.source }}</td>
           <td><Badge :theme="statusTheme[l.status]" :label="t(l.status)" /></td></tr></tbody></table>
     </section>
-    <section v-if="home" class="wq-panel p-5">
+    <section v-if="home" class="wq-panel mb-5 p-5">
       <h2 class="mb-3 text-lg font-semibold">{{ t('Inspection specifications') }}</h2>
       <p v-if="!home.specs.length" class="wq-muted">{{ t('None yet.') }}</p>
       <table v-else class="wq-table text-sm"><thead><tr><th>{{ t('Part code') }}</th><th>{{ t('Version') }}</th><th>{{ t('Status') }}</th><th>{{ t('Released by') }}</th></tr></thead>
         <tbody><tr v-for="s in home.specs" :key="s.id">
           <td><RouterLink :to="`/quality/characteristics/spec/${s.id}`" class="wq-link font-mono">{{ s.part_code }}</RouterLink></td>
           <td>{{ s.version }}</td><td><Badge :theme="statusTheme[s.status]" :label="statusText(s.status)" /></td><td>{{ s.released_by || '' }}</td></tr></tbody></table>
+    </section>
+    <section v-if="home" class="wq-panel p-5">
+      <h2 class="mb-3 text-lg font-semibold">{{ t('First article reports') }}</h2>
+      <p v-if="!home.reports.length" class="wq-muted">{{ t('None yet.') }}</p>
+      <table v-else class="wq-table text-sm"><thead><tr><th>{{ t('Report') }}</th><th>{{ t('Part code') }}</th><th>{{ t('Serial or lot') }}</th><th>{{ t('Status') }}</th><th>{{ t('Outcome') }}</th></tr></thead>
+        <tbody><tr v-for="r in home.reports" :key="r.id">
+          <td><RouterLink :to="`/quality/fai/${r.id}`" class="wq-link font-mono">{{ r.name }}</RouterLink></td><td class="font-mono">{{ r.part_code }}</td><td>{{ r.serial }}</td>
+          <td><Badge :theme="r.status === 'signed' ? 'green' : r.status === 'voided' ? 'gray' : 'orange'" :label="t(r.status)" /></td>
+          <td><Badge v-if="r.outcome" :theme="r.outcome === 'pass' ? 'green' : 'red'" :label="t(r.outcome)" /></td></tr></tbody></table>
     </section>
   </template>
 
@@ -167,6 +182,10 @@ const editable = computed(() => spec.value?.status === 'draft')
       <span v-if="spec.released_by" class="text-sm text-ink-gray-6">{{ t('Released by {who}', { who: spec.released_by }) }}</span>
       <Button v-if="editable" :label="t('Save')" :disabled="busy" @click="saveSpec" />
       <Button v-if="spec.status === 'released' || spec.status === 'retired'" :label="t('New version')" :disabled="busy" @click="newVersion" />
+      <template v-if="spec.status === 'released'">
+        <select v-model="faiReason" class="wq-input"><option v-for="(label, k) in REASONS" :key="k" :value="k">{{ t(label) }}</option></select>
+        <Button variant="solid" :label="t('Start a first article report')" :disabled="busy" @click="newFai" />
+      </template>
     </div>
     <ul v-if="editable && spec.problems.length" class="mb-4 list-disc pl-6 text-sm text-ink-amber-7">
       <li v-for="p in spec.problems.slice(0, 8)" :key="p">{{ p }}</li>

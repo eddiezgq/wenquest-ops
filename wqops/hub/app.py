@@ -466,7 +466,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     IQA.mount(app, conn, current_user, company)
     from wqops.hub.quality import char_api as CHA  # noqa: PLC0415
 
-    CHA.mount(app, conn, current_user)
+    CHA.mount(app, conn, current_user, company)
     from wqops.hub.quality import asl_api as ASLA  # noqa: PLC0415
 
     ASLA.mount(app, conn, current_user, company)
