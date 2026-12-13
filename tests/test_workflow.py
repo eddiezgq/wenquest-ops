@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from psycopg.types.json import Json
 
 from tests.test_metrics import DEMO
+from tests.test_quality import nothing_changes
 from wqops.hub import accounts as Acc
 from wqops.hub import db as DB
 from wqops.hub.ai import llm as L
@@ -236,6 +237,7 @@ def test_messages_and_order_as_in_phase_one(world):
     Q.close_ncr(world, n["id"], Acc.get(world, JORDAN), PW)
     world.execute("insert into eightd (ncr_id, sections) values (%s, %s)",
                   (n["id"], Json({k: "x" for k in Q.SECTIONS})))
+    nothing_changes(world, n["id"])
     assert Q.complete_8d(world, n["id"], Acc.get(world, JORDAN), PW)["complete"]   # after closing, as before
     c = Q.create_capa(world, JORDAN, kind="corrective", title="t", description="d", risk="low")
     Q.submit_capa(world, c["id"], JORDAN)
