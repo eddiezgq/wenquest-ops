@@ -138,28 +138,49 @@ def record_deleted(conn, run_id: int | None, doctype: str, name: str, deleted_at
     return True
 
 
-def _sync_doctype(conn, erp: ErpClient, run_id: int, spec: Spec, page: int) -> int:
+def _gone(conn, run_id: int, doctype: str, since: str, seen: set[str]) -> int:
+    """Documents kept here, changed at or after ``since``, that ERPNext no longer lists from ``since`` on: deleted
+    there without a Deleted Document. ERPNext does this when it reposts stock - the stock ledger entries of a
+    back-dated voucher are deleted and made again under new names (issue #155: the sewing demo's hook stock came out
+    doubled). Only the window this run read completely is compared."""
+    rows = conn.execute("select name, modified from erp_docs where doctype = %s and not deleted and modified >= %s "
+                        "and not coalesce((data->>'wqo_local')::int, 0) = 1", (doctype, since)).fetchall()
+    n = 0
+    for r in rows:
+        if r["name"] not in seen and record_deleted(conn, run_id, doctype, r["name"], r["modified"]):
+            n += 1
+    return n
+
+
+def _sync_doctype(conn, erp: ErpClient, run_id: int, spec: Spec, page: int, *,
+                  read: list | None = None) -> int:
+    """``read`` collects (doctype, since, names listed) once the doctype was read to the end, for ``_gone``."""
     events = 0
     fields = ["name", "modified"] if spec.full else ["*"]
     cursor = _lagged(_cursor(conn, spec.doctype))
+    cursor0, seen = cursor, set()
+    since = cursor[0]
     while True:
         rows = fetch_page(erp, spec.doctype, cursor, page, fields=fields)
-        if not rows:
-            return events
-        if spec.full:          # whole documents only for those not already kept at this time (the lag reads some again)
-            have = {r["name"]: r["modified"] for r in conn.execute(
-                "select name, modified from erp_docs where doctype = %s and name = any(%s) and not deleted",
-                (spec.doctype, [str(x["name"]) for x in rows]))}
-            docs = [erp.get(spec.doctype, r["name"]) for r in rows if have.get(str(r["name"])) != str(r["modified"])]
-        else:
-            docs = rows
-        with conn.transaction():
-            for d in docs:
-                if d is not None and record(conn, run_id, spec.doctype, d):  # None: deleted in between
-                    events += 1
-            _save_cursor(conn, spec.doctype, rows[-1])
-        cursor = (str(rows[-1]["modified"]), str(rows[-1]["name"]))
-        if len(rows) < page:
+        seen.update(str(r["name"]) for r in rows)
+        if rows:
+            if spec.full:      # whole documents only for those not already kept at this time (the lag reads some again)
+                have = {r["name"]: r["modified"] for r in conn.execute(
+                    "select name, modified from erp_docs where doctype = %s and name = any(%s) and not deleted",
+                    (spec.doctype, [str(x["name"]) for x in rows]))}
+                docs = [erp.get(spec.doctype, r["name"]) for r in rows
+                        if have.get(str(r["name"])) != str(r["modified"])]
+            else:
+                docs = rows
+            with conn.transaction():
+                for d in docs:
+                    if d is not None and record(conn, run_id, spec.doctype, d):  # None: deleted in between
+                        events += 1
+                _save_cursor(conn, spec.doctype, rows[-1])
+            cursor = (str(rows[-1]["modified"]), str(rows[-1]["name"]))
+        if len(rows) < page:   # read to the end: what is kept here from ``since`` on and not listed is gone
+            if read is not None and not cursor0[1]:   # a window read from its first name (lagged, or the first run)
+                read.append((spec.doctype, since, seen))
             return events
 
 
@@ -203,9 +224,14 @@ def run(conn, erp: ErpClient, *, trigger: str = "manual", page: int = PAGE, spec
                               (trigger,)).fetchone()["id"]
         counts: dict[str, int] = {}
         try:
+            read: list = []
             for spec in specs:
-                counts[spec.doctype] = _sync_doctype(conn, erp, run_id, spec, page)
+                counts[spec.doctype] = _sync_doctype(conn, erp, run_id, spec, page, read=read)
             counts["deleted"] = _sync_deleted(conn, erp, run_id, [s.doctype for s in specs], page)
+            with conn.transaction():   # after the Deleted Documents, so those keep their own record
+                gone = sum(_gone(conn, run_id, *r) for r in read)
+            if gone:                   # only when it happened, so the counts of an ordinary run stay as they were
+                counts["gone"] = gone
         except Exception as exc:
             conn.execute("update erp_sync_runs set status = 'error', counts = %s, error = %s, finished_at = now() "
                          "where id = %s", (Jsonb(counts), f"{type(exc).__name__}: {exc}"[:1000], run_id))
