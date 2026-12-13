@@ -280,6 +280,8 @@ def close_ncr(conn, ncr_id: int, user: dict, password: str, note: str = "") -> d
             "select 1 from eightd where ncr_id = %s and complete", (ncr_id,)).fetchone():
         raise QualityError(say("{name} is {severity}: it closes when its 8D is complete",
                                name=row['name'], severity=word(row['severity'])))
+    from wqops.hub.quality import containment as CT  # noqa: PLC0415 - containment imports this module
+    CT.check_close(conn, ncr_id)
     check_signer(conn, user, password)
     with conn.transaction():
         row = _set(conn, "ncr_records", ncr_id, status=W.target(cfg, "close"), closed_by=user["email"],

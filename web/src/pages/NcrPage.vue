@@ -8,6 +8,7 @@ import PageTop from '../ui/PageTop.vue'
 import Trail from '../ui/Trail.vue'
 import OwnFields from '../components/OwnFields.vue'
 import CauseLinks from '../components/CauseLinks.vue'
+import Containment from '../components/Containment.vue'
 import { STATUS } from '../ui/themes'
 import { api, objectPath } from '../api'
 import { ago, fmt } from '../format'
@@ -111,6 +112,8 @@ const label = (s) => s.replaceAll('_', ' ')
           <Button theme="red" :label="t('Cancel the report')" @click="step('cancel', { reason: f.cancel })" /></div>
       </section>
     </div>
+
+    <Containment :ncr="n" />
 
     <h2 data-help="ncr-8d" class="wq-h2 mt-8 flex items-center gap-2">8D <Badge v-if="n.eightd?.complete" theme="green" :label="t('complete')" /></h2>
     <div class="wq-panel p-5">

@@ -13,6 +13,7 @@ PERMISSIONS = {
     "finance:view": "See invoices, receivables and payables (ADR-0018)",
     "quality:view": "See inspections, nonconformances and CAPA",
     "quality:edit": "Record inspections, nonconformances, 8D and CAPA",
+    "quality:report": "Report a problem from the floor: item, quantity, where, photo (ADR-0042)",
     "documents:view": "See the document library",
     "documents:edit": "Upload documents, confirm their classification and send them for approval",
     "workflows:configure": "Change quality workflows and enable versions others changed",
@@ -35,16 +36,16 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "owner": frozenset(PERMISSIONS),
     "ops_manager": frozenset(_VIEW | _DOCS | {"purchasing:draft", "quality:edit", "ai:use", "users:view",
                                              "data:import", "plm:view"}),
-    "warehouse": frozenset({"dashboard:view", "inventory:view", "purchasing:view", "quality:view", "ai:use",
-                            "documents:view"}),
+    "warehouse": frozenset({"dashboard:view", "inventory:view", "purchasing:view", "quality:view", "quality:report",
+                            "ai:use", "documents:view"}),
     "purchasing": frozenset({"dashboard:view", "inventory:view", "purchasing:view", "purchasing:draft",
                              "quality:view", "ai:use", "documents:view"}),
     "sales": frozenset({"dashboard:view", "inventory:view", "sales:view", "ai:use", "documents:view"}),
     "quality": frozenset({"dashboard:view", "inventory:view", "purchasing:view", "quality:view", "quality:edit",
                           "ai:use", "workflows:configure", "qms:configure", "plm:view"} | _DOCS),
     "ai_specialist": frozenset(_VIEW | _DOCS | {"ai:use", "ai:configure", "users:view"}),
-    "engineering": frozenset({"dashboard:view", "inventory:view", "purchasing:view", "quality:view", "ai:use",
-                              "documents:view", "plm:view", "plm:edit", "plm:release"}),
+    "engineering": frozenset({"dashboard:view", "inventory:view", "purchasing:view", "quality:view", "quality:report",
+                              "ai:use", "documents:view", "plm:view", "plm:edit", "plm:release"}),
 }
 
 
