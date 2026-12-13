@@ -15,6 +15,7 @@ from wqops.hub.quality import char_lists as CL
 from wqops.hub.quality import char_rules as R
 from wqops.hub.quality import fai as F
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import revision_gate as RG
 from wqops.i18n import say
 
 MAX_UPLOAD = IM.MAX_BYTES
@@ -29,7 +30,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     def run(fn):
         try:
             return fn()
-        except (CL.CharListError, F.FaiError, Q.QualityError) as exc:
+        except (CL.CharListError, F.FaiError, RG.HoldError, Q.QualityError) as exc:
             raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, say("not found")) from exc
@@ -51,6 +52,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         """Characteristic lists and inspection specifications, newest first; with ?part= for one part."""
         need(u, "quality:view")
         return {"lists": CL.lists(c, part), "specs": CL.specs(c, part), "reports": F.listing(c, part),
+                "holds": RG.open_holds(c, part), "concessions": RG.concessions(c, OA.today(company()[0]), part),
                 "kinds": list(R.KINDS), "reasons": list(F.REASONS), "can_edit": P.allows(u["roles"], "quality:edit")}
 
     @app.get("/api/chars/template.xlsx")
@@ -214,3 +216,30 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             return Response(F.to_pdf(v), media_type="application/pdf",
                             headers={"Content-Disposition": f'inline; filename="{v["name"]}.pdf"'})
         raise HTTPException(404, say("not found"))
+
+    # ---- inspection follows the revision; concessions and trial lots (42a)
+
+    @app.post("/api/concessions", status_code=201)
+    async def concession_new(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """A concession or a trial lot, signed by the person agreeing (their password)."""
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: RG.register(c, u, d, str(d.get("password") or ""), today=today()))
+
+    @app.post("/api/concessions/{cid}/use")
+    async def concession_use(cid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: RG.use(c, u["email"], ident(cid), str(d.get("lot_no") or ""), d.get("qty"),
+                                  today=today()))
+
+    @app.post("/api/concessions/{cid}/cancel")
+    async def concession_cancel(cid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: RG.cancel(c, u["email"], ident(cid), str(d.get("reason") or "")))
+
+    @app.get("/api/concessions/{cid}/uses")
+    def concession_uses(cid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return {"uses": RG.uses(c, ident(cid))}

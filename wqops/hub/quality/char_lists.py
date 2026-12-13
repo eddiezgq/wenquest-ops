@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 from wqops.hub.quality import char_import as IM
 from wqops.hub.quality import char_rules as R
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import revision_gate as RG
 from wqops.i18n import say
 
 SPEC_FIELDS = ("method", "gauge", "sampling", "frequency", "record")
@@ -298,6 +299,7 @@ def release(conn, user: dict, spec_id: int, password: str, seen: str | None = No
                            ).fetchone()
         Q._sign(conn, user, say("Inspection specification released"), "inspection_spec", spec_id,
                 f"{s['part_code']} v{s['version']}")
+        RG.on_spec_released(conn, row)
         log(conn, "spec", spec_id, user["email"], "released")
     return row
 
@@ -345,6 +347,7 @@ def spec_view(conn, spec_id: int) -> dict:
     chars = {c["no"]: c for c in lst["doc"]["characteristics"]}
     return {**_iso(s), "part": lst["doc"]["part"], "list_status": lst["status"],
             "earlier": earlier_lists(conn, lst["id"]),
+            "held": RG.why_held(conn, s["part_code"], "spec") if s["status"] == "released" else None,
             "lines": [{**r, "characteristic": chars.get(r["no"])} for r in s["rows"]],
             "problems": problems(conn, s) if s["status"] == "draft" else [],
             "history": history(conn, "spec", spec_id), "signatures": Q.signatures(conn, "inspection_spec", spec_id)}

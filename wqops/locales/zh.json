@@ -3651,5 +3651,17 @@
  "a delta first article compares with an earlier accepted list of the same part": "差异首件要和同一零件更早的已接受清单比较",
  "nothing that needs inspecting changed since that list": "和那份清单相比，没有需要重检的改动",
  "; only what changed: {nos}": "；只检改动的：{nos}",
- " with {g}": "（用 {g}）"
+ " with {g}": "（用 {g}）",
+ "the drawing of {part} changed under {change}; the incoming inspection plan is still version {v}: inspect to a new version once it is enabled": "{part} 的图纸已按 {change} 改了，来料检验计划还是版本 {v}：等新版启用后再检",
+ "the drawing of {part} changed under {change}; the inspection specification is still version {v}: inspect to a new version once it is released": "{part} 的图纸已按 {change} 改了，检验规程还是版本 {v}：等新版签发后再检",
+ "a concession or a trial lot": "让步放行或试产",
+ "give the part and the reason": "请写零件和原因",
+ "the last day is in the past": "截止日期已经过了",
+ "which lot?": "哪个批次？",
+ "only an active one is cancelled": "只有有效的才能取消",
+ "give the last day it is valid": "请写截止日期",
+ "Concession agreed": "已批准让步放行",
+ "Trial lot agreed": "已批准试产",
+ "{name} has {left} left": "{name} 只剩 {left}",
+ "inspection on hold": "检验已暂停"
 }

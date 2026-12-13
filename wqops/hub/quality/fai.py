@@ -28,6 +28,7 @@ from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import char_lists as CL
 from wqops.hub.quality import char_rules as R
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import revision_gate as RG
 from wqops.i18n import say
 
 REASONS = ("new_part", "design_change", "new_supplier", "process_change", "new_location", "lapse", "other")
@@ -86,6 +87,9 @@ def create(conn, email: str, spec_id: int, reason: str, *, reason_note: str = ""
     s = CL.spec(conn, spec_id)
     if s["status"] != "released":
         raise FaiError(say("a first article is inspected to a released inspection specification"))
+    held = RG.why_held(conn, s["part_code"], "spec")                  # ADR-0042 §1: inspection follows the revision
+    if held:
+        raise FaiError(held)
     only = None
     if delta_from:
         old = CL.get(conn, delta_from)

@@ -26,6 +26,7 @@ from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import iqc as I
 from wqops.hub.quality import prod_rules as PR
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import revision_gate as RG
 from wqops.i18n import say
 
 STEP_FIELDS = {"name", "instruction", "kind", "low", "high", "unit", "gauge_required"}
@@ -372,10 +373,13 @@ def start(conn, email: str, data: dict) -> dict:
             raise ProdError(say("lot {lot} of {item_code} already has a production record",
                                 lot=lot, item_code=t['item_code']))
         name = Q._next_name(conn, "prod_records", "DHR")
+        rev, spec_id = RG.current_revision(conn, t["item_code"])       # ADR-0042 §1: the revision the lot is made to
         row = conn.execute("insert into prod_records (name, template_id, template_print, item_code, lot_no, "
-                           "work_order, planned_qty, created_by) values (%s, %s, %s, %s, %s, %s, %s, %s) returning *",
+                           "work_order, planned_qty, created_by, drawing_rev, spec_id) values (%s, %s, %s, %s, %s, %s, "
+                           "%s, %s, %s, %s) returning *",
                            (name, tid, t["fingerprint"], t["item_code"], lot[:100],
-                            str(data.get("work_order") or "").strip()[:140] or None, qty, email)).fetchone()
+                            str(data.get("work_order") or "").strip()[:140] or None, qty, email, rev, spec_id)
+                           ).fetchone()
         for s in template_steps(conn, tid):
             conn.execute("insert into prod_steps (record_id, seq, name, instruction, kind, low, high, unit, "
                          "gauge_required) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
