@@ -88,6 +88,7 @@ const menu = computed(() => [
             </template>
             <SidebarLabel divider>{{ t('Records') }}</SidebarLabel>
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality')" icon="lucide-shield-check" route="/quality" />
+            <SidebarItem v-if="hasQ && (can('quality:report') || can('quality:edit'))" :label="t('Report on the floor')" icon="lucide-camera" route="/quality/report" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Complaints')" icon="lucide-message-square-warning" route="/quality/complaints" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality tools')" icon="lucide-chart-column" route="/quality/tools" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process flow')" icon="lucide-workflow" route="/quality/flow" />
