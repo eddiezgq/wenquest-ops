@@ -3641,5 +3641,15 @@
  "write pass or fail": "请填合格或不合格",
  "not a number": "不是数字",
  "equipment {id} is not registered": "量具 {id} 没有登记",
- "no released incoming inspection": "没有已放行的来料检验"
+ "no released incoming inspection": "没有已放行的来料检验",
+ "the two lists are for different parts": "两份清单不是同一个零件的",
+ "{no} {what}: required {req}, measured {value}{gauge}": "{no} {what}：要求 {req}，实测 {value}{gauge}",
+ "First article {name} failed: {nos}": "首件 {name} 不合格：{nos}",
+ "First article {name} of {part}, drawing {no} revision {rev}, serial or lot {serial}, failed:": "{part} 的首件 {name}（图号 {no}，版次 {rev}，序列号或批号 {serial}）不合格：",
+ "only a signed first article that failed opens a nonconformance report": "只有已签字且不合格的首件才开不合格报告",
+ "{name} already has its nonconformance report": "{name} 已经开过不合格报告",
+ "a delta first article compares with an earlier accepted list of the same part": "差异首件要和同一零件更早的已接受清单比较",
+ "nothing that needs inspecting changed since that list": "和那份清单相比，没有需要重检的改动",
+ "; only what changed: {nos}": "；只检改动的：{nos}",
+ " with {g}": "（用 {g}）"
 }

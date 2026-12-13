@@ -167,3 +167,66 @@ def test_the_api(db_url):
     assert c.get(f"/api/fai/{fid}/export.doc").status_code == 404
     assert c.get("/api/chars").json()["reports"][0]["outcome"] == "pass"
     assert c.post("/api/fai/materials", json={"items": ["X"]}).json()["rows"][0]["name"] == "X"
+
+
+# ---- a failed first article opens a nonconformance report; a drawing revision is compared (ADR-0038 §1.7, §1.9)
+
+def test_failed_first_article_proposes_an_ncr_a_person_opens(conn):
+    owner, spec = _released(conn)
+    r = F.create(conn, owner["email"], spec["id"], "new_part", serial="SN-7", supplier="Demo foundry")
+    vals = dict(GOOD, u_c2="12.0185")
+    F.enter(conn, owner["email"], r["id"], [{"no": k, "value": x, "gauge": "CMM Contura"} for k, x in vals.items()],
+            today=TODAY)
+    assert F.view(conn, r["id"], TODAY)["ncr_proposal"] is None                  # a draft proposes nothing
+    with pytest.raises(F.FaiError, match="only a signed first article that failed"):
+        F.open_ncr(conn, owner, r["id"], today=TODAY)
+    F.sign(conn, owner, r["id"], PW, today=TODAY)
+    p = F.view(conn, r["id"], TODAY)["ncr_proposal"]
+    assert p["title"] == "First article FAI-00001 failed: u_c2"
+    assert "drawing WQ-LS-U revision G5" in p["description"] and "serial or lot SN-7" in p["description"]
+    assert "u_c2" in p["description"] and "12.0185" in p["description"] and "12.018" in p["description"]
+    assert p["severity"] == "minor"                                    # major only when a CC / SC item failed
+    ncr = F.open_ncr(conn, owner, r["id"], today=TODAY)
+    assert ncr["inspection"] == "FAI-00001" and ncr["item_code"] == "HSG-LS-U" and ncr["supplier"] == "Demo foundry"
+    v = F.view(conn, r["id"], TODAY)
+    assert v["ncr"]["name"] == ncr["name"] and v["ncr_proposal"] is None
+    with pytest.raises(F.FaiError, match="already has"):
+        F.open_ncr(conn, owner, r["id"], today=TODAY)
+
+
+def test_drawing_revision_compared_and_a_delta_first_article(conn):
+    owner, spec = _released(conn)
+    old_list = CL.spec(conn, spec["id"])["char_list_id"]
+    rows = [dict(r) for r in _wq_ls() if r["item"] == "HSG-LS-U"]
+    rows = [r for r in rows if r["no"] != "u_c10"]                                # removed
+    for r in rows:
+        if r["no"] == "u_c4":
+            r["tolerance"] = "±0.05"                                              # tightened
+        if r["no"] == "u_c1":
+            r["description"] = "Joint face C (machined)"                          # reworded only
+    rows.append({"item": "HSG-LS-U", "no": "u_c11", "kind": "diameter", "description": "Oil hole", "nominal": "4",
+                 "tolerance": "H11", "unit": "mm"})                               # added
+    new = CL.create(conn, owner["email"], "excel", _xlsx(rows, {"零件号": "HSG-LS-U", "图号": "WQ-LS-U",
+                                                                "版次": "G6"}))
+    CL.accept(conn, owner["email"], new["id"])
+    d = CL.compare(conn, old_list, new["id"])
+    assert d["added"] == ["u_c11"] and d["removed"] == ["u_c10"] and d["reworded"] == ["u_c1"]
+    assert [c["no"] for c in d["changed"]] == ["u_c4"] and set(d["changed"][0]["fields"]) == {"lsl", "usl"}
+    assert d["changed"][0]["after"]["lsl"] == pytest.approx(199.95) and d["same"] == 4
+    assert d["inspect_again"] == ["u_c11", "u_c4"]
+    assert d["spec"] == {"id": spec["id"], "version": 1, "drop": ["u_c10"], "add": ["u_c11"], "review": ["u_c4"]}
+    # the specification moves to the new list as version 2; the delta first article covers only u_c11 and u_c4
+    s2 = CL.new_version(conn, owner["email"], spec["id"], new["id"])
+    assert [r["no"] for r in s2["rows"]][-1] == "u_c11" and "u_c10" not in [r["no"] for r in s2["rows"]]
+    CL.update_spec(conn, owner["email"], s2["id"], _filled(s2["rows"]))
+    s2 = CL.release(conn, owner, s2["id"], PW)
+    with pytest.raises(F.FaiError, match="earlier accepted list"):
+        F.create(conn, owner["email"], s2["id"], "design_change", delta_from=new["id"])
+    r = F.create(conn, owner["email"], s2["id"], "design_change", delta_from=old_list)
+    v = F.view(conn, r["id"], TODAY)
+    assert [x["no"] for x in v["form3"]] == ["u_c4", "u_c11"] and v["delta"]["nos"] == ["u_c11", "u_c4"]
+    # IT11 for 3-6 mm is 75 um (ISO 286-1)
+    assert v["form3"][1]["characteristic"]["limits"]["usl"] == pytest.approx(4.075)
+    with pytest.raises(Exception, match="set when it is made"):
+        conn.execute("update fai_reports set only_nos = '[]' where id = %s", (r["id"],))
+    conn.rollback() if conn.info.transaction_status else None

@@ -2527,5 +2527,21 @@
  "Special processes": "特殊工艺",
  "Functional tests": "功能试验",
  "Specification": "规范",
- "Procedure": "试验方法"
+ "Procedure": "试验方法",
+ "A delta first article: only what changed since the earlier drawing revision ({nos}).": "差异首件：只检上一版图纸以来改动的特性（{nos}）。",
+ "The first article failed: open a nonconformance report": "首件不合格：开不合格报告",
+ "Open the nonconformance report": "开不合格报告",
+ "Compare with an earlier revision": "与上一版图纸对比",
+ "{a} added, {r} removed, {c} changed, {w} reworded, {s} the same": "新增 {a}，删除 {r}，要求改动 {c}，仅文字改动 {w}，不变 {s}",
+ "added": "新增",
+ "removed": "删除",
+ "Inspection specification v{v} of the earlier revision: drop {drop}; add {add}; look again at {review}. Make its new version on this list.": "上一版的检验规程 v{v}：删去 {drop}；新增 {add}；重看 {review}。请在这份清单上出它的新版本。",
+ "All characteristics": "全部特性",
+ "Only what changed since revision {rev}": "只检版次 {rev} 以来改动的",
+ "What changed": "改了什么",
+ "Old revision": "旧版",
+ "lower limit": "下限",
+ "upper limit": "上限",
+ "datums": "基准",
+ "whether the limits are known": "上下限是否已知"
 }

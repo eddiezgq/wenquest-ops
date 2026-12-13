@@ -54,6 +54,7 @@ const saveResults = () => act(async () => {
   const results = Object.entries(res.value).filter(([, r]) => r.value !== '' || r.gauge).map(([no, r]) => ({ no, ...r }))
   take({ ...(await api(`/api/fai/${v.value.id}/results`, { method: 'POST', body: { results } })), can_edit: v.value.can_edit })
 })
+const openNcr = () => act(async () => { await api(`/api/fai/${v.value.id}/ncr`, { method: 'POST' }); await load() })
 const sign = () => act(async () => { await api(`/api/fai/${v.value.id}/sign`, { method: 'POST', body: { password: pw.value } }); pw.value = ''; await load() })
 const voidIt = () => act(async () => { await api(`/api/fai/${v.value.id}/void`, { method: 'POST', body: { reason: voidWhy.value } }); voidWhy.value = ''; await load() })
 const addRow = (part) => f2.value[part].push(Object.fromEntries(F2[part].map((k) => [k, ''])))
@@ -73,6 +74,14 @@ const addRow = (part) => f2.value[part].push(Object.fromEntries(F2[part].map((k)
       <a class="wq-link text-sm" :href="`/api/fai/${v.id}/export.xlsx`">Excel</a>
     </div>
     <p v-if="v.status === 'voided'" class="wq-muted mb-4">{{ t('Voided: {why}', { why: v.void_reason }) }}</p>
+    <p v-if="v.delta" class="mb-4 text-base text-ink-gray-7">{{ t('A delta first article: only what changed since the earlier drawing revision ({nos}).', { nos: v.delta.nos.join(', ') }) }}</p>
+    <p v-if="v.ncr" class="mb-4 text-base">{{ t('Nonconformance report') }}: <RouterLink :to="`/quality/ncr/${v.ncr.id}`" class="wq-link">{{ v.ncr.name }}</RouterLink> ({{ t(v.ncr.status) }})</p>
+    <section v-if="v.ncr_proposal && v.can_edit" data-help="fai-ncr" class="wq-panel mb-5 p-5">
+      <h2 class="mb-2 text-lg font-semibold">{{ t('The first article failed: open a nonconformance report') }}</h2>
+      <p class="mb-1 font-medium">{{ v.ncr_proposal.title }}</p>
+      <pre class="mb-3 whitespace-pre-wrap text-sm text-ink-gray-7">{{ v.ncr_proposal.description }}</pre>
+      <Button variant="solid" :label="t('Open the nonconformance report')" :disabled="busy" @click="openNcr" />
+    </section>
 
     <!-- form 1 -->
     <section class="wq-panel mb-5 p-5">

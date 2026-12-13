@@ -86,7 +86,13 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     @app.get("/api/chars/lists/{lid}")
     def list_view(lid: int, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:view")
-        return run(lambda: CL.view(c, ident(lid)))
+        return {**run(lambda: CL.view(c, ident(lid))), "earlier": CL.earlier_lists(c, lid)}
+
+    @app.get("/api/chars/compare")
+    def compare(old: int, new: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        """What changed between two lists of one part (drawing revisions), and what the specification needs."""
+        need(u, "quality:view")
+        return run(lambda: CL.compare(c, ident(old), ident(new)))
 
     @app.put("/api/chars/lists/{lid}")
     async def list_update(lid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -148,9 +154,11 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     async def fai_new(sid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:edit")
         d = await body(request)
+        delta = d.get("delta_from")
         return run(lambda: F.create(c, u["email"], ident(sid), str(d.get("reason") or ""),
                                     reason_note=str(d.get("reason_note") or ""), serial=str(d.get("serial") or ""),
-                                    supplier=str(d.get("supplier") or "")))
+                                    supplier=str(d.get("supplier") or ""),
+                                    delta_from=ident(int(delta)) if delta else None))
 
     @app.get("/api/fai/{fid}")
     def fai_view(fid: int, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -182,6 +190,12 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         need(u, "quality:edit")
         d = await body(request)
         return run(lambda: F.sign(c, u, ident(fid), str(d.get("password") or ""), today=today()))
+
+    @app.post("/api/fai/{fid}/ncr", status_code=201)
+    def fai_ncr(fid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Open the proposed nonconformance report of a failed first article (the person confirms it here)."""
+        need(u, "quality:edit")
+        return run(lambda: F.open_ncr(c, u, ident(fid), today=today()))
 
     @app.post("/api/fai/{fid}/void")
     async def fai_void(fid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):

@@ -80,10 +80,20 @@ def _form2(raw) -> dict:
 
 
 def create(conn, email: str, spec_id: int, reason: str, *, reason_note: str = "", serial: str = "",
-           supplier: str = "") -> dict:
+           supplier: str = "", delta_from: int | None = None) -> dict:
+    """A draft report. ``delta_from``: the accepted list of the drawing revision before; the report then covers only
+    the characteristics added or changed since (a delta first article, ADR-0038 §1.9)."""
     s = CL.spec(conn, spec_id)
     if s["status"] != "released":
         raise FaiError(say("a first article is inspected to a released inspection specification"))
+    only = None
+    if delta_from:
+        old = CL.get(conn, delta_from)
+        if old["status"] != "accepted" or old["part_code"] != s["part_code"] or old["id"] == s["char_list_id"]:
+            raise FaiError(say("a delta first article compares with an earlier accepted list of the same part"))
+        only = R.to_inspect_again(R.diff(old["doc"], CL.get(conn, s["char_list_id"])["doc"]))
+        if not only:
+            raise FaiError(say("nothing that needs inspecting changed since that list"))
     if reason not in REASONS:
         raise FaiError(say("why a first article: {list}", list=Q.join(REASONS)))
     if reason == "other" and not _text(reason_note):
@@ -91,10 +101,12 @@ def create(conn, email: str, spec_id: int, reason: str, *, reason_note: str = ""
     with conn.transaction():
         name = Q._next_name(conn, "fai_reports", "FAI")
         row = conn.execute("insert into fai_reports (name, part_code, spec_id, reason, reason_note, serial, supplier, "
-                           "created_by) values (%s, %s, %s, %s, %s, %s, %s, %s) returning *",
-                           (name, s["part_code"], spec_id, reason, _text(reason_note, 500), _text(serial, 100),
-                            _text(supplier, 140), email)).fetchone()
-        CL.log(conn, "fai", row["id"], email, "drafted", say("to specification version {v}", v=s["version"]))
+                           "created_by, delta_from, only_nos) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                           "returning *", (name, s["part_code"], spec_id, reason, _text(reason_note, 500),
+                                           _text(serial, 100), _text(supplier, 140), email, delta_from,
+                                           None if only is None else Jsonb(only))).fetchone()
+        CL.log(conn, "fai", row["id"], email, "drafted", say("to specification version {v}", v=s["version"]) + (
+            say("; only what changed: {nos}", nos=Q.join(only)) if only else ""))
     return row
 
 
@@ -123,7 +135,9 @@ def _chars(conn, r: dict) -> tuple[dict, list[dict], dict]:
     s = CL.spec(conn, r["spec_id"])
     lst = CL.get(conn, s["char_list_id"])
     chars = {c["no"]: c for c in lst["doc"]["characteristics"]}
-    return s, [dict(row, characteristic=chars[row["no"]]) for row in s["rows"]], lst["doc"]["part"]
+    only = set(r["only_nos"]) if r.get("only_nos") else None
+    return s, [dict(row, characteristic=chars[row["no"]]) for row in s["rows"] if only is None or row["no"] in only], \
+        lst["doc"]["part"]
 
 
 def judge(conn, c: dict, res: dict, today: dt.date) -> tuple[str, str]:
@@ -218,6 +232,11 @@ def view(conn, fid: int, today: dt.date) -> dict:
                                  "reason_note": r["reason_note"], "spec_version": s["version"],
                                  "spec_fingerprint": s["fingerprint"]},
             "form3": form3, "counts": counts, "history": CL.history(conn, "fai", fid),
+            "delta": None if not r.get("only_nos") else {"from_list": r["delta_from"], "nos": r["only_nos"]},
+            "ncr": None if not r.get("ncr_id") else _iso(conn.execute(
+                "select id, name, status from ncr_records where id = %s", (r["ncr_id"],)).fetchone()),
+            "ncr_proposal": ncr_proposal(conn, r, form3) if r["status"] == "signed" and r["outcome"] == "fail"
+            and not r.get("ncr_id") else None,
             "signatures": Q.signatures(conn, "fai", fid)}
 
 
@@ -245,6 +264,39 @@ def sign(conn, user: dict, fid: int, password: str, *, today: dt.date) -> dict:
         Q._sign(conn, user, say("First article report signed"), "fai", fid, r["name"])
         CL.log(conn, "fai", fid, user["email"], "signed", outcome)
     return row
+
+
+def ncr_proposal(conn, r: dict, form3: list[dict]) -> dict:
+    """The nonconformance report a failed first article would open: what failed, measured how, on which drawing."""
+    _s, _lines, part = _chars(conn, r)
+    bad = [x for x in form3 if x["judged"] == "fail"]
+    lines = [say("{no} {what}: required {req}, measured {value}{gauge}", no=x["no"],
+                 what=x["characteristic"].get("description") or x["characteristic"]["kind"],
+                 req=_req(x["characteristic"]).split("  ")[-1], value=x["value"],
+                 gauge=say(" with {g}", g=x["gauge"]) if x["gauge"] else "") for x in bad]
+    desc = say("First article {name} of {part}, drawing {no} revision {rev}, serial or lot {serial}, failed:",
+               name=r["name"], part=r["part_code"], no=part.get("drawing_no") or "-",
+               rev=part.get("drawing_rev") or "-", serial=r["serial"] or "-") + "\n" + "\n".join(lines)
+    nos = Q.join([x["no"] for x in bad][:8])
+    return {"title": say("First article {name} failed: {nos}", name=r["name"], nos=nos),
+            "description": desc, "severity": "major" if any(x["special"] for x in bad) else "minor"}
+
+
+def open_ncr(conn, user: dict, fid: int, *, today: dt.date) -> dict:
+    """A person confirms the proposed nonconformance report of a failed, signed first article."""
+    r = get(conn, fid)
+    if r["status"] != "signed" or r["outcome"] != "fail":
+        raise FaiError(say("only a signed first article that failed opens a nonconformance report"))
+    if r.get("ncr_id"):
+        raise FaiError(say("{name} already has its nonconformance report", name=r["name"]))
+    p = view(conn, fid, today)["ncr_proposal"]
+    with conn.transaction():
+        ncr = Q.create_ncr(conn, user["email"], title=p["title"], description=p["description"],
+                           severity=p["severity"], inspection=r["name"], item_code=r["part_code"],
+                           supplier=r["supplier"] or None, quantity=1)
+        conn.execute("update fai_reports set ncr_id = %s where id = %s", (ncr["id"], fid))
+        CL.log(conn, "fai", fid, user["email"], "nonconformance opened", ncr["name"])
+    return ncr
 
 
 def void(conn, email: str, fid: int, reason: str) -> dict:
