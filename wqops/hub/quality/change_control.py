@@ -254,8 +254,14 @@ def implement(conn, user: dict, cid: int) -> dict:
         missing = CR.to_implement(c, docs_of(conn, c)) + _plm(conn, c, "implement")
         if missing:
             raise ChangeError(say("still needed: {list}", list=_join(missing)))
-        return _move(conn, c, "implemented", user["email"], say("implemented"), implemented_by=user["email"],
-                     implemented_at=dt.datetime.now(dt.UTC))
+        row = _move(conn, c, "implemented", user["email"], say("implemented"), implemented_by=user["email"],
+                    implemented_at=dt.datetime.now(dt.UTC))
+        from wqops.hub.quality import revision_gate as RG  # noqa: PLC0415
+
+        held = RG.on_implemented(conn, row)                            # ADR-0042 §1: inspection follows the revision
+        if held:
+            log(conn, c["id"], user["email"], say("inspection on hold"), _join([h["part_code"] for h in held]))
+        return row
 
 
 def close(conn, user: dict, cid: int, password: str) -> dict:

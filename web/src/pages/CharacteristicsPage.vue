@@ -89,6 +89,19 @@ const newVersion = () => act(async () => {
   router.push(`/quality/characteristics/spec/${s.id}`)
 })
 const editable = computed(() => spec.value?.status === 'draft')
+const con = ref({ kind: 'concession', part_code: '', qty_limit: '', valid_until: '', lots: '', reason: '', password: '' })
+const registerCon = () => act(async () => {
+  await api('/api/concessions', { method: 'POST', body: con.value })
+  con.value = { kind: 'concession', part_code: '', qty_limit: '', valid_until: '', lots: '', reason: '', password: '' }
+  await load()
+})
+const useLot = ref({})
+const useCon = (c) => act(async () => {
+  const x = useLot.value[c.id] || {}
+  await api(`/api/concessions/${c.id}/use`, { method: 'POST', body: { lot_no: x.lot, qty: x.qty } })
+  useLot.value[c.id] = {}
+  await load()
+})
 const cmp = ref(null)
 const FIELD_WORD = { lsl: 'lower limit', usl: 'upper limit', kind: 'Kind', nominal: 'Nominal', unit: 'Unit', datums: 'datums', basis: 'whether the limits are known' }
 const cmpWith = ref('')
@@ -108,6 +121,12 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
     <PageTop :crumbs="[{ label: t('Quality'), to: '/quality' }]"><template #title>{{ t('Characteristic lists') }}</template></PageTop>
     <p class="mb-4 max-w-3xl text-base text-ink-gray-7">{{ t('One list per drawing: every inspection takes its characteristics from it. Import it from Excel or a QIF file (WenQuest CAD sends it directly), check it and accept it; then write how each characteristic is inspected and release that with your password.') }}</p>
     <p v-if="error" class="wq-error mb-4">{{ error }}</p>
+    <div v-if="home?.holds.length" class="mb-5 rounded-3 border border-outline-amber-3 bg-surface-amber-2 px-4 py-3 text-base text-ink-amber-8">
+      <p class="mb-1 font-medium">{{ t('Inspection on hold until the new drawing revision is in its inspection documents') }}</p>
+      <ul class="list-disc ps-5"><li v-for="h in home.holds" :key="h.id">
+        {{ t('{part}: changed under {change}', { part: h.part_code, change: h.change_name }) }}<span v-if="h.spec_open"> · {{ t('inspection specification v{v} waits for a new version', { v: h.spec_version }) }}</span><span v-if="h.plan_open"> · {{ t('incoming plan v{v} waits for a new version', { v: h.plan_version }) }}</span>
+      </li></ul>
+    </div>
     <form v-if="home?.can_edit" data-help="chars-import" class="wq-panel mb-5 flex flex-wrap items-end gap-3 p-5" @submit.prevent="importFile">
       <label class="wq-field">{{ t('File (Excel or QIF)') }}<input type="file" accept=".xlsx,.qif,.xml,.json" class="wq-input" @change="(e) => (up.file = e.target.files[0])"></label>
       <label class="wq-field">{{ t('Part code') }}<input v-model="up.code" class="wq-input w-36 font-mono"></label>
@@ -142,6 +161,27 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
           <td><RouterLink :to="`/quality/fai/${r.id}`" class="wq-link font-mono">{{ r.name }}</RouterLink></td><td class="font-mono">{{ r.part_code }}</td><td>{{ r.serial }}</td>
           <td><Badge :theme="r.status === 'signed' ? 'green' : r.status === 'voided' ? 'gray' : 'orange'" :label="t(r.status)" /></td>
           <td><Badge v-if="r.outcome" :theme="r.outcome === 'pass' ? 'green' : 'red'" :label="t(r.outcome)" /></td></tr></tbody></table>
+    </section>
+    <section v-if="home" data-help="concessions" class="wq-panel mt-5 p-5">
+      <h2 class="mb-1 text-lg font-semibold">{{ t('Concessions and trial lots') }}</h2>
+      <p class="mb-3 text-sm text-ink-gray-7">{{ t('Each has a part, a quantity, a last day and the lots it may cover, and is signed by the person agreeing. It runs out by date or quantity; it does not lift an inspection hold.') }}</p>
+      <table v-if="home.concessions.length" class="wq-table mb-4 text-sm"><thead><tr><th>{{ t('No.') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Part code') }}</th><th>{{ t('Used') }}</th><th>{{ t('Last day') }}</th><th>{{ t('Status') }}</th><th /></tr></thead>
+        <tbody><tr v-for="c in home.concessions" :key="c.id">
+          <td class="font-mono">{{ c.name }}</td><td>{{ t(c.kind === 'trial' ? 'Trial lot' : 'Concession') }}</td><td class="font-mono">{{ c.part_code }}</td>
+          <td>{{ c.qty_used }} / {{ c.qty_limit }}</td><td>{{ c.valid_until }}</td><td><Badge :theme="c.status === 'active' ? 'green' : 'gray'" :label="t(c.status)" /></td>
+          <td><form v-if="c.status === 'active' && home.can_edit" class="flex gap-2" @submit.prevent="useCon(c)">
+            <input v-model="(useLot[c.id] ||= {}).lot" class="wq-input w-24" :placeholder="t('Lot')"><input v-model="(useLot[c.id] ||= {}).qty" class="wq-input w-16" :placeholder="t('Qty')">
+            <Button type="submit" size="sm" :label="t('Use')" /></form></td></tr></tbody></table>
+      <form v-if="home.can_edit" class="flex flex-wrap items-end gap-3" @submit.prevent="registerCon">
+        <label class="wq-field">{{ t('Kind') }}<select v-model="con.kind" class="wq-input"><option value="concession">{{ t('Concession') }}</option><option value="trial">{{ t('Trial lot') }}</option></select></label>
+        <label class="wq-field">{{ t('Part code') }}<input v-model="con.part_code" class="wq-input w-32 font-mono"></label>
+        <label class="wq-field">{{ t('Quantity limit') }}<input v-model="con.qty_limit" class="wq-input w-20"></label>
+        <label class="wq-field">{{ t('Last day') }}<input v-model="con.valid_until" type="date" class="wq-input"></label>
+        <label class="wq-field">{{ t('Lots') }}<input v-model="con.lots" class="wq-input w-32"></label>
+        <label class="wq-field">{{ t('Why') }}<input v-model="con.reason" class="wq-input w-64"></label>
+        <label class="wq-field">{{ t('Your password') }}<input v-model="con.password" type="password" class="wq-input w-36" autocomplete="current-password"></label>
+        <Button type="submit" variant="solid" :label="t('Sign and register')" :disabled="busy || !con.password" />
+      </form>
     </section>
   </template>
 
@@ -203,7 +243,8 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
       <span v-if="spec.released_by" class="text-sm text-ink-gray-6">{{ t('Released by {who}', { who: spec.released_by }) }}</span>
       <Button v-if="editable" :label="t('Save')" :disabled="busy" @click="saveSpec" />
       <Button v-if="spec.status === 'released' || spec.status === 'retired'" :label="t('New version')" :disabled="busy" @click="newVersion" />
-      <template v-if="spec.status === 'released'">
+      <p v-if="spec.held" class="w-full rounded-3 border border-outline-amber-3 bg-surface-amber-2 px-3 py-2 text-base text-ink-amber-8">{{ spec.held }}</p>
+      <template v-if="spec.status === 'released' && !spec.held">
         <select v-model="faiReason" class="wq-input"><option v-for="(label, k) in REASONS" :key="k" :value="k">{{ t(label) }}</option></select>
         <select v-if="spec.earlier.length" v-model="faiDelta" class="wq-input"><option value="">{{ t('All characteristics') }}</option>
           <option v-for="e in spec.earlier" :key="e.id" :value="e.id">{{ t('Only what changed since revision {rev}', { rev: e.drawing_rev || e.id }) }}</option></select>

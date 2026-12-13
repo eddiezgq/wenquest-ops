@@ -27,6 +27,7 @@ from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import incoming as IN
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import revision_gate as RG
 from wqops.hub.quality import sampling as S
 from wqops.i18n import say
 
@@ -303,6 +304,7 @@ def enable_plan(conn, user: dict, plan_id: int, password: str, seen: str | None 
         if row is None:
             raise IqcError(say("the plan changed meanwhile: open it again"))
         Q._sign(conn, user, say("Inspection plan enabled"), "iqc_plan", plan_id, f"{p['item_code']} v{p['version']}")
+        RG.on_plan_enabled(conn, row)
         log(conn, "plan", plan_id, user["email"], "enabled")
     return row
 
@@ -480,11 +482,19 @@ def _receipt_lot(conn, receipt: str, item_code: str, supplier, lot_qty) -> tuple
     return line["supplier"], line["qty"]
 
 
+def _not_held(conn, item_code: str) -> None:
+    """ADR-0042 §1: no new inspection to a plan whose drawing changed until a new plan version is enabled."""
+    held = RG.why_held(conn, item_code, "plan")
+    if held:
+        raise IqcError(held)
+
+
 def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None = None,
           supplier: str | None = None, lot_no: str = "", today: dt.date | None = None) -> dict:
     """Begin the inspection of a lot: n, Ac and Re from the sampling table for the plan's AQL, the lot size and the
     supplier's inspection level; one reading per sample unit and characteristic."""
     item_code = str(item_code or "").strip()
+    _not_held(conn, item_code)
     p = enabled_plan(conn, item_code)
     if p is None:
         raise IqcError(say("{item_code} has no inspection plan in use: enable one first",
@@ -520,10 +530,11 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
         name = Q._next_name(conn, "iqc_inspections", "IQC")
         ins = conn.execute(
             "insert into iqc_inspections (name, plan_id, item_code, receipt, supplier, lot_no, lot_qty, level, "
-            "sampling_row_id, n, ac, re, unverified, supplier_standing, created_by) values (%s, %s, %s, %s, %s, %s, "
-            "%s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
+            "sampling_row_id, n, ac, re, unverified, supplier_standing, created_by, drawing_rev, spec_id) values "
+            "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
             (name, p["id"], item_code, receipt, supplier, str(lot_no or "").strip()[:100], qty, level, row["id"],
-             sp["n"], sp["ac"], sp["re"], row["verified_by"] is None, standing, email)).fetchone()
+             sp["n"], sp["ac"], sp["re"], row["verified_by"] is None, standing, email,
+             *RG.current_revision(conn, item_code))).fetchone()
         with conn.cursor() as cur:
             cur.executemany("insert into iqc_readings (inspection_id, sample, characteristic) values (%s, %s, %s)",
                             [(ins["id"], i, c["name"]) for i in range(1, sp["n"] + 1) for c in p["characteristics"]])

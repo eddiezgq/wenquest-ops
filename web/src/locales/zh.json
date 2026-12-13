@@ -2543,5 +2543,20 @@
  "lower limit": "下限",
  "upper limit": "上限",
  "datums": "基准",
- "whether the limits are known": "上下限是否已知"
+ "whether the limits are known": "上下限是否已知",
+ "Inspection on hold until the new drawing revision is in its inspection documents": "检验已暂停：等新版图纸进到检验文件",
+ "{part}: changed under {change}": "{part}：已按 {change} 改图",
+ "inspection specification v{v} waits for a new version": "检验规程 v{v} 待出新版",
+ "incoming plan v{v} waits for a new version": "来料检验计划 v{v} 待出新版",
+ "Concessions and trial lots": "让步放行与试产",
+ "Each has a part, a quantity, a last day and the lots it may cover, and is signed by the person agreeing. It runs out by date or quantity; it does not lift an inspection hold.": "每条写明零件、数量上限、截止日期和可覆盖的批次，由批准人签字。到期或数量用完自动失效；它不解除检验暂停。",
+ "Used": "已用",
+ "Last day": "截止日期",
+ "Use": "登记使用",
+ "Concession": "让步放行",
+ "Trial lot": "试产",
+ "Quantity limit": "数量上限",
+ "Sign and register": "签字登记",
+ "expired": "已到期",
+ "used_up": "已用完"
 }
