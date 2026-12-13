@@ -61,6 +61,7 @@ import CauseAnalysis from './pages/CauseAnalysis.vue'
 import Fmea from './pages/Fmea.vue'
 import CharacteristicsPage from './pages/CharacteristicsPage.vue'
 import FirstArticlePage from './pages/FirstArticlePage.vue'
+import LotsPage from './pages/LotsPage.vue'
 import FmeaPage from './pages/FmeaPage.vue'
 import Flow from './pages/Flow.vue'
 import FlowPage from './pages/FlowPage.vue'
@@ -93,6 +94,7 @@ const router = createRouter({
     { path: '/quality/characteristics', component: CharacteristicsPage, meta: { title: 'Characteristic lists' } },
     { path: '/quality/characteristics/:kind(list|spec)/:id(\\d+)', component: CharacteristicsPage, meta: { title: 'Characteristic lists' } },
     { path: '/quality/fai/:id(\\d+)', component: FirstArticlePage, meta: { title: 'First article report' } },
+    { path: '/quality/lots', component: LotsPage, meta: { title: 'Lot genealogy' } },
     { path: '/quality/fmea/:id', component: FmeaPage, meta: { title: 'PFMEA' } },
     { path: '/quality/flow', component: Flow, meta: { title: 'Process flow' } },
     { path: '/quality/flow/:id', component: FlowPage, meta: { title: 'Flow chart' } },
