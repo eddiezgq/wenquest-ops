@@ -218,3 +218,36 @@ def judge(c: dict, value) -> str:
     if (lo is not None and v < lo - 1e-12) or (hi is not None and v > hi + 1e-12):
         return "fail"
     return "pass"
+
+
+# what a characteristic requires; a change in any of these needs it inspected again (ADR-0038 §1.9)
+REQUIREMENT = ("kind", "nominal", "unit", "datums")
+
+
+def _requirement(c: dict) -> dict:
+    out = {k: c.get(k) for k in REQUIREMENT}
+    out["lsl"], out["usl"] = c["limits"].get("lsl"), c["limits"].get("usl")
+    out["basis"] = "unknown" if c["limits"]["basis"] == "unknown" else "known"
+    return out
+
+
+def diff(old: dict, new: dict) -> dict:
+    """Two lists of the same part (checked, with limits), characteristic by characteristic, matched by number:
+    added, removed, changed (what it requires: kind, nominal, limits, unit, datums) and only reworded."""
+    a = {c["no"]: c for c in old.get("characteristics", [])}
+    b = {c["no"]: c for c in new.get("characteristics", [])}
+    changed, reworded = [], []
+    for no in [n for n in b if n in a]:
+        ra, rb = _requirement(a[no]), _requirement(b[no])
+        fields = [k for k in ra if ra[k] != rb[k]]
+        if fields:
+            changed.append({"no": no, "fields": fields, "before": ra, "after": rb})
+        elif any(a[no].get(k) != b[no].get(k) for k in ("description", "criticality")):
+            reworded.append(no)
+    return {"added": [n for n in b if n not in a], "removed": [n for n in a if n not in b], "changed": changed,
+            "reworded": reworded, "same": sum(1 for n in b if n in a) - len(changed) - len(reworded)}
+
+
+def to_inspect_again(d: dict) -> list[str]:
+    """The characteristics a delta first article covers: added and changed ones."""
+    return d["added"] + [c["no"] for c in d["changed"]]

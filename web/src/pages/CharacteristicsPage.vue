@@ -89,9 +89,14 @@ const newVersion = () => act(async () => {
   router.push(`/quality/characteristics/spec/${s.id}`)
 })
 const editable = computed(() => spec.value?.status === 'draft')
+const cmp = ref(null)
+const FIELD_WORD = { lsl: 'lower limit', usl: 'upper limit', kind: 'Kind', nominal: 'Nominal', unit: 'Unit', datums: 'datums', basis: 'whether the limits are known' }
+const cmpWith = ref('')
+watch(cmpWith, (id) => act(async () => { cmp.value = id ? await api(`/api/chars/compare?old=${id}&new=${lst.value.id}`) : null }))
 const faiReason = ref('new_part')
+const faiDelta = ref('')
 const newFai = () => act(async () => {
-  const r = await api(`/api/chars/specs/${spec.value.id}/fai`, { method: 'POST', body: { reason: faiReason.value } })
+  const r = await api(`/api/chars/specs/${spec.value.id}/fai`, { method: 'POST', body: { reason: faiReason.value, delta_from: faiDelta.value || null } })
   router.push(`/quality/fai/${r.id}`)
 })
 const REASONS = { new_part: 'New part', design_change: 'Design change', new_supplier: 'New supplier', process_change: 'Process change', new_location: 'New location', lapse: 'Two years without production' }
@@ -168,6 +173,22 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
           <td class="text-ink-gray-6">{{ basisText(c.limits) }}</td>
           <td>{{ c.criticality ? t(c.criticality) : '' }}</td></tr></tbody></table>
     </section>
+    <section v-if="lst.earlier.length" data-help="chars-compare" class="wq-panel mt-5 p-5">
+      <label class="wq-field mb-3">{{ t('Compare with an earlier revision') }}
+        <select v-model="cmpWith" class="wq-input w-64"><option value="" />
+          <option v-for="e in lst.earlier" :key="e.id" :value="e.id">{{ e.drawing_no }} {{ e.drawing_rev }}</option></select></label>
+      <template v-if="cmp">
+        <p class="mb-2 text-base">{{ t('{a} added, {r} removed, {c} changed, {w} reworded, {s} the same', { a: cmp.added.length, r: cmp.removed.length, c: cmp.changed.length, w: cmp.reworded.length, s: cmp.same }) }}</p>
+        <table class="wq-table text-sm"><thead><tr><th>{{ t('No.') }}</th><th>{{ t('What changed') }}</th><th>{{ t('Old revision') }}</th><th>{{ t('New revision') }}</th></tr></thead>
+          <tbody>
+            <tr v-for="no in cmp.added" :key="'a' + no"><td class="font-mono">{{ no }}</td><td>{{ t('added') }}</td><td /><td /></tr>
+            <tr v-for="no in cmp.removed" :key="'r' + no"><td class="font-mono">{{ no }}</td><td>{{ t('removed') }}</td><td /><td /></tr>
+            <tr v-for="c in cmp.changed" :key="'c' + c.no"><td class="font-mono">{{ c.no }}</td><td>{{ c.fields.map((f) => t(FIELD_WORD[f] || f)).join(', ') }}</td>
+              <td class="font-mono">{{ c.before.lsl }} … {{ c.before.usl }}</td><td class="font-mono">{{ c.after.lsl }} … {{ c.after.usl }}</td></tr>
+          </tbody></table>
+        <p v-if="cmp.spec" class="mt-3 text-sm text-ink-gray-7">{{ t('Inspection specification v{v} of the earlier revision: drop {drop}; add {add}; look again at {review}. Make its new version on this list.', { v: cmp.spec.version, drop: cmp.spec.drop.join(', ') || '–', add: cmp.spec.add.join(', ') || '–', review: cmp.spec.review.join(', ') || '–' }) }}</p>
+      </template>
+    </section>
     <Trail class="mt-5" :items="lst.history" />
   </template>
 
@@ -184,6 +205,8 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
       <Button v-if="spec.status === 'released' || spec.status === 'retired'" :label="t('New version')" :disabled="busy" @click="newVersion" />
       <template v-if="spec.status === 'released'">
         <select v-model="faiReason" class="wq-input"><option v-for="(label, k) in REASONS" :key="k" :value="k">{{ t(label) }}</option></select>
+        <select v-if="spec.earlier.length" v-model="faiDelta" class="wq-input"><option value="">{{ t('All characteristics') }}</option>
+          <option v-for="e in spec.earlier" :key="e.id" :value="e.id">{{ t('Only what changed since revision {rev}', { rev: e.drawing_rev || e.id }) }}</option></select>
         <Button variant="solid" :label="t('Start a first article report')" :disabled="busy" @click="newFai" />
       </template>
     </div>

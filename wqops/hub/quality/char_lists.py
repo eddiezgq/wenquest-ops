@@ -344,6 +344,31 @@ def spec_view(conn, spec_id: int) -> dict:
     lst = get(conn, s["char_list_id"])
     chars = {c["no"]: c for c in lst["doc"]["characteristics"]}
     return {**_iso(s), "part": lst["doc"]["part"], "list_status": lst["status"],
+            "earlier": earlier_lists(conn, lst["id"]),
             "lines": [{**r, "characteristic": chars.get(r["no"])} for r in s["rows"]],
             "problems": problems(conn, s) if s["status"] == "draft" else [],
             "history": history(conn, "spec", spec_id), "signatures": Q.signatures(conn, "inspection_spec", spec_id)}
+
+
+def compare(conn, old_id: int, new_id: int) -> dict:
+    """Two accepted lists of one part (an earlier drawing revision and a later one): what changed, and what the
+    released specification of the earlier one needs (rows to drop, rows to add, rows to look at again)."""
+    a, b = get(conn, old_id), get(conn, new_id)
+    if a["part_code"] != b["part_code"]:
+        raise CharListError(say("the two lists are for different parts"))
+    d = R.diff(a["doc"], b["doc"])
+    rel = conn.execute("select id, version from inspection_specs where char_list_id = %s and status = 'released'",
+                       (old_id,)).fetchone()
+    return {"old": {"id": a["id"], "drawing_rev": a["drawing_rev"], "status": a["status"]},
+            "new": {"id": b["id"], "drawing_rev": b["drawing_rev"], "status": b["status"]}, **d,
+            "inspect_again": R.to_inspect_again(d),
+            "spec": None if rel is None else {**rel, "drop": d["removed"], "add": d["added"],
+                                              "review": [c["no"] for c in d["changed"]]}}
+
+
+def earlier_lists(conn, list_id: int) -> list[dict]:
+    """Accepted lists of the same part made before this one (to compare with, or to base a delta first article on)."""
+    row = get(conn, list_id)
+    return [_iso(r) for r in conn.execute(
+        "select id, drawing_no, drawing_rev, accepted_at from char_lists where part_code = %s and status = 'accepted' "
+        "and id < %s order by id desc", (row["part_code"], list_id))]
