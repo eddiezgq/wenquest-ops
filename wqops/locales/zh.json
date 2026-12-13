@@ -3711,5 +3711,13 @@
  "rework good": "返工后合格",
  "rework scrap": "返工后报废",
  "count held": "清点：仍在隔离",
- "count rework": "清点：仍在返工"
+ "count rework": "清点：仍在返工",
+ "the minutes": "分钟数",
+ "{what} cannot be below 0": "{what}不能小于 0",
+ "the lot": "批号",
+ "the operation": "工序",
+ "the scrap quantity": "报废数量",
+ "report at least one piece, good or scrap": "至少报一件，合格或报废都行",
+ "minutes are above 0, or leave them empty": "分钟数要大于 0，不知道就空着",
+ "say why the report is voided": "请写明作废原因"
 }
