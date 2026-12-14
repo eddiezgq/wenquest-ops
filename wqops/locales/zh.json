@@ -4072,5 +4072,8 @@
  "{job}: finishes {when}, due {due}": "{job}：{when} 完工，交期 {due}",
  "{job}: step {b} starts before step {a} ends": "{job}：第 {b} 步在第 {a} 步完成前开始",
  "{n} operations": "{n} 道工序",
- "{wc}: {a} and {b} overlap": "{wc}：{a} 和 {b} 时间重叠"
+ "{wc}: {a} and {b} overlap": "{wc}：{a} 和 {b} 时间重叠",
+ "send a characteristic list in the wqo-characteristics/1 format": "请按 wqo-characteristics/1 格式发送特性清单",
+ "give the drawing number": "请给图号",
+ "问渠 CAD: send a drawing's characteristics, read back its first-article results (ADR-0038)": "问渠 CAD：发送图纸的检验特性，取回首件检验结果（ADR-0038）"
 }

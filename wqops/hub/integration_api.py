@@ -209,6 +209,31 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             return IG.receive_part(c, tok, await body(request))
         return await machine(request, "parts:send", c, go)
 
+    @app.post("/api/integration/v1/characteristics", status_code=201)
+    async def send_chars(request: Request, c=Depends(conn_dep)):
+        """A drawing's characteristic list from 问渠 CAD (ADR-0038 38c): a draft list a quality engineer accepts."""
+        from wqops.hub.quality import char_lists as CL  # noqa: PLC0415
+        from wqops.hub.quality import char_sync as CS  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CS.receive(c, tok, await body(request))
+            except (CS.SyncError, CL.CharListError) as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "chars:send", c, go, ok=201)
+
+    @app.get("/api/integration/v1/characteristics/results")
+    async def chars_results(request: Request, drawing_no: str = "", drawing_rev: str = "", c=Depends(conn_dep)):
+        """How each balloon number was judged in the drawing's latest first article report (ADR-0038 38c)."""
+        from wqops.hub.quality import char_sync as CS  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CS.results(c, drawing_no, drawing_rev)
+            except CS.SyncError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "chars:send", c, go)
+
     @app.post("/api/integration/v1/process-data", status_code=201)
     async def send_process(request: Request, c=Depends(conn_dep)):
         """Curves (sample points, judged against the windows set for them) and process parameters (checked with the
