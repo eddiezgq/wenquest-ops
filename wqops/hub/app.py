@@ -499,6 +499,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     from wqops.hub.quality import process_api as PRA  # noqa: PLC0415
 
     PRA.mount(app, conn, current_user, company)
+    from wqops.hub.forms import api as FMA  # noqa: PLC0415
+
+    FMA.mount(app, conn, current_user, company)
     from wqops.hub.quality import asl_api as ASLA  # noqa: PLC0415
 
     ASLA.mount(app, conn, current_user, company)
@@ -721,7 +724,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                      "/assistant",
                      "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/people",
                      "/documents", "/documents/{rest:path}", "/system", "/system/{rest:path}", "/wall", "/scan",
-                     "/plm/{rest:path}",
+                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}",
                      "/integrations"):
             app.add_api_route(path, spa_page, methods=["GET"], include_in_schema=False)
 

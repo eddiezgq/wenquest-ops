@@ -36,10 +36,12 @@ SITE_COLS = [("ID", "id", "lowercase letters, digits and -"), ("Name", "name", "
              ("ZIP / postal code", "address.postal_code", ""), ("Country", "address.country", "")]
 WH_COLS = [("ID", "id", "lowercase letters, digits and -"), ("Name", "name", ""),
            ("Site ID", "site", "an ID from the Sites sheet"), ("Kind", "kind", " / ".join(C.WAREHOUSE_KINDS))]
-DEPT_COLS = [("ID", "id", "lowercase letters, digits and -"), ("Name", "name", "")]
+DEPT_COLS = [("ID", "id", "lowercase letters, digits and -"), ("Name", "name", ""),
+             ("Head (email)", "head", "optional; approves this department's forms (ADR-0040)")]
 PEOPLE_COLS = [("Name", "name", ""), ("Email", "email", "used to sign in"),
                ("Roles", "roles", "comma separated: " + ", ".join(C.ROLES)),
-               ("Department ID", "department", "optional; an ID from the Departments sheet")]
+               ("Department ID", "department", "optional; an ID from the Departments sheet"),
+               ("Reports to (email)", "reports_to", "optional; their manager, for approvals up the line (ADR-0040)")]
 LISTS = [("Sites", "sites", SITE_COLS), ("Warehouses", "warehouses", WH_COLS),
          ("Departments", "departments", DEPT_COLS), ("People", "people", PEOPLE_COLS)]
 

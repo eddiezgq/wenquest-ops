@@ -80,6 +80,7 @@ const menu = computed(() => [
             <SidebarItem :label="t('Assistant')" icon="lucide-sparkles" route="/assistant" />
             <SidebarItem :label="t('Anomalies')" icon="lucide-triangle-alert" route="/anomalies" />
             <SidebarItem :label="t('Drafts')" icon="lucide-file-pen-line" route="/drafts" />
+            <SidebarItem :label="t('Forms and approvals')" icon="lucide-stamp" route="/forms" />
             <SidebarItem :label="t('Scan')" icon="lucide-scan-line" route="/scan" />
             <template v-if="ws.modules?.includes('plm') && can('plm:view')">
               <SidebarLabel divider>{{ t('Engineering') }}</SidebarLabel>

@@ -157,6 +157,15 @@ def validate(m) -> list[str]:  # noqa: PLR0912, PLR0915 - one flat checklist rea
             need(p["department"] in dept_ids, f"{at}.department", "must be one of the department ids")
     if people:
         need(owners >= 1, "people", "at least one person with the owner role")
+    # who heads a department and who reports to whom: the approval routes of forms (ADR-0040)
+    for i, d in enumerate(depts if isinstance(depts, list) else []):
+        if isinstance(d, dict) and d.get("head") is not None:
+            need(str(d["head"]).lower() in emails, f"departments[{i}].head", "must be the email of one of the people")
+    for i, p in enumerate(people if isinstance(people, list) else []):
+        if isinstance(p, dict) and p.get("reports_to") is not None:
+            r = str(p["reports_to"]).lower()
+            need(r in emails, f"people[{i}].reports_to", "must be the email of one of the people")
+            need(r != str(p.get("email") or "").lower(), f"people[{i}].reports_to", "cannot be the person themself")
 
     mods = m.get("modules") or []
     if need(isinstance(mods, list) and mods, "modules", "list the modules to turn on"):
