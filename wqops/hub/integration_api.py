@@ -203,18 +203,53 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             return IG.events(c, after, limit)
         return await machine(request, "events:read", c, go)
 
+    @app.post("/api/mcp", include_in_schema=False)
+    async def mcp(request: Request, c=Depends(conn_dep)):
+        """MCP server (ADR-0041 41b), Streamable HTTP with plain JSON answers. The token needs mcp:read or
+        mcp:draft and acts for one person."""
+        from wqops.hub import mcp as M  # noqa: PLC0415
+
+        auth = request.headers.get("authorization", "")
+        tok = IG.authenticate(c, auth[7:].strip() if auth[:7].lower() == "bearer " else None)
+        if tok is None:
+            IG.called(c, None, "POST", "/api/mcp", 401)
+            return JSONResponse({"detail": say("a valid access token is needed (Authorization: Bearer wqo_...)")},
+                                401, headers={"WWW-Authenticate": "Bearer"})
+        if not set(tok["scopes"]) & IG.MCP_SCOPES:
+            IG.called(c, tok["id"], "POST", "/api/mcp", 403)
+            return JSONResponse({"detail": say("this token may not: {scope}", scope=I18N.label(IG.SCOPES["mcp:read"]))},
+                                403)
+        try:
+            msg = await body(request)
+        except HTTPException as exc:
+            IG.called(c, tok["id"], "POST", "/api/mcp", exc.status_code)
+            return JSONResponse(M._error(None, -32700, str(exc.detail)), exc.status_code)
+        out = M.handle(c, tok, msg)
+        method = msg.get("method") if isinstance(msg, dict) else None
+        IG.called(c, tok["id"], "POST", f"/api/mcp {method}" if method else "/api/mcp", 202 if out is None else 200)
+        if out is None:
+            return JSONResponse(None, 202)
+        return JSONResponse(out, 200)
+
+    @app.get("/api/mcp", include_in_schema=False)
+    def mcp_stream():
+        """No server-initiated stream: this server only answers requests."""
+        return JSONResponse({"detail": say("use POST")}, 405, headers={"Allow": "POST"})
+
     # ---------------------------------------------------------------- people
 
     @app.get("/api/integrations/tokens")
     def list_tokens(u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "integrations:manage")
-        return {"tokens": IG.tokens(c), "scopes": {k: I18N.label(v) for k, v in IG.SCOPES.items()}}
+        return {"tokens": IG.tokens(c), "scopes": {k: I18N.label(v) for k, v in IG.SCOPES.items()},
+                "people": [r["email"] for r in c.execute("select email from users where active order by email")],
+                "me": u["email"]}
 
     @app.post("/api/integrations/tokens", status_code=201)
     async def create_token(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "integrations:manage")
         d = await body(request)
-        row, token = run(lambda: IG.new_token(c, u["email"], d.get("name"), d.get("scopes")))
+        row, token = run(lambda: IG.new_token(c, u["email"], d.get("name"), d.get("scopes"), d.get("acts_for")))
         return row | {"token": token}
 
     @app.post("/api/integrations/tokens/{tid}/revoke")

@@ -104,3 +104,28 @@ comparison and refuse a `t` more than 5 minutes away from your clock (a replayed
 - *Pause* stops sending and keeps the queue; *Revoke* stops for good (the receiver stays in the list).
 
 An example receiver with the Python standard library is in `docs/examples/webhook_receiver.py`.
+
+## Chapter 3. AI agents (MCP server, ADR-0041 41b)
+
+WenQuest Ops is an MCP server (Model Context Protocol) at `POST /api/mcp` (Streamable HTTP; each request gets one
+JSON answer). In the *Integration centre*, make a token with `mcp:read` and / or `mcp:draft` and choose the person it
+acts for. The agent then sees only the tools its scopes allow **and** that person may use:
+
+| Tool | Scope | The person needs |
+|------|-------|------------------|
+| `list_nonconformances`, `get_nonconformance` | mcp:read | quality:view |
+| `list_incoming_inspections`, `trace_lot` (with `recall`), `lot_checks`, `read_events` | mcp:read | quality:view |
+| `find_items` | mcp:read | dashboard:view |
+| `draft_nonconformance` | mcp:draft | quality:edit and ai:use |
+| `draft_purchase_order`, `draft_material_request` (ERP installed) | mcp:draft | purchasing:draft and ai:use |
+
+Read tools only read. Draft tools put a draft, marked as from AI, in that person's *Drafts*; nothing is written until
+a person confirms it there. No tool writes records, signs or sends anything. Every call is logged under the token.
+
+Connect Claude Code:
+
+    claude mcp add --transport http wenquest-ops https://ops.example.com/api/mcp \
+        --header "Authorization: Bearer wqo_..."
+
+Any client that speaks MCP over HTTP with a bearer token works the same way; one that only speaks stdio can use a
+bridge such as `mcp-remote`.
