@@ -20,8 +20,10 @@ const w = ref({ name: '', url: '', kinds: '' })
 const hook = ref(null)              // a webhook just registered, with its secret shown once
 const tries = ref({})               // attempts per webhook, when opened
 const from = ref({})
+const MAILST = { queued: 'Mail queued', sent: 'Mail sent', failed: 'Mail failed', off: 'off' }
+const mail = ref(null)               // email notices (ADR-0040 40b): off by default, the owner turns them on
 async function load() {
-  try { [v.value, center.value] = await Promise.all([api('/api/integrations/tokens'), api('/api/integrations/center')]) } catch (e) { error.value = e.message }
+  try { [v.value, center.value, mail.value] = await Promise.all([api('/api/integrations/tokens'), api('/api/integrations/center'), api('/api/notices/settings')]) } catch (e) { error.value = e.message }
 }
 const errs = (tk) => center.value?.tokens.find((x) => x.id === tk.id)?.errors_7d
 async function act(fn) { error.value = ''; try { await fn(); await load() } catch (e) { error.value = e.message } }
@@ -29,6 +31,7 @@ const register = () => act(async () => {
   hook.value = await api('/api/integrations/webhooks', { method: 'POST', body: { ...w.value, kinds: w.value.kinds.split(/[\s,]+/).filter(Boolean) } })
   w.value = { name: '', url: '', kinds: '' }
 })
+const setMail = (on) => act(() => api('/api/notices/settings', { method: 'POST', body: { email_on: on } }))
 const setActive = (x, on) => act(() => api(`/api/integrations/webhooks/${x.id}/active`, { method: 'POST', body: { active: on } }))
 const revokeHook = (x) => act(() => api(`/api/integrations/webhooks/${x.id}/revoke`, { method: 'POST', body: { note: note.value } }))
 const replay = (x) => act(() => api(`/api/integrations/webhooks/${x.id}/replay`, { method: 'POST', body: { from_event: from.value[x.id] } }))
@@ -134,5 +137,16 @@ const when = (s) => (s ? s.slice(0, 16).replace('T', ' ') : '–')
       </div>
       <p v-for="a in tries[x.id] || []" :key="a.id" class="font-mono text-xs">{{ when(a.at) }} #{{ a.event_id }} {{ a.kind }} → {{ a.status ?? '—' }} {{ a.error }} ({{ a.ms }} ms)</p>
     </div>
+  </section>
+  <section v-if="mail" data-help="notice-email" class="wq-panel mt-5 p-5">
+    <h2 class="mb-2 text-lg font-semibold">{{ t('Email notices') }}</h2>
+    <p class="mb-3 max-w-3xl text-base text-ink-gray-6">{{ t('Approvals, reminders and results can also go by email through your own mail server. An email holds only the form name, its number and a link; the form itself is opened here after signing in. Off until the owner turns it on; each person can turn their own emails off.') }}</p>
+    <div class="flex flex-wrap items-center gap-3">
+      <Badge :theme="mail.email_on ? 'green' : 'gray'" :label="mail.email_on ? t('on') : t('off')" />
+      <span class="text-sm">{{ t('Mail server') }}: <span class="font-mono">{{ mail.server || t('not set (WQO_SMTP_HOST)') }}</span></span>
+      <Button v-if="mail.can_change" :label="mail.email_on ? t('Turn email off') : t('Turn email on')" @click="setMail(!mail.email_on)" />
+    </div>
+    <table v-if="mail.log.length" class="wq-table mt-3 text-sm"><thead><tr><th>{{ t('When') }}</th><th>{{ t('Mail to') }}</th><th>{{ t('Number') }}</th><th>{{ t('Status') }}</th><th>{{ t('Error') }}</th></tr></thead>
+      <tbody><tr v-for="x in mail.log" :key="x.id"><td>{{ when(x.sent_at || x.created_at) }}</td><td>{{ x.email }}</td><td>{{ x.ref_name }}</td><td>{{ t(MAILST[x.status]) }}</td><td class="text-xs">{{ x.error }}</td></tr></tbody></table>
   </section>
 </template>

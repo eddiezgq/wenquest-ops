@@ -6,8 +6,9 @@ The rules are the same for all of them:
 
 - What another system writes waits in an inbox until a person accepts it, signed, or rejects it with a reason.
   Reading changes nothing and needs no one.
-- Only two things go out: events that the other system reads in order (`GET /events`), and events pushed to a
-  receiver the owner registered (webhooks, below). Nothing is pushed unless a receiver is registered.
+- Only three things go out: events that the other system reads in order (`GET /events`), events pushed to a
+  receiver the owner registered (webhooks, below), and notice emails (chapter 6) once the owner turns them on.
+  Nothing is pushed unless the owner registered a receiver or turned email on.
 - One token per connection, limited to what it may do, kept only as a hash, revocable; every call is logged.
 - Everything stays on the company's machine: no call passes through our servers.
 - The interface is described in OpenAPI at `GET /api/integration/v1/openapi.json` (no token needed).
@@ -180,3 +181,26 @@ no windows means `unknown`. Each parameter series is checked with the Western El
 the first 25 values unless Quality sets centre and sigma; before that nothing is judged. A signal is also an event
 `spc.signal` (so a registered receiver gets it at once) naming the machine and tool; whether the line stops is a
 person's decision on the *Process data* page.
+
+## Chapter 6. Notice emails (ADR-0040 40b)
+
+People see their notices in the workspace (*To do*): a task to approve, a copy, their form approved, rejected or
+sent back, a reminder when an approval is overdue, and — to the approver's manager (`reports_to` in the company
+file) — a notice when it is twice as late. Reminders go once each and never move the task.
+
+The same notices can go by email through the company's own mail server. It is off until the owner turns it on in the
+*Integration centre*; each change is recorded, and each person can turn their own emails off on *To do*. An email
+holds only the form name, its number and a link — never the content of the form; the reader signs in to see it and
+to decide (signed steps ask for the password as always). Each email is recorded as sent or failed (three tries).
+
+The mail server is set in the environment of the hub, never in the database:
+
+| Variable | Meaning |
+| --- | --- |
+| `WQO_SMTP_HOST` | the mail server; without it nothing is sent and emails wait |
+| `WQO_SMTP_PORT` | default 587 |
+| `WQO_SMTP_USER`, `WQO_SMTP_PASSWORD` | sign-in to the mail server, if it needs one |
+| `WQO_SMTP_FROM` | the sender address (default the user) |
+| `WQO_SMTP_TLS` | `starttls` (default), `ssl` or `none` |
+| `WQO_PUBLIC_URL` | the address people open the workspace at, for the link in the email |
+

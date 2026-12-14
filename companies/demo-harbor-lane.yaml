@@ -27,17 +27,17 @@ warehouses:
   - {id: quarantine, name: QC Hold, site: dc-tampa, kind: quarantine}
   - {id: shipping, name: Shipping Dock, site: dc-tampa, kind: shipping}
 departments:
-  - {id: leadership, name: Leadership}
-  - {id: operations, name: Operations}
-  - {id: sales, name: Sales}
-  - {id: quality, name: Quality}
+  - {id: leadership, name: Leadership, head: dana@demo.example}
+  - {id: operations, name: Operations, head: sam@demo.example}
+  - {id: sales, name: Sales, head: alex@demo.example}
+  - {id: quality, name: Quality, head: jordan@demo.example}
 people:
   - {name: Dana Owner, email: dana@demo.example, roles: [owner], department: leadership}
-  - {name: Sam Ops, email: sam@demo.example, roles: [ops_manager], department: operations}
-  - {name: Lee Warehouse, email: lee@demo.example, roles: [warehouse], department: operations}
-  - {name: Pat Buyer, email: pat@demo.example, roles: [purchasing], department: operations}
-  - {name: Alex Sales, email: alex@demo.example, roles: [sales], department: sales}
-  - {name: Jordan Quality, email: jordan@demo.example, roles: [quality], department: quality}
-  - {name: Riley AI, email: riley@demo.example, roles: [ai_specialist], department: operations}
-  - {name: Morgan Engineer, email: morgan@demo.example, roles: [engineering], department: operations}
+  - {name: Sam Ops, email: sam@demo.example, roles: [ops_manager], department: operations, reports_to: dana@demo.example}
+  - {name: Lee Warehouse, email: lee@demo.example, roles: [warehouse], department: operations, reports_to: sam@demo.example}
+  - {name: Pat Buyer, email: pat@demo.example, roles: [purchasing], department: operations, reports_to: sam@demo.example}
+  - {name: Alex Sales, email: alex@demo.example, roles: [sales], department: sales, reports_to: dana@demo.example}
+  - {name: Jordan Quality, email: jordan@demo.example, roles: [quality], department: quality, reports_to: dana@demo.example}
+  - {name: Riley AI, email: riley@demo.example, roles: [ai_specialist], department: operations, reports_to: sam@demo.example}
+  - {name: Morgan Engineer, email: morgan@demo.example, roles: [engineering], department: operations, reports_to: sam@demo.example}
 modules: [core, hub, ai, quality]
