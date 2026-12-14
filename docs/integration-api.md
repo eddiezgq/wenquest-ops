@@ -153,3 +153,30 @@ One component record as freecad-ai-parts keeps it (`schema/component.schema.json
 item code and unit the person chooses, it becomes an item named "vendor model", its description listing the
 parameters with their sources, and the vendor a supplier when new. With ERPNext installed both are drafts a buyer
 confirms on *Drafts*. A part whose item already exists is stopped.
+
+## Chapter 5. Curves and process parameters (ADR-0042 42e)
+
+### POST /api/integration/v1/process-data (`process:send`)
+
+```json
+{"item_code": "HSG-LS-U", "lot_no": "P-7", "serial": "S2", "operation": "40", "machine": "Press 3",
+ "tool": "Nut runner 2", "measured_at": "2026-12-14T08:31:00Z",
+ "curves": [{"kind": "tightening", "x_name": "angle_deg", "y_name": "torque_nm",
+             "points": [[0, 0], [10, 2], [20, 5], [30, 9], [40, 14], [45, 16], [50, 18]]}],
+ "params": [{"name": "spindle_temp", "value": 60.7, "unit": "°C"}]}
+```
+
+Answer 201 with the judgement of each curve and any signals:
+
+```json
+{"curves": [{"id": 12, "kind": "tightening", "result": "pass", "windows": [...], "why": []}],
+ "signals": [{"id": 3, "name": "spindle_temp", "rule": 1, "text": "point 27 is beyond the 3-sigma limits"}]}
+```
+
+This is raw data: it is kept and never edited, and it changes no record (unlike measurements and step results, it
+does not wait in the inbox). Curves are judged by the windows Quality set for the item, operation and kind of curve
+(*Process data* page): `through` a box in across one side and out across another, `end` inside a box, or `avoid` a box;
+no windows means `unknown`. Each parameter series is checked with the Western Electric rules against its baseline -
+the first 25 values unless Quality sets centre and sigma; before that nothing is judged. A signal is also an event
+`spc.signal` (so a registered receiver gets it at once) naming the machine and tool; whether the line stops is a
+person's decision on the *Process data* page.

@@ -93,6 +93,7 @@ const menu = computed(() => [
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality tools')" icon="lucide-chart-column" route="/quality/tools" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process flow')" icon="lucide-workflow" route="/quality/flow" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Control plans')" icon="lucide-clipboard-list" route="/quality/control-plans" />
+            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process data')" icon="lucide-activity" route="/quality/process" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process FMEA')" icon="lucide-list-tree" route="/quality/fmea" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Characteristic lists')" icon="lucide-list-checks" route="/quality/characteristics" />
             <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Lot genealogy')" icon="lucide-git-fork" route="/quality/lots" />

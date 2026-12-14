@@ -62,7 +62,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
 
     # ---------------------------------------------------------------- machines
 
-    async def machine(request: Request, scope: str, c, fn):
+    async def machine(request: Request, scope: str, c, fn, ok: int | None = None):
         """Check the token and its scope, run the call, log it with its status."""
         auth = request.headers.get("authorization", "")
         tok = IG.authenticate(c, auth[7:].strip() if auth[:7].lower() == "bearer " else None)
@@ -77,7 +77,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                                 403)
         try:
             out = await fn(tok)
-            status = 202 if request.method == "POST" else 200
+            status = ok or (202 if request.method == "POST" else 200)
         except HTTPException as exc:
             IG.called(c, tok["id"], request.method, path, exc.status_code)
             return JSONResponse({"detail": exc.detail}, exc.status_code)
@@ -208,6 +208,19 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         async def go(tok):
             return IG.receive_part(c, tok, await body(request))
         return await machine(request, "parts:send", c, go)
+
+    @app.post("/api/integration/v1/process-data", status_code=201)
+    async def send_process(request: Request, c=Depends(conn_dep)):
+        """Curves (sample points, judged against the windows set for them) and process parameters (checked with the
+        Western Electric rules) from a machine (ADR-0042 42e). Raw data: kept, never edited; it changes no record."""
+        from wqops.hub.quality import process_data as PD  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return PD.receive(c, tok["id"], await body(request))
+            except PD.ProcessError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "process:send", c, go, ok=201)
 
     @app.get("/api/integration/v1/events")
     async def read_events(request: Request, after: int = 0, limit: int = 100, c=Depends(conn_dep)):
