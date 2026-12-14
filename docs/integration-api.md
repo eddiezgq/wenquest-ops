@@ -129,3 +129,27 @@ Connect Claude Code:
 
 Any client that speaks MCP over HTTP with a bearer token works the same way; one that only speaks stdio can use a
 bridge such as `mcp-remote`.
+
+## Chapter 4. Our other systems (ADR-0041 41d)
+
+Both use a token from the *Integration centre* and wait under *From machines* until a person accepts them with
+their password. Answer 202 as for measurements; 422 says what is wrong.
+
+### POST /api/integration/v1/training (`training:send`) — the learning platform
+
+```json
+{"person": "lee@demo.example", "name": "Lee Warehouse", "course": "Receiving inspection basics",
+ "course_id": "WQ-QA-101", "completed_on": "2026-12-10", "grade": 92, "valid_until": "2028-12-10",
+ "certificate": "https://learn.example.com/cert/123"}
+```
+
+`person`, `course` and `completed_on` are required. Accepted, it becomes a training register entry (person, course
+as the topic, date, competent, the learning platform as trainer, valid until).
+
+### POST /api/integration/v1/parts (`parts:send`) — the parts library
+
+One component record as freecad-ai-parts keeps it (`schema/component.schema.json`): `id`, `category`, `vendor`,
+`model`, and `params` (each with `value`, optional `condition` and `source.doc` / `source.page`). Accepted with the
+item code and unit the person chooses, it becomes an item named "vendor model", its description listing the
+parameters with their sources, and the vendor a supplier when new. With ERPNext installed both are drafts a buyer
+confirms on *Drafts*. A part whose item already exists is stopped.

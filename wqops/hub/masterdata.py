@@ -16,7 +16,8 @@ from wqops.i18n import say
 
 # doctype -> (the key field people type, the name field, extra fields people may give, defaults ERPNext would use)
 TYPES: dict[str, dict] = {
-    "Item": {"name_field": "item_name", "extra": {"uom": "stock_uom", "group": "item_group"},
+    "Item": {"name_field": "item_name", "extra": {"uom": "stock_uom", "group": "item_group",
+                                                 "description": "description"},
              "defaults": {"stock_uom": "Nos", "is_stock_item": 1}},
     "Supplier": {"name_field": "supplier_name", "extra": {"group": "supplier_group"}, "defaults": {}},
     "Customer": {"name_field": "customer_name", "extra": {"group": "customer_group"}, "defaults": {}},
@@ -40,6 +41,14 @@ def _text(v, what: str, *, limit: int = 140, required: bool = False) -> str | No
     if len(s) > limit:
         raise MasterDataError(say("{what} is longer than {n} characters", what=what, n=limit))
     return s
+
+
+def _desc(v) -> str | None:
+    """A longer text, several lines (an item description); no other control characters."""
+    t = str(v or "").strip()
+    if len(t) > 4000 or any(ord(c) < 32 and c not in "\n\t" for c in t):
+        raise MasterDataError(say("the description is longer than 4000 characters or has control characters"))
+    return t or None
 
 
 def _doctype(t: str) -> str:
@@ -72,7 +81,7 @@ def build(conn, doctype: str, row: dict, email: str) -> dict:
     name = _text(row.get("name"), say("the name"))
     doc[spec["name_field"]] = name or doc.get(spec["name_field"]) or code
     for key, field in spec["extra"].items():
-        v = _text(row.get(key), key, limit=60)
+        v = _desc(row.get(key)) if key == "description" else _text(row.get(key), key, limit=60)
         if v:
             doc[field] = v
     if "disabled" in row:

@@ -33,6 +33,8 @@ SCOPES = {"measurements:send": "Send measurements for incoming inspections in pr
           "plm:send": "Send design data from FreeCAD into the PLM inbox (ADR-0026)",
           "mcp:read": "AI agent (MCP): look things up, as the person it acts for may (ADR-0041)",
           "mcp:draft": "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)"}
+SCOPES |= {"training:send": "Send course completions from the learning platform (ADR-0041 41d)",
+           "parts:send": "Send purchased parts from the parts library (ADR-0041 41d)"}
 MCP_SCOPES = {"mcp:read", "mcp:draft"}
 PREFIX = "wqo_"
 MAX_READINGS = 2000
@@ -253,6 +255,28 @@ def receive_step(conn, tok: dict, d: dict) -> dict:
 
 # ---------------------------------------------------------------- the inbox
 
+def receive_training(conn, tok: dict, d: dict) -> dict:
+    """A course completed on the learning platform; a training record once a person accepts it (ADR-0041 41d)."""
+    from wqops.hub import intake as IN  # noqa: PLC0415
+
+    try:
+        target, payload = IN.check_training(d)
+    except IN.IntakeError as exc:
+        raise IntegrationError(str(exc)) from exc
+    return _inbox(conn, tok, "training", target, payload)
+
+
+def receive_part(conn, tok: dict, d: dict) -> dict:
+    """A purchased part from the parts library; an item (and supplier) once a person accepts it (ADR-0041 41d)."""
+    from wqops.hub import intake as IN  # noqa: PLC0415
+
+    try:
+        target, payload = IN.check_part(d)
+    except IN.IntakeError as exc:
+        raise IntegrationError(str(exc)) from exc
+    return _inbox(conn, tok, "part", target, payload)
+
+
 def inbox(conn, status: str = "pending") -> list[dict]:
     cond = "" if status == "all" else "where i.status = %(s)s"
     sql = ("select i.id, i.kind, i.target, i.status, i.received_at, i.decided_by, i.decided_at, i.note, i.result, "  # noqa: S608 - cond is one of two fixed strings
@@ -273,7 +297,13 @@ def item(conn, iid: int) -> dict:
     blocks = []
     if r["sender_revoked"] is not None and r["status"] == "pending":
         blocks.append(say("the token of {sender} was revoked: reject what it sent", sender=r["sender"]))
-    if r["kind"] == "measurements":
+    if r["kind"] in ("training", "part"):
+        from wqops.hub import intake as IN  # noqa: PLC0415
+
+        v = IN.view(conn, r["kind"], p)
+        out.update({k: x for k, x in v.items() if k != "blocks"})
+        blocks += v["blocks"]
+    elif r["kind"] == "measurements":
         ins = conn.execute("select id, status from iqc_inspections where name = %s", (p["inspection"],)).fetchone()
         out["link"] = f"/quality/iqc/{ins['id']}"
         now = {(x["sample"], x["characteristic"]): float(x["value"]) for x in conn.execute(
@@ -296,7 +326,7 @@ def item(conn, iid: int) -> dict:
         out["link"] = f"/quality/production/{rec['id']}"
         out["target_status"] = rec["status"]
         out["replaces"] = []
-    if r["status"] == "pending" and out["target_status"] != "in_progress" and out["target_status"] != "in_production":
+    if r["status"] == "pending" and out["target_status"] not in ("in_progress", "in_production", "ready"):
         blocks.append(say("{target} is {status} now", target=r["target"],
                           status=I18N.label(out["target_status"].replace("_", " "))))
     out["blocks"] = blocks
@@ -324,13 +354,29 @@ def _gauge(conn, code: str | None, today: dt.date) -> dict | None:
     return g
 
 
-def accept(conn, user: dict, iid: int, password: str, *, seen: str, today: dt.date) -> dict:
+def accept(conn, user: dict, iid: int, password: str, *, seen: str, today: dt.date,
+           choices: dict | None = None) -> dict:
     """Write what the machine sent, signed by the person who accepts it, as they saw it (``seen`` is the item's
-    print when they opened it)."""
+    print when they opened it). ``choices``: for a purchased part, the item code and unit the person chose."""
     Q.check_signer(conn, user, password)
     with conn.transaction():
         r = _pending(conn, iid)
         p = r["payload"]
+        if r["kind"] in ("training", "part"):
+            from wqops.hub import intake as IN  # noqa: PLC0415
+
+            now = item(conn, iid)
+            if now["print"] != seen:
+                raise IntegrationError(say("it changed since you opened it: open it again"))
+            if now["blocks"]:
+                raise IntegrationError(_semi().join(now["blocks"]))
+            try:
+                result = IN.accept(conn, user, r["kind"], p, choices)
+            except IN.IntakeError as exc:
+                raise IntegrationError(str(exc)) from exc
+            conn.execute("update integration_inbox set status = 'accepted', decided_by = %s, decided_at = now(), "
+                         "result = %s where id = %s", (user["email"], result, iid))
+            return item(conn, iid)
         target = "iqc_inspections" if r["kind"] == "measurements" else "prod_records"
         conn.execute(f"select 1 from {target} where name = %s for update", (r["target"],))  # noqa: S608 - fixed
         now = item(conn, iid)
