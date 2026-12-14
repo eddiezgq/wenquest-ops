@@ -3808,7 +3808,6 @@
  "{n} events from event {id}": "从事件 {id} 起 {n} 个事件",
  "an event kind is letters, digits, dots and underscores: {kind}": "事件类型只能由字母、数字、点和下划线组成：{kind}",
  "a receiver is already called {name}": "已有名为 {name} 的接收端",
-<<<<<<< HEAD
  "Drafted. Nothing is written until a person confirms it on the Drafts page.": "已起草。在“草稿”页由人确认之前不写入任何东西。",
  "unknown method: {method}": "未知方法：{method}",
  "{key} is needed": "需要 {key}",
@@ -3825,10 +3824,8 @@
  "arguments are an object": "arguments 应为对象",
  "use POST": "请用 POST",
  "AI agent (MCP): look things up, as the person it acts for may (ADR-0041)": "AI 智能体（MCP）：按所代表的人的权限查数（ADR-0041）",
- "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)": "AI 智能体（MCP）：起草采购单和报告，由人确认（ADR-0041）"
-=======
+ "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)": "AI 智能体（MCP）：起草采购单和报告，由人确认（ADR-0041）",
  "the QIF file has no Plan section": "QIF 文件里没有 Plan 部分",
  "the QIF file has no Results section": "QIF 文件里没有 Results 部分",
  "from QIF; the measuring program said {status}": "来自 QIF；测量程序判为 {status}"
->>>>>>> 97f6596 (P2: QIF 3.0 out and in for characteristics, plans and results (ADR-0041 41c))
 }
