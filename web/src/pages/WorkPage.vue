@@ -12,7 +12,7 @@ const home = ref(null)
 const error = ref('')
 const done = ref('')
 const busy = ref(false)
-const blank = () => ({ item_code: '', lot_no: '', operation: '', qty_good: '', qty_scrap: '', minutes: '', machine: '', shift: '', scanned: true })
+const blank = () => ({ item_code: '', lot_no: '', operation: '', qty_good: '', qty_scrap: '', minutes: '', machine: '', shift: '', program: '', scanned: true })
 const w = ref(blank())
 const first = ref(null)
 const q = ref({ item: '', lot: '' })
@@ -33,7 +33,7 @@ function next(e) {
 const save = () => act(async () => {
   await api('/api/work', { method: 'POST', body: w.value })
   done.value = t('Reported.')
-  const keep = { operation: w.value.operation, machine: w.value.machine, shift: w.value.shift }
+  const keep = { operation: w.value.operation, machine: w.value.machine, shift: w.value.shift, program: w.value.program }
   w.value = { ...blank(), ...keep }
   home.value = await api('/api/work')
   await nextTick(); first.value?.focus()
@@ -68,8 +68,9 @@ const pct = (x) => x === null ? '—' : `${(x * 100).toFixed(1)}%`
     </div>
     <div class="grid grid-cols-2 gap-3">
       <label class="wq-field">{{ t('Machine') }}<input v-model="w.machine" class="wq-input" @keydown.enter="next"></label>
-      <label class="wq-field">{{ t('Shift') }}<input v-model="w.shift" class="wq-input"></label>
+      <label class="wq-field">{{ t('Shift') }}<input v-model="w.shift" class="wq-input" @keydown.enter="next"></label>
     </div>
+    <label class="wq-field">{{ t('Program (number or hash, if CNC)') }}<input v-model="w.program" class="wq-input font-mono" placeholder="O1001"></label>
     <label class="flex items-center gap-2 text-base"><input v-model="w.scanned" type="checkbox"> {{ t('Scanned (untick when typed in)') }}</label>
     <Button type="submit" variant="solid" size="lg" :label="t('Submit work report')" :disabled="busy" />
   </form>
@@ -92,6 +93,12 @@ const pct = (x) => x === null ? '—' : `${(x * 100).toFixed(1)}%`
         <tr v-if="!lot.summary.operations.length"><td colspan="5" class="wq-muted py-2">{{ t('No work reported for this lot.') }}</td></tr>
       </tbody>
     </table>
+    <ul v-if="lot?.programs?.length" class="mt-3 grid gap-1 text-sm">
+      <li v-for="p in lot.programs" :key="p.operation + (p.program_sha256 || '')">
+        {{ p.operation }}: <span v-if="p.program_sha256" class="font-mono">{{ p.program_no }} {{ p.program_sha256.slice(0, 16) }}</span>
+        <span v-else class="text-ink-amber-7">{{ t('program unknown') }}</span>
+        <span class="text-ink-gray-5">· {{ t('{n} reports', { n: p.reports }) }}</span></li>
+    </ul>
   </section>
 
   <h2 class="wq-h2">{{ t('Latest reports') }}</h2>

@@ -1,0 +1,142 @@
+<script setup>
+// Controlled CAM programs (ADR-0043 43a). The floor checks the program read from the machine before running:
+// same as the approved version → run; different → do not run; no approved version → unknown, ask quality.
+// Quality approves programs sent by 问渠 CAM (or pasted here) with their password.
+import { ref } from 'vue'
+import { Badge, Button } from 'frappe-ui'
+import PageTop from '../ui/PageTop.vue'
+import { api } from '../api'
+import { fmt } from '../format'
+import { t } from '../i18n'
+
+const home = ref(null)
+const error = ref('')
+const busy = ref(false)
+const ck = ref({ item_code: '', program_no: '', text: '', read_sha256: '', machine: '', lot_no: '' })
+const res = ref(null)
+const up = ref({ item_code: '', program_no: '', operation: '', drawing_no: '', drawing_rev: '', text: '' })
+const pw = ref({})
+const note = ref({})
+const open = ref({})
+
+async function act(fn) {
+  error.value = ''; busy.value = true
+  try { await fn() } catch (e) { error.value = e.message } finally { busy.value = false }
+}
+const load = () => act(async () => { home.value = await api('/api/quality/programs') })
+load()
+const check = () => act(async () => {
+  res.value = await api('/api/quality/programs/check', { method: 'POST', body: ck.value })
+  home.value = await api('/api/quality/programs')
+})
+const upload = () => act(async () => {
+  await api('/api/quality/programs', { method: 'POST', body: up.value })
+  up.value = { item_code: '', program_no: '', operation: '', drawing_no: '', drawing_rev: '', text: '' }
+  home.value = await api('/api/quality/programs')
+})
+const approve = (p) => act(async () => {
+  await api(`/api/quality/programs/${p.id}/approve`, { method: 'POST', body: { password: pw.value[p.id] || '', note: note.value[p.id] || '' } })
+  pw.value[p.id] = ''
+  home.value = await api('/api/quality/programs')
+})
+const reject = (p) => act(async () => {
+  await api(`/api/quality/programs/${p.id}/reject`, { method: 'POST', body: { note: note.value[p.id] || '' } })
+  home.value = await api('/api/quality/programs')
+})
+const toggle = (p) => act(async () => {
+  open.value[p.id] = open.value[p.id] ? null : await api(`/api/quality/programs/${p.id}`)
+})
+const short = (h) => h ? h.slice(0, 16) : '—'
+const theme = { pass: 'green', fail: 'red', unknown: 'amber', pending: 'amber', approved: 'green', rejected: 'red', superseded: 'gray' }
+const by = (s) => (home.value?.programs || []).filter((p) => p.status === s)
+const resultWord = (r) => ({ pass: t('Run'), fail: t('Do not run'), unknown: t('Unknown') })[r]
+const statusWord = (s) => ({ pending: t('Waiting'), approved: t('Approved'), rejected: t('Sent back'), superseded: t('Superseded') })[s]
+</script>
+
+<template>
+  <PageTop><template #title>{{ t('CAM programs') }}</template></PageTop>
+  <p class="mb-4 max-w-2xl text-base text-ink-gray-7">{{ t('Before running, compare the program in the machine with the approved version. A program differs if even one character differs.') }}</p>
+  <p v-if="error" class="wq-error mb-4 max-w-2xl">{{ error }}</p>
+
+  <form v-if="home?.can_check" data-help="program-check" class="wq-panel mb-5 grid max-w-2xl gap-3 p-5" @submit.prevent="check">
+    <h2 class="text-lg font-semibold">{{ t('Check at the machine') }}</h2>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="wq-field">{{ t('Item') }}<input v-model="ck.item_code" class="wq-input font-mono" required></label>
+      <label class="wq-field">{{ t('Program number') }}<input v-model="ck.program_no" class="wq-input font-mono" required placeholder="O1001"></label>
+    </div>
+    <label class="wq-field">{{ t('Program as read from the machine') }}<textarea v-model="ck.text" rows="5" class="wq-input font-mono text-sm" /></label>
+    <label class="wq-field">{{ t('or its SHA-256') }}<input v-model="ck.read_sha256" class="wq-input font-mono text-sm"></label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="wq-field">{{ t('Machine') }}<input v-model="ck.machine" class="wq-input"></label>
+      <label class="wq-field">{{ t('Lot') }}<input v-model="ck.lot_no" class="wq-input font-mono"></label>
+    </div>
+    <Button type="submit" variant="solid" size="lg" :label="t('Check program')" :disabled="busy" />
+    <div v-if="res" class="rounded-3 border px-4 py-3" :class="{ pass: 'border-outline-green-3 bg-surface-green-2', fail: 'border-outline-red-3 bg-surface-red-2', unknown: 'border-outline-amber-3 bg-surface-amber-2' }[res.result]">
+      <p class="text-xl font-semibold">{{ resultWord(res.result) }}</p>
+      <p class="text-base">{{ res.reason }}</p>
+      <p v-if="res.approved" class="mt-1 text-sm text-ink-gray-7">{{ t('Approved version {h}, by {who}', { h: short(res.approved.program_sha256), who: res.approved.approved_by }) }}</p>
+      <table v-if="res.differences.length" class="mt-2 w-full text-sm">
+        <thead class="text-ink-gray-5"><tr><th class="text-start font-normal">{{ t('Line') }}</th><th class="text-start font-normal">{{ t('Approved') }}</th><th class="text-start font-normal">{{ t('In the machine') }}</th></tr></thead>
+        <tbody class="font-mono"><tr v-for="d in res.differences" :key="d.line"><td>{{ d.line }}</td><td>{{ d.approved ?? '—' }}</td><td>{{ d.read ?? '—' }}</td></tr></tbody>
+      </table>
+    </div>
+  </form>
+
+  <section v-for="s in ['pending', 'approved']" :key="s" class="mb-5 max-w-3xl">
+    <h2 class="wq-h2">{{ s === 'pending' ? t('Waiting for approval') : t('Approved programs') }}</h2>
+    <ul class="wq-panel divide-y divide-outline-gray-1 text-sm">
+      <li v-for="p in by(s)" :key="p.id" class="grid gap-2 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-mono">{{ p.item_code }} {{ p.program_no }}</span>
+          <span v-if="p.operation">{{ t('Op {op}', { op: p.operation }) }}</span>
+          <span v-if="p.drawing_rev" class="text-ink-gray-6">{{ p.drawing_no }} {{ p.drawing_rev }}</span>
+          <span class="font-mono text-ink-gray-6">{{ short(p.program_sha256) }}</span>
+          <Badge :theme="theme[p.status]" :label="statusWord(p.status)" />
+          <span class="ms-auto text-ink-gray-5">{{ t('{n} lines', { n: fmt(p.lines) }) }} · {{ p.source }}</span>
+        </div>
+        <p v-if="p.note" class="text-ink-gray-7">{{ p.note }}</p>
+        <p v-if="p.decided_by" class="text-ink-gray-6">{{ t('Approved by {who}', { who: p.decided_by }) }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button size="sm" :label="open[p.id] ? t('Hide text') : t('Show text')" @click="toggle(p)" />
+          <template v-if="s === 'pending' && home?.can_edit">
+            <input v-model="note[p.id]" class="wq-input h-7 w-44 text-sm" :placeholder="t('Note')">
+            <input v-model="pw[p.id]" type="password" class="wq-input h-7 w-36 text-sm" :placeholder="t('Your password')" autocomplete="current-password">
+            <Button size="sm" variant="solid" :label="t('Approve program')" :disabled="busy" @click="approve(p)" />
+            <Button size="sm" :label="t('Send back')" :disabled="busy" @click="reject(p)" />
+          </template>
+        </div>
+        <pre v-if="open[p.id]" class="max-h-80 overflow-auto rounded-2 bg-surface-gray-2 p-3 text-xs">{{ open[p.id].text }}</pre>
+      </li>
+      <li v-if="!by(s).length" class="wq-muted px-4 py-3">{{ t('None.') }}</li>
+    </ul>
+  </section>
+
+  <form v-if="home?.can_edit" data-help="program-upload" class="wq-panel mb-5 grid max-w-2xl gap-3 p-5" @submit.prevent="upload">
+    <h2 class="text-lg font-semibold">{{ t('Add a program by hand') }}</h2>
+    <p class="text-sm text-ink-gray-6">{{ t('问渠 CAM sends released programs by itself (Integration centre, permission cam:send).') }}</p>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="wq-field">{{ t('Item') }}<input v-model="up.item_code" class="wq-input font-mono" required></label>
+      <label class="wq-field">{{ t('Program number') }}<input v-model="up.program_no" class="wq-input font-mono" required></label>
+      <label class="wq-field">{{ t('Shop operation') }}<input v-model="up.operation" class="wq-input"></label>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="wq-field">{{ t('Drawing number') }}<input v-model="up.drawing_no" class="wq-input font-mono"></label>
+      <label class="wq-field">{{ t('Drawing revision') }}<input v-model="up.drawing_rev" class="wq-input font-mono"></label>
+    </div>
+    <label class="wq-field">{{ t('Program text') }}<textarea v-model="up.text" rows="6" class="wq-input font-mono text-sm" required /></label>
+    <Button type="submit" :label="t('Add for approval')" :disabled="busy" />
+  </form>
+
+  <h2 class="wq-h2">{{ t('Latest checks') }}</h2>
+  <ul class="wq-panel max-w-3xl divide-y divide-outline-gray-1 text-sm">
+    <li v-for="c in home?.checks || []" :key="c.id" class="flex flex-wrap items-center gap-2 px-4 py-2">
+      <Badge :theme="theme[c.result]" :label="resultWord(c.result)" />
+      <span class="font-mono">{{ c.item_code }} {{ c.program_no }}</span>
+      <span v-if="c.machine" class="text-ink-gray-6">{{ c.machine }}</span>
+      <span v-if="c.lot_no" class="font-mono text-ink-gray-6">{{ c.lot_no }}</span>
+      <span class="text-ink-gray-6">{{ c.reason }}</span>
+      <span class="ms-auto text-ink-gray-5">{{ c.source }}</span>
+    </li>
+    <li v-if="!(home?.checks || []).length" class="wq-muted px-4 py-2">{{ t('No checks yet.') }}</li>
+  </ul>
+</template>
