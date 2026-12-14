@@ -163,6 +163,16 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
             if done:
                 log.info("quality system evaluated: %s", ", ".join(done))
 
+    def webhooks_due() -> None:
+        """Queue new events for registered receivers and send what is due (ADR-0041); none registered: nothing."""
+        from wqops.hub import webhooks as WH  # noqa: PLC0415
+
+        with DB.connect(db_url) as c:
+            if WH.enqueue(c) or c.execute("select 1 from webhook_queue where state = 'pending' limit 1").fetchone():
+                out = WH.deliver_due(c, WH.http_send)
+                if out["delivered"] or out["failed"]:
+                    log.info("webhooks: %s", out)
+
     async def sync_loop():
         await asyncio.sleep(min(15.0, sync_seconds))
         while True:
@@ -187,6 +197,10 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 await asyncio.to_thread(feedback_if_due)
             except Exception:
                 log.exception("feedback digest failed")
+            try:
+                await asyncio.to_thread(webhooks_due)
+            except Exception:
+                log.exception("webhook delivery failed")
             await asyncio.sleep(sync_seconds)
 
     @contextlib.asynccontextmanager
@@ -518,6 +532,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     from wqops.hub import integration_api as IGA  # noqa: PLC0415
 
     IGA.mount(app, conn, current_user, company)
+    from wqops.hub import integration_center_api as ICA  # noqa: PLC0415
+
+    ICA.mount(app, conn, current_user, company)
     from wqops.hub import help_api as HA  # noqa: PLC0415
 
     HA.mount(app, conn, current_user)

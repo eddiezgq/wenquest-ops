@@ -1,7 +1,21 @@
-# Machine and system interface (ADR-0020, 20d)
+# Integration centre (ADR-0041)
 
-WenQuest Ops answers calls from machines and other systems (an MES, a test bench, a gauge station, an ERP bridge). It
-never makes calls of its own. Every call carries the access token the owner made under *Machines and systems*:
+Every connection of WenQuest Ops is managed on one page, *Integration centre*: the access tokens of machines and other
+systems with their calls and errors, the event receivers (webhooks), the ERPNext link and the sign-in providers.
+The rules are the same for all of them:
+
+- What another system writes waits in an inbox until a person accepts it, signed, or rejects it with a reason.
+  Reading changes nothing and needs no one.
+- Only two things go out: events that the other system reads in order (`GET /events`), and events pushed to a
+  receiver the owner registered (webhooks, below). Nothing is pushed unless a receiver is registered.
+- One token per connection, limited to what it may do, kept only as a hash, revocable; every call is logged.
+- Everything stays on the company's machine: no call passes through our servers.
+- The interface is described in OpenAPI at `GET /api/integration/v1/openapi.json` (no token needed).
+
+## Chapter 1. Machine and system interface (ADR-0020, 20d)
+
+WenQuest Ops answers calls from machines and other systems (an MES, a test bench, a gauge station, an ERP bridge).
+Every call carries the access token the owner made in the *Integration centre*:
 
     Authorization: Bearer wqo_...
 
@@ -9,7 +23,7 @@ A token is allowed only what was ticked when it was made (`measurements:send`, `
 can be revoked at any time, and is stored only as a SHA-256 hash. Every call is logged with its status. Bodies are JSON,
 at most 1 MB.
 
-## Status codes
+### Status codes
 
 | Code | Meaning |
 |------|---------|
@@ -20,11 +34,11 @@ at most 1 MB.
 | 413 | Larger than 1 MB |
 | 422 | Checked and refused; `detail` says why (nothing is kept) |
 
-## GET /api/integration/v1/whoami
+### GET /api/integration/v1/whoami
 
 `{"name": "Line 1 MES", "scopes": ["events:read"]}`
 
-## POST /api/integration/v1/measurements (`measurements:send`)
+### POST /api/integration/v1/measurements (`measurements:send`)
 
 ```json
 {"inspection": "IQC-00005",
@@ -39,7 +53,7 @@ at most 1 MB.
 - Answer 202: `{"id": 12, "status": "pending", ...}`. A person accepts it (signed) or rejects it with a reason under
   *From machines*. Accepted readings replace what was entered before for the same sample and characteristic.
 
-## POST /api/integration/v1/production-steps (`production:send`)
+### POST /api/integration/v1/production-steps (`production:send`)
 
 ```json
 {"record": "DHR-00002", "step": 2, "value": 10.01, "equipment": "CAL-01"}
@@ -48,7 +62,7 @@ at most 1 MB.
 `value` for a measurement, `"result": "pass" | "fail"` for a check, `"text"` for a record step. Steps are recorded in
 order, by the person who accepts them (their training is checked), and judged by WenQuest Ops against the template.
 
-## GET /api/integration/v1/events?after=0&limit=100 (`events:read`)
+### GET /api/integration/v1/events?after=0&limit=100 (`events:read`)
 
 ```json
 {"events": [{"id": 41, "kind": "production_lot.released", "ref_kind": "production_record", "ref_id": 3,
@@ -61,3 +75,32 @@ Kinds: `incoming_lot.released`, `incoming_lot.rejected`, `production_lot.release
 `ncr.opened`. Keep `next` and pass it as `after` on the next call; events never change and are never deleted.
 
 An example client with the Python standard library is in `docs/examples/mes_client.py`.
+
+## Chapter 2. Event receivers (webhooks, ADR-0041 41a)
+
+The owner registers a receiver in the *Integration centre*: a name, an address (`https://`, or `http://` inside the
+company's network) and the event kinds it wants (an exact kind such as `incoming_lot.released`, or a prefix ending in
+a dot such as `ncr.`; empty for all). A secret (`whsec_...`) is shown once; the receiver uses it to check each call.
+Events are sent from the moment of registration, not the history before; for older ones use *Send again* or
+`GET /events`.
+
+Each event is a `POST` with the same JSON as in `GET /events`:
+
+```json
+{"id": 41, "kind": "production_lot.released", "ref": {"kind": "production_record", "id": 3, "name": "DHR-00003"},
+ "data": {"item_code": "HX-BOLT-M8", "lot_no": "KIT-2610-03", "good_qty": 120, "scrap_qty": 0},
+ "at": "2026-10-17T14:02:11+00:00"}
+```
+
+Headers: `X-WQO-Signature: t=<unix seconds>,v1=<hex>`, `X-WQO-Event-Id`, `X-WQO-Event-Kind`, `X-WQO-Delivery`.
+`v1` is the HMAC-SHA256 of `"<t>."` followed by the body bytes, keyed by the secret. Check it with a constant-time
+comparison and refuse a `t` more than 5 minutes away from your clock (a replayed capture). Answer any 2xx when done.
+
+- Events go to one receiver in order: while an event waits to be retried, later events wait too.
+- A failed call (not 2xx, or no answer in 10 s) is retried after 1 min, 5 min, 30 min, 2 h and 6 h; after the sixth
+  failure the event is given up and the next one goes. Each attempt is kept and shown under *Attempts*.
+- *Send again* from an event id queues that event and every later one the receiver wants; the receiver should treat
+  `X-WQO-Event-Id` as the key, so an event that arrives twice is taken once.
+- *Pause* stops sending and keeps the queue; *Revoke* stops for good (the receiver stays in the list).
+
+An example receiver with the Python standard library is in `docs/examples/webhook_receiver.py`.
