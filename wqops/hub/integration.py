@@ -35,7 +35,8 @@ SCOPES = {"measurements:send": "Send measurements for incoming inspections in pr
           "mcp:draft": "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)"}
 SCOPES |= {"training:send": "Send course completions from the learning platform (ADR-0041 41d)",
            "parts:send": "Send purchased parts from the parts library (ADR-0041 41d)",
-           "process:send": "Send curves and process parameters from machines (ADR-0042 42e)"}
+           "process:send": "Send curves and process parameters from machines (ADR-0042 42e)",
+           "chars:send": "问渠 CAD: send a drawing's characteristics, read back its first-article results (ADR-0038)"}
 MCP_SCOPES = {"mcp:read", "mcp:draft"}
 PREFIX = "wqo_"
 MAX_READINGS = 2000

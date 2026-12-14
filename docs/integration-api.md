@@ -156,6 +156,19 @@ item code and unit the person chooses, it becomes an item named "vendor model", 
 parameters with their sources, and the vendor a supplier when new. With ERPNext installed both are drafts a buyer
 confirms on *Drafts*. A part whose item already exists is stopped.
 
+### 问渠 CAD: characteristic lists (ADR-0038 38c)
+
+A token with the scope `chars:send` (make it in the *Integration centre* for the person who checks lists) lets 问渠 CAD:
+
+- `POST /api/integration/v1/characteristics` with `{"doc": {...}}` in the `wqo-characteristics/1` format
+  (`docs/characteristics.md`): the list becomes a **draft** under *Characteristic lists*, recorded as imported by the
+  token's owner "from <token name>"; a quality engineer checks and accepts it as any import. Answer: `list_id`,
+  `status`, `characteristics`. A list that fails the checks is refused with 422 and the reasons.
+- `GET /api/integration/v1/characteristics/results?drawing_no=...&drawing_rev=...`: the latest first article report
+  of that drawing (signed first, else the newest draft): `report`, `status`, `outcome` and `results` —
+  `{balloon number: "pass" | "fail" | "unknown"}`, judged here; 问渠 CAD colours its balloons with it. No report:
+  `{"report": null, "results": {}}`.
+
 ## Chapter 5. Curves and process parameters (ADR-0042 42e)
 
 ### POST /api/integration/v1/process-data (`process:send`)
