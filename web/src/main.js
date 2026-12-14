@@ -70,6 +70,7 @@ import ProcessPage from './pages/ProcessPage.vue'
 import Forms from './pages/Forms.vue'
 import FormPage from './pages/FormPage.vue'
 import FormTypePage from './pages/FormTypePage.vue'
+import Todo from './pages/Todo.vue'
 import FmeaPage from './pages/FmeaPage.vue'
 import Flow from './pages/Flow.vue'
 import FlowPage from './pages/FlowPage.vue'
@@ -108,6 +109,7 @@ const router = createRouter({
     { path: '/quality/control-plans', component: ControlPlans, meta: { title: 'Control plans' } },
     { path: '/quality/control-plans/:id', component: ControlPlanPage, meta: { title: 'Control plan' } },
     { path: '/quality/process', component: ProcessPage, meta: { title: 'Process data' } },
+    { path: '/todo', component: Todo, meta: { title: 'To do' } },
     { path: '/forms', component: Forms, meta: { title: 'Forms and approvals' } },
     { path: '/forms/types/:id', component: FormTypePage, meta: { title: 'Form type' } },
     { path: '/forms/:id', component: FormPage, meta: { title: 'Form' } },

@@ -210,3 +210,17 @@ def test_through_the_web_endpoints(db_url):
     assert page["status"] == "in_progress" and page["waiting"][0]["id"] == "buyer"
     assert sam.post(f"/api/forms/tasks/{task['id']}/decide", json={"action": "approve"}).status_code == 409
     assert lee.get("/api/forms").json()["started"][0]["name"] == "PR-00001"
+
+
+def test_everyone_and_people_who_left():
+    o = _org()
+    note = {"code": "notice", "label": "Notice", "numbering": "NT",
+            "fields": [{"key": "text", "label": "Text", "type": "long_text", "required": True}],
+            "steps": [{"id": "ok", "label": "Owner", "approvers": [{"role": "owner"}]}], "cc": [{"everyone": True}]}
+    assert E.validate(note, ROLES) == []
+    o["people"][PAT]["active"] = False                       # Pat has left: no copy, never an approver
+    r = E.route(note, {"text": "Closed on Friday"}, o, LEE)
+    assert PAT not in r["cc"] and LEE not in r["cc"] and SAM in r["cc"]
+    o["people"][DANA]["active"] = False
+    with pytest.raises(E.RouteError, match="no one may approve"):
+        E.route(note, {"text": "x"}, o, LEE)

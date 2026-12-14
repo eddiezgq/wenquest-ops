@@ -37,7 +37,7 @@ DECISION = ["hub/quality/records.py", "hub/quality/auto.py", "hub/quality/incomi
             "hub/quality/work_reports.py", "hub/quality/control_plan_rules.py", "hub/quality/control_plans.py",
             "hub/quality/writeback.py", "hub/mcp.py", "hub/quality/qif.py",
             "hub/quality/curve_rules.py", "hub/quality/process_data.py",
-            "hub/forms/engine.py", "hub/forms/service.py"]
+            "hub/forms/engine.py", "hub/forms/service.py", "hub/forms/center.py", "hub/notices.py"]
 FORBIDDEN = {"openai", "anthropic", "requests", "httpx", "urllib", "urllib3", "aiohttp", "socket", "http",
              "langchain", "litellm", "boto3"}
 

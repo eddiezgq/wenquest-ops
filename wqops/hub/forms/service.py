@@ -18,6 +18,7 @@ import datetime as dt
 
 from psycopg.types.json import Json
 
+from wqops.hub import notices as N
 from wqops.hub.forms import engine as E
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -157,6 +158,11 @@ def save(conn, email: str, did: int, values: dict) -> dict:
                             (Json(values if isinstance(values, dict) else {}), did)).fetchone()
 
 
+def _tell(conn, d: dict, email: str, kind: str) -> None:
+    label = conn.execute("select config->>'label' as l from form_types where id = %s", (d["type_id"],)).fetchone()["l"]
+    N.notify(conn, email, kind, label or "", d["name"], f"/forms/{d['id']}")
+
+
 def _people(o: dict) -> set[str]:
     return {e for e, p in o["people"].items() if p.get("active", True)}
 
@@ -170,18 +176,19 @@ def _stand_in(conn, email: str, today: dt.date) -> str | None:
 def _open_tasks(conn, d: dict, *, today: dt.date) -> None:
     """Tasks for every step waiting now that has none open."""
     rnd = _round(conn, d["id"])
-    now = dt.datetime.now(dt.UTC)
     for b, s in E.current(d["route"]):
         if conn.execute("select 1 from form_tasks where doc_id = %s and round = %s and step_id = %s and branch = %s "
                         "and state = 'open'", (d["id"], rnd, s["id"], b)).fetchone():
             continue
-        due = now + dt.timedelta(hours=s["due_hours"]) if s.get("due_hours") else None
+        due = s.get("due_hours")
         for who in s["approvers"]:
             sub = _stand_in(conn, who, today)
             sub = sub if sub and sub != d["applicant"] else None
             conn.execute("insert into form_tasks (doc_id, round, step_id, branch, assignee, on_behalf_of, due_at) "
-                         "values (%s, %s, %s, %s, %s, %s, %s)", (d["id"], rnd, s["id"], b, sub or who,
-                                                                 who if sub else None, due))
+                         "values (%s, %s, %s, %s, %s, %s, coalesce(%s::date + interval '1 day', "
+                         "now() + make_interval(hours => %s)))",
+                         (d["id"], rnd, s["id"], b, sub or who, who if sub else None, s.get("due_on"), due))
+            _tell(conn, d, sub or who, "task")
 
 
 def _round(conn, did: int) -> int:
@@ -210,6 +217,7 @@ def submit(conn, email: str, did: int, o: dict, *, today: dt.date) -> dict:
         for p in r["cc"]:
             conn.execute("insert into form_tasks (doc_id, round, step_id, assignee, kind) values (%s, %s, 'cc', %s, "
                          "'cc')", (did, rnd, p))
+            _tell(conn, d, p, "cc")
     return d
 
 
@@ -266,11 +274,13 @@ def decide(conn, user: dict, tid: int, action: str, *, note: str = "", password:
             f"{s['label']}{': ' + note.strip() if note and note.strip() else ''}", doc_id=d["id"])
         if action == "reject":
             _close_others(conn, d)
+            _tell(conn, d, d["applicant"], "rejected")
             return conn.execute("update form_docs set status = 'rejected', finished_at = now(), updated_at = now() "
                                 "where id = %s returning *", (d["id"],)).fetchone()
         if action == "return":
             _close_others(conn, d)
             if not back_to:
+                _tell(conn, d, d["applicant"], "returned")
                 return conn.execute("update form_docs set status = 'returned', updated_at = now() where id = %s "
                                     "returning *", (d["id"],)).fetchone()
             try:
@@ -292,6 +302,7 @@ def decide(conn, user: dict, tid: int, action: str, *, note: str = "", password:
             _close_others(conn, d, step_id=s["id"], branch=t["branch"])
         r, through = E.advance(d["route"], t["branch"])
         if through:
+            _tell(conn, d, d["applicant"], "approved")
             return conn.execute("update form_docs set route = %s, status = 'approved', finished_at = now(), "
                                 "updated_at = now() where id = %s returning *", (Json(r), d["id"])).fetchone()
         d = conn.execute("update form_docs set route = %s, updated_at = now() where id = %s returning *",
@@ -313,6 +324,7 @@ def transfer(conn, email: str, tid: int, to: str, o: dict, *, note: str = "") ->
                      "values (%s, %s, %s, %s, %s, %s, %s, %s)", (t["doc_id"], t["round"], t["step_id"], t["branch"],
                                                                  to, t["on_behalf_of"] or email, t["kind"],
                                                                  t["due_at"]))
+        _tell(conn, d, to, "cc" if t["kind"] == "cc" else "task")
         log(conn, email, "handed over", say("to {who}", who=to), doc_id=d["id"])
     return doc_get(conn, d["id"])
 
@@ -387,7 +399,75 @@ def view(conn, did: int) -> dict:
             "steps": E.positions(d["route"]) if d["route"] else [], "tasks": tasks,
             "history": [_iso(r) for r in conn.execute("select at, email, action, note from form_log where doc_id = %s "
                                                       "order by id", (did,))],
-            "signatures": Q.signatures(conn, "form", did)}
+            "signatures": Q.signatures(conn, "form", did),
+            "after": [{"kind": k, "done": _followed(conn, did, k)} for k in t["config"].get("after") or []]
+            if d["status"] == "approved" else []}
+
+
+# ---------------------------------------------------------------- templates and what an approved form leads to (40c)
+
+FOLLOWED = {"material_request": "material request drafted", "tasks": "tasks started"}
+
+
+def from_template(conn, email: str, code: str, lang: str) -> dict:
+    """A draft form type from a ready-made template; someone who did not edit it enables it."""
+    from wqops.hub.forms import templates as TPL  # noqa: PLC0415
+
+    return type_create(conn, email, TPL.config(code, lang))
+
+
+def _followed(conn, did: int, kind: str) -> str | None:
+    r = conn.execute("select note from form_log where doc_id = %s and action = %s order by id limit 1",
+                     (did, FOLLOWED[kind])).fetchone()
+    return r["note"] if r else None
+
+
+def follow(conn, user: dict, did: int, kind: str, o: dict, *, today: dt.date) -> dict:
+    """Do what the form type says an approved form leads to, once: draft an ERPNext material request from the rows
+    (a person with the right confirms it in Drafts), or start one task form per action row."""
+    from wqops.hub import drafts as D  # noqa: PLC0415
+
+    d = doc_get(conn, did)
+    cfg = type_get(conn, d["type_id"])["config"]
+    if kind not in (cfg.get("after") or []) or kind not in FOLLOWED:
+        raise FormError(say("this form does not lead to {kind}", kind=kind))
+    if d["status"] != "approved":
+        raise FormError(say("the form is {status}", status=d["status"]))
+    if _followed(conn, did, kind):
+        raise FormError(say("already done: {what}", what=_followed(conn, did, kind)))
+    v = d["values"]
+    if kind == "material_request":
+        items = []
+        for n, row in enumerate(v.get("lines") or [], start=1):
+            try:
+                qty = float(row.get("qty"))
+            except (TypeError, ValueError):
+                qty = 0
+            if not row.get("item") or qty <= 0:
+                raise FormError(say("row {n}: needs an item and a quantity above 0", n=n))
+            items.append({"item_code": row["item"], "qty": qty} |
+                         ({"schedule_date": row["needed_by"]} if row.get("needed_by") else {}))
+        r = D.propose(conn, user, "Material Request", {"material_request_type": "Purchase", "items": items},
+                      summary=f"{d['name']}: {str(v.get('reason') or '')[:120]}")
+        log(conn, user["email"], FOLLOWED[kind], f"draft #{r['id']}", doc_id=did)
+        return {"draft_id": r["id"]}
+    if d["applicant"] != user["email"]:
+        raise PermissionError(say("only the applicant starts the tasks"))
+    people = _people(o)
+    rows = [r for r in v.get("actions") or [] if str(r.get("task") or "").strip()]
+    bad = [str(r.get("owner") or "") for r in rows if str(r.get("owner") or "").strip().lower() not in people
+           or str(r.get("owner")).strip().lower() == d["applicant"]]
+    if bad:
+        raise FormError(say("each action needs an owner in the company other than you: {list}", list=", ".join(bad)))
+    started = []
+    with conn.transaction():                                  # all the tasks or none
+        for r in rows:
+            t = start(conn, user["email"], "task", {"task": r["task"], "owner": str(r["owner"]).strip().lower(),
+                                                    **({"due": r["due"]} if r.get("due") else {}), "source": d["name"]})
+            submit(conn, user["email"], t["id"], o, today=today)
+            started.append(t["name"])
+        log(conn, user["email"], FOLLOWED[kind], ", ".join(started), doc_id=did)
+    return {"tasks": started}
 
 
 def _labelled(rows) -> list[dict]:

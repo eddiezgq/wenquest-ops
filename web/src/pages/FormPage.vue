@@ -48,6 +48,8 @@ const decide = (action) => call(`/api/forms/tasks/${task.value.id}/decide`, { ac
 const transfer = () => call(`/api/forms/tasks/${task.value.id}/transfer`, { to: other.value, note: note.value })
 const addApprover = () => call(`/api/forms/tasks/${task.value.id}/add`, { people: [other.value], before: before.value })
 const withdraw = () => call(`/api/forms/docs/${v.value.id}/withdraw`, { note: note.value })
+const AFTER = { material_request: 'Draft an ERPNext material request', tasks: 'Start a task for each action' }
+const follow = (kind) => call(`/api/forms/docs/${v.value.id}/after/${kind}`)
 const read = () => call(`/api/forms/tasks/${copy.value.id}/read`)
 </script>
 
@@ -92,6 +94,13 @@ const read = () => call(`/api/forms/tasks/${copy.value.id}/read`)
       <Button theme="red" :label="t('Withdraw')" :disabled="!note.trim()" @click="withdraw" />
     </section>
 
+    <section v-if="v.after?.length" data-help="forms-after" class="wq-panel mb-5 flex flex-wrap items-center gap-3 p-5">
+      <template v-for="a in v.after" :key="a.kind">
+        <span v-if="a.done" class="text-sm">{{ t(AFTER[a.kind]) }}: {{ t('done') }} · {{ a.done }}</span>
+        <Button v-else :label="t(AFTER[a.kind])" @click="follow(a.kind)" />
+      </template>
+      <RouterLink v-if="v.after.some((a) => a.kind === 'material_request' && a.done)" to="/drafts" class="wq-link text-sm">{{ t('Drafts') }}</RouterLink>
+    </section>
     <section v-if="v.steps.length" class="wq-panel mb-5 p-5">
       <h2 class="mb-2 text-lg font-semibold">{{ t('Route') }}</h2>
       <table class="wq-table text-sm"><thead><tr><th>{{ t('Step') }}</th><th>{{ t('Approver') }}</th><th>{{ t('Decision') }}</th><th>{{ t('When') }}</th><th>{{ t('Note') }}</th></tr></thead>

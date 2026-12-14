@@ -39,6 +39,7 @@ FIELD_TYPES = ("text", "long_text", "number", "money", "date", "choice", "person
 COLUMN_TYPES = ("text", "number", "money", "date", "choice", "item")
 OPS = (">", ">=", "<", "<=", "==", "!=", "in")
 MODES = ("any", "all")
+AFTER = ("material_request", "tasks")
 KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
 CODE = re.compile(r"[a-z][a-z0-9_]{1,39}")
 PREFIX = re.compile(r"[A-Z][A-Z0-9]{0,5}")
@@ -107,9 +108,11 @@ def _check_approvers(specs, fields: dict, roles: set[str], where: str) -> list[s
             errs.append(say("{where}: dept_head is true", where=where))
         elif k == "chain" and not (isinstance(v, int) and 1 <= v <= MAX_CHAIN):
             errs.append(say("{where}: chain is 1 to {n} levels", where=where, n=MAX_CHAIN))
+        elif k == "everyone" and v is not True:
+            errs.append(say("{where}: everyone is true", where=where))
         elif k == "field" and (fields.get(v) or {}).get("type") != "person":
             errs.append(say("{where}: {field} is not a person field of the form", where=where, field=v))
-        elif k not in ("person", "role", "dept_head", "chain", "field"):
+        elif k not in ("person", "role", "dept_head", "chain", "field", "everyone"):
             errs.append(say("{where}: each approver is one of person, role, dept_head, chain, field", where=where))
     return errs
 
@@ -176,8 +179,29 @@ def validate(cfg, roles: set[str]) -> list[str]:  # noqa: PLR0912, PLR0915 - one
             errs.append(say("{where}: due_hours is a whole number of hours", where=where))
         if not isinstance(s.get("sign", False), bool):
             errs.append(say("{where}: sign is true or false", where=where))
+        if s.get("due_field") is not None and (fields.get(s["due_field"]) or {}).get("type") != "date":
+            errs.append(say("{where}: due_field is a date field of the form", where=where))
     if cfg.get("cc") is not None:
         errs += _check_approvers(cfg["cc"], fields, roles, say("cc"))
+    errs += _check_after(cfg.get("after"), fields)
+    return errs
+
+
+def _cols(f: dict | None) -> set[str]:
+    return {c.get("key") for c in (f or {}).get("columns") or [] if isinstance(c, dict)}
+
+
+def _check_after(after, fields: dict) -> list[str]:
+    """What an approved form can lead to, and the fields each needs."""
+    if after is None:
+        return []
+    if not isinstance(after, list) or any(a not in AFTER for a in after):
+        return [say("after: one or more of {list}", list=", ".join(AFTER))]
+    errs = []
+    if "material_request" in after and not {"item", "qty"} <= _cols(fields.get("lines")):
+        errs.append(say("after material_request: a table lines with the columns item and qty"))
+    if "tasks" in after and not {"task", "owner"} <= _cols(fields.get("actions")):
+        errs.append(say("after tasks: a table actions with the columns task and owner (and due)"))
     return errs
 
 
@@ -277,9 +301,16 @@ def holds(c: dict, values: dict) -> bool:  # noqa: PLR0911 - one answer per oper
 # ---------------------------------------------------------------- the route
 
 def _approvers(spec: dict, values: dict, org: dict, applicant: str) -> list[list[str]]:
-    """The people a spec names: a list of levels (one level, or one per level of a chain)."""
+    """The people a spec names: a list of levels (one level, or one per level of a chain). Only active people."""
+    people = {e: p for e, p in org["people"].items() if p.get("active", True)}
+    return [[e for e in lv if e in people] for lv in _named(spec, values, org, applicant)]
+
+
+def _named(spec: dict, values: dict, org: dict, applicant: str) -> list[list[str]]:
     (k, v), = spec.items()
     people = org["people"]
+    if k == "everyone":
+        return [sorted(people)]
     if k == "person":
         return [[v.lower()] if v.lower() in people else []]
     if k == "role":
@@ -326,7 +357,8 @@ def route(cfg: dict, values: dict, org: dict, applicant: str) -> dict:
                 out.append({"id": s["id"] if len(levels) == 1 else f"{s['id']}_{i + 1}", "step": s["id"],
                             "label": label if len(levels) == 1 else f"{label} ({i + 1})", "approvers": who,
                             "mode": s.get("mode", "any"), "sign": bool(s.get("sign")),
-                            "due_hours": s.get("due_hours"), "added_by": None})
+                            "due_hours": s.get("due_hours"), "due_on": values.get(s["due_field"])
+                            if s.get("due_field") else None, "added_by": None})
         return out
 
     for s in cfg["steps"]:

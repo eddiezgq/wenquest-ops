@@ -173,6 +173,21 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 if out["delivered"] or out["failed"]:
                     log.info("webhooks: %s", out)
 
+    def notices_due() -> None:
+        """Reminders for overdue approvals, then email for queued notices when the owner has turned email on."""
+        import datetime as _dt  # noqa: PLC0415
+
+        from wqops.hub import mailer as MAIL  # noqa: PLC0415
+        from wqops.hub import notices as N  # noqa: PLC0415
+        from wqops.hub.forms import service as FS  # noqa: PLC0415
+
+        m, _src = company()
+        with DB.connect(db_url) as c:
+            N.reminders_due(c, FS.org(c, m or {}), _dt.datetime.now(_dt.UTC))
+            out = MAIL.send_due(c)
+            if out["sent"] or out["failed"]:
+                log.info("notice emails: %s", out)
+
     async def sync_loop():
         await asyncio.sleep(min(15.0, sync_seconds))
         while True:
@@ -201,6 +216,10 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 await asyncio.to_thread(webhooks_due)
             except Exception:
                 log.exception("webhook delivery failed")
+            try:
+                await asyncio.to_thread(notices_due)
+            except Exception:
+                log.exception("notices failed")
             await asyncio.sleep(sync_seconds)
 
     @contextlib.asynccontextmanager
@@ -724,7 +743,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                      "/assistant",
                      "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/people",
                      "/documents", "/documents/{rest:path}", "/system", "/system/{rest:path}", "/wall", "/scan",
-                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}",
+                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}", "/todo",
                      "/integrations"):
             app.add_api_route(path, spa_page, methods=["GET"], include_in_schema=False)
 

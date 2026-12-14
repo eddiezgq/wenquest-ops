@@ -4,11 +4,16 @@ them; drafting form types needs workflows:configure, and enabling one (signed) n
 
 from __future__ import annotations
 
+import datetime as dt
+
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from wqops import company as C
 from wqops import i18n as I18N
+from wqops.hub import mailer as MAIL
+from wqops.hub import notices as N
 from wqops.hub import permissions as P
+from wqops.hub.forms import center as CTR
 from wqops.hub.forms import engine as E
 from wqops.hub.forms import service as S
 from wqops.hub.ont import api as OA
@@ -151,3 +156,77 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         r = run(lambda: S.delegate(c, u["email"], str(d.get("to") or ""), org(c),
                                    starts_on=str(d.get("starts_on") or ""), ends_on=str(d.get("ends_on") or "")))
         return S._iso(r)
+
+    # ---------------------------------------------------------------- templates and follow-ups (40c)
+
+    def language(asked: str | None = None) -> str:
+        """The language the person works in, else the company's: labels of a template are made in it."""
+        if asked in ("en", "zh"):
+            return asked
+        m = company()[0]
+        return ((m or {}).get("company") or {}).get("language", "en")
+
+    @app.get("/api/forms/templates")
+    def templates(lang: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub.forms import templates as TPL  # noqa: PLC0415
+
+        need(u, "workflows:configure")
+        have = {r["code"] for r in c.execute("select distinct code from form_types")}
+        return {"templates": [t | {"added": t["code"] in have} for t in TPL.listing(language(lang))]}
+
+    @app.post("/api/forms/templates/{code}", status_code=201)
+    def from_template(code: str, lang: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "workflows:configure")
+        return {"id": run(lambda: S.from_template(c, u["email"], code, language(lang)))["id"]}
+
+    @app.post("/api/forms/docs/{did}/after/{kind}")
+    def follow(did: int, kind: str, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub import drafts as D  # noqa: PLC0415
+
+        try:
+            out = run(lambda: S.follow(c, u, did, kind, org(c), today=today()))
+        except (D.DraftError, D.NotAllowed) as exc:
+            raise HTTPException(403 if isinstance(exc, D.NotAllowed) else 409, str(exc)) from exc
+        return doc_page(c, u, did) | {"result": out}
+
+    # ---------------------------------------------------------------- to-do centre, monitoring, notices (40b)
+
+    @app.get("/api/todo")
+    def my_todo(u=Depends(user_dep), c=Depends(conn_dep)):
+        return {"items": CTR.todo(c, u["email"], today()), **S.mine(c, u["email"]),
+                "notices": N.mine(c, u["email"])}
+
+    @app.get("/api/forms/monitor")
+    def monitor(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "workflows:configure")
+        return {"types": CTR.monitor(c, dt.datetime.now(dt.UTC))}
+
+    @app.get("/api/notices")
+    def notices(u=Depends(user_dep), c=Depends(conn_dep)):
+        return N.mine(c, u["email"])
+
+    @app.post("/api/notices/read")
+    async def notices_read(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        d = await body(request)
+        ids = [int(x) for x in d.get("ids") or [] if str(x).isdigit()]
+        N.mark_read(c, u["email"], ids or None)
+        return N.mine(c, u["email"])
+
+    @app.post("/api/notices/email-me")
+    async def email_me(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        d = await body(request)
+        N.set_optout(c, u["email"], not bool(d.get("on", True)))
+        return N.mine(c, u["email"])
+
+    @app.get("/api/notices/settings")
+    def notice_settings(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "integrations:manage")
+        cfg = MAIL.settings()
+        return {"email_on": N.email_on(c), "server": f"{cfg['host']}:{cfg['port']}" if cfg else None,
+                "log": N.mail_log(c), "can_change": "owner" in u["roles"]}
+
+    @app.post("/api/notices/settings")
+    async def notice_settings_change(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        d = await body(request)
+        run(lambda: N.set_email(c, u, bool(d.get("email_on"))))
+        return notice_settings(u, c)
