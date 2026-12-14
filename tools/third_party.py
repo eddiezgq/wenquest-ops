@@ -41,6 +41,7 @@ PYTHON = {
     "fastapi": ("MIT", "https://github.com/fastapi/fastapi"),
     "uvicorn": ("BSD-3-Clause", "https://github.com/encode/uvicorn"),
     "httpx": ("BSD-3-Clause", "https://github.com/encode/httpx"),
+    "cryptography": ("Apache-2.0 OR BSD-3-Clause", "https://github.com/pyca/cryptography"),
     "psycopg": ("LGPL-3.0-only", "https://github.com/psycopg/psycopg"),
     "python-multipart": ("Apache-2.0", "https://github.com/Kludex/python-multipart"),
     "pyjwt": ("MIT", "https://github.com/jpadilla/pyjwt"),
