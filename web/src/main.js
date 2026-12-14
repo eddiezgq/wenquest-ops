@@ -73,6 +73,7 @@ import FormTypePage from './pages/FormTypePage.vue'
 import Todo from './pages/Todo.vue'
 import Quotes from './pages/Quotes.vue'
 import QuotePage from './pages/QuotePage.vue'
+import Schedule from './pages/Schedule.vue'
 import FmeaPage from './pages/FmeaPage.vue'
 import Flow from './pages/Flow.vue'
 import FlowPage from './pages/FlowPage.vue'
@@ -114,6 +115,7 @@ const router = createRouter({
     { path: '/todo', component: Todo, meta: { title: 'To do' } },
     { path: '/quotes', component: Quotes, meta: { title: 'Estimates and quotes' } },
     { path: '/quotes/:id', component: QuotePage, meta: { title: 'Estimate' } },
+    { path: '/schedule', component: Schedule, meta: { title: 'Scheduling board' } },
     { path: '/forms', component: Forms, meta: { title: 'Forms and approvals' } },
     { path: '/forms/types/:id', component: FormTypePage, meta: { title: 'Form type' } },
     { path: '/forms/:id', component: FormPage, meta: { title: 'Form' } },

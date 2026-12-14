@@ -2980,5 +2980,15 @@
  "Outside work markup %": "外协加价率 %",
  "Price markup on cost %": "价格在成本上的加价率 %",
  "won": "已中标",
- "lost": "未中标"
+ "lost": "未中标",
+ "From a won estimate": "从中标的估价单",
+ "Make the job": "生成任务",
+ "New job": "新建任务",
+ "No jobs yet.": "还没有任务。",
+ "Place at the start of the board": "放到看板起点",
+ "Schedule all from now (suggestion)": "从现在起自动排（建议）",
+ "Scheduling board": "排产看板",
+ "Times run on a continuous clock; shift calendars come later.": "时间按连续时钟计算；班次日历以后再加。",
+ "due": "交期",
+ "not scheduled": "未排"
 }
