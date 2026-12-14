@@ -113,7 +113,7 @@ const menu = computed(() => [
             <SidebarItem v-if="can('inventory:view')" :label="t('Master data')" icon="lucide-database" route="/masterdata" />
             <SidebarLabel divider>{{ t('Workspace') }}</SidebarLabel>
             <SidebarItem v-if="can('users:view')" :label="t('People')" icon="lucide-users" route="/people" />
-            <SidebarItem v-if="can('integrations:manage')" :label="t('Machines and systems')" icon="lucide-cable" route="/integrations" />
+            <SidebarItem v-if="can('integrations:manage')" :label="t('Integration centre')" icon="lucide-cable" route="/integrations" />
             <SidebarItem :label="t('Help')" icon="lucide-circle-help" route="/help" />
             <SidebarItem v-if="ws.erp_url" label="ERPNext" icon="lucide-external-link" :href="ws.erp_url + '/login'"
                          target="_blank" rel="noopener" />

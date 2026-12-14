@@ -129,7 +129,7 @@ const router = createRouter({
     { path: '/quality/recalls', component: Recalls, meta: { title: 'Recalls' } },
     { path: '/quality/recalls/:id', component: RecallPage, meta: { title: 'Recall' } },
     { path: '/scan', component: Scan, meta: { title: 'Scan' } },
-    { path: '/integrations', component: Integrations, meta: { title: 'Machines and systems' } },
+    { path: '/integrations', component: Integrations, meta: { title: 'Integration centre' } },
     { path: '/quality/inbox', component: MachineInbox, meta: { title: 'From machines' } },
     { path: '/quality/udi', component: DeviceIds, meta: { title: 'Device identifiers' } },
     { path: '/quality/reviews', component: Reviews, meta: { title: 'Management reviews' } },

@@ -3798,5 +3798,14 @@
  "Control plan": "控制计划",
  "Error proofing": "防错",
  "Inspection frequency": "检验频次",
- "CAM process template": "CAM 工艺模板"
+ "CAM process template": "CAM 工艺模板",
+ "from_event is an event id": "from_event 应为事件号",
+ "give the receiver's address, starting with https:// (or http:// inside the company)": "请填接收端地址，以 https:// 开头（公司内网可用 http://）",
+ "name the receiver": "请给接收端起个名字",
+ "the receiver is revoked": "接收端已吊销",
+ "the receiver answered {status}": "接收端返回 {status}",
+ "turn the receiver on first": "请先开启接收端",
+ "{n} events from event {id}": "从事件 {id} 起 {n} 个事件",
+ "an event kind is letters, digits, dots and underscores: {kind}": "事件类型只能由字母、数字、点和下划线组成：{kind}",
+ "a receiver is already called {name}": "已有名为 {name} 的接收端"
 }
