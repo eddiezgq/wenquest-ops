@@ -156,12 +156,18 @@ QIF_KINDS = {
     "Angularity": "angularity", "Position": "position", "Coaxiality": "coaxiality",
     "Concentricity": "concentricity", "Symmetry": "symmetry", "CircularRunout": "circular_runout",
     "TotalRunout": "total_runout", "SurfaceTexture": "roughness", "Thread": "thread", "UserDefined": "note",
+    "Chamfer": "chamfer",
 }
 _SUFFIX = re.compile(r"(CharacteristicDefinition|CharacteristicNominal|CharacteristicItem)$")
 
 
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
+
+
+def _kids(el) -> list:
+    """The children of an element, none when it is missing (an empty element is not False)."""
+    return [] if el is None else list(el)
 
 
 def _child(el, name: str):
@@ -207,10 +213,10 @@ def from_qif(data: bytes, part: dict | None = None) -> dict:  # noqa: PLR0912, P
     chars = _child(root, "Characteristics")
     if chars is None:
         raise ImportError_(say("the QIF file has no Characteristics section"))
-    defs = {d.get("id"): d for d in (_child(chars, "CharacteristicDefinitions") or [])}
-    noms = {n.get("id"): n for n in (_child(chars, "CharacteristicNominals") or [])}
+    defs = {d.get("id"): d for d in _kids(_child(chars, "CharacteristicDefinitions"))}
+    noms = {n.get("id"): n for n in _kids(_child(chars, "CharacteristicNominals"))}
     out = []
-    for item in _child(chars, "CharacteristicItems") or []:
+    for item in _kids(_child(chars, "CharacteristicItems")):
         nom = noms.get(_text(item, "CharacteristicNominalId"))
         d = defs.get(_text(nom, "CharacteristicDefinitionId")) if nom is not None else None
         kind = _qif_kind(item.tag) or (_qif_kind(d.tag) if d is not None else None) or "note"
@@ -221,8 +227,18 @@ def from_qif(data: bytes, part: dict | None = None) -> dict:  # noqa: PLR0912, P
             _text(item, "Criticality", "LevelEnum")
         if level and level.lower() in R.CRITICALITY:
             c["criticality"] = level.lower()
+        for at in _kids(_child(item, "Attributes")):            # fields QIF has no element for, written by us
+            name = at.get("name") or ""
+            if _local(at.tag) == "AttributeStr" and name.startswith("wqo:") and at.get("value") is not None:
+                key = name[4:]
+                if key == "datums":
+                    c["datums"] = [x for x in at.get("value").split(",") if x]
+                elif key in ("fit", "unit", "zone", "view", "method", "note", "source"):
+                    c[key] = at.get("value")
         if nom is not None:
-            target = _float(_text(nom, "TargetValue")) or _float(_text(nom, "Angle"))
+            target = _float(_text(nom, "TargetValue"))
+            if target is None:
+                target = _float(_text(nom, "Angle"))
             if target is not None:
                 c["nominal"] = target
         if d is not None:

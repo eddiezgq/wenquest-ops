@@ -14,6 +14,7 @@ from wqops.hub.quality import char_import as IM
 from wqops.hub.quality import char_lists as CL
 from wqops.hub.quality import char_rules as R
 from wqops.hub.quality import fai as F
+from wqops.hub.quality import qif as X
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import revision_gate as RG
 from wqops.i18n import say
@@ -208,6 +209,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     @app.get("/api/fai/{fid}/export.{fmt}")
     def fai_export(fid: int, fmt: str, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:view")
+        if fmt == "qif":                                   # QIF 3.0 results (ADR-0041 41c)
+            return fai_qif(c, fid)
         v = run(lambda: F.view(c, ident(fid), today()))
         if fmt == "xlsx":
             return Response(F.to_excel(v), headers={"Content-Disposition": f'attachment; filename="{v["name"]}.xlsx"'},
@@ -216,6 +219,68 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             return Response(F.to_pdf(v), media_type="application/pdf",
                             headers={"Content-Disposition": f'inline; filename="{v["name"]}.pdf"'})
         raise HTTPException(404, say("not found"))
+
+    # ---- QIF 3.0 out and in (ADR-0041 41c)
+
+    def qif(data: bytes, name: str) -> Response:
+        return Response(data, media_type="application/xml",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.qif"'})
+
+    def checked(doc: dict) -> dict:
+        out, _errs = R.check(doc)
+        return out
+
+    @app.get("/api/chars/lists/{lid}/export.qif")
+    def list_qif(lid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        row = run(lambda: CL.get(c, lid))
+        return qif(X.export_characteristics(checked(row["doc"])), f"{row['part_code']}-characteristics")
+
+    @app.get("/api/chars/specs/{sid}/export.qif")
+    def spec_qif(sid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The inspection spec as a QIF plan: one step per characteristic it measures."""
+        need(u, "quality:view")
+        s = run(lambda: CL.spec(c, sid))
+        doc = checked(CL.get(c, s["char_list_id"])["doc"])
+        return qif(X.export_plan(doc, [r["no"] for r in s["rows"]]), f"{s['part_code']}-plan-v{s['version']}")
+
+    def fai_qif(c, fid: int) -> Response:
+        r = run(lambda: F.get(c, ident(fid)))
+        s = CL.spec(c, r["spec_id"])
+        doc = checked(CL.get(c, s["char_list_id"])["doc"])
+        only = set(r["only_nos"]) if r.get("only_nos") else None
+        if only:
+            doc = {**doc, "characteristics": [x for x in doc["characteristics"] if x["no"] in only]}
+        return qif(X.export_results(doc, r["results"], serial=r.get("serial") or "", report=r["name"]),
+                   f"{r['name']}-results")
+
+    @app.post("/api/fai/{fid}/import.qif")
+    async def fai_from_qif(fid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Measured values from a QIF results file (a CMM's) into the draft report, matched by characteristic number;
+        WenQuest Ops judges each value itself, and a person still signs the report. Values the file lacks stay
+        unknown; numbers the report does not have are listed, not taken."""
+        need(u, "quality:edit")
+        data = await request.body()
+        try:
+            got = X.read_results(data)
+        except X.QifError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        r = run(lambda: F.get(c, ident(fid)))
+        _s, lines, _p = F._chars(c, r)
+        mine = {ln["no"] for ln in lines}
+        values, seen, skipped = [], set(), []
+        for x in got["results"]:
+            if x["no"] not in mine:
+                skipped.append(x["no"])
+            elif x["no"] not in seen and x["value"] is not None:
+                seen.add(x["no"])
+                values.append({"no": x["no"], "value": format(x["value"], ".12g"),
+                               "note": say("from QIF; the measuring program said {status}", status=x["status"])})
+        if values:
+            run(lambda: F.enter(c, u["email"], r["id"], values, today=today()))
+        return {"entered": [v["no"] for v in values], "not_in_report": sorted(set(skipped)),
+                "without_value": sorted((mine & {x["no"] for x in got["results"]}) - seen),
+                "report": run(lambda: F.view(c, r["id"], today()))}
 
     # ---- inspection follows the revision; concessions and trial lots (42a)
 

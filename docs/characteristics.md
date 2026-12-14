@@ -54,6 +54,7 @@ characteristics from this one list. WenQuest CAD exports it (38c); others import
 | `tolerance`（形位） | `*CharacteristicDefinition/ToleranceValue` |
 | `tolerance`（粗糙度） | `SurfaceTextureCharacteristicDefinition/RoughnessAverage` |
 | `part.drawing_rev` | `Header/Version`（文件里有时） |
+| `fit`、`unit`、`datums`、`zone`、`view`、`method`、`note`、`source` | QIF 没有对应元素：写成 `CharacteristicItem/Attributes/AttributeStr`，`name` = `wqo:<字段>`（`datums` 用逗号连）；问渠自己的文件读回不丢，别的软件会忽略 |
 
 | `kind` | QIF 元素名前缀 | `kind` | QIF 元素名前缀 |
 | --- | --- | --- | --- |
@@ -63,10 +64,16 @@ characteristics from this one list. WenQuest CAD exports it (38c); others import
 | distance | DistanceBetween、DistanceFrom | cylindricity | Cylindricity |
 | angle | Angle、AngleBetween、AngleFrom | line_profile / surface_profile | LineProfile / SurfaceProfile、PointProfile |
 | thickness | Thickness | perpendicularity / parallelism / angularity | Perpendicularity / Parallelism / Angularity |
-| chamfer | ChamferCharacteristic | position | Position |
+| chamfer | Chamfer | position | Position |
 | roughness | SurfaceTexture | coaxiality / concentricity / symmetry | Coaxiality / Concentricity / Symmetry |
 | thread | Thread | circular_runout / total_runout | CircularRunout / TotalRunout |
 | note | UserDefined（及不认识的） |  |  |
+
+导出（ADR-0041 41c）：特性清单 `GET /api/chars/lists/{id}/export.qif`；检验规程写成 QIF 检验计划
+`GET /api/chars/specs/{id}/export.qif`（`Plan/OrderedPlanRoot`，每个要检的特性一步 `MeasureEvaluateSpecified`）；首件报告的
+结果 `GET /api/fai/{id}/export.qif`（`Results/MeasurementResultsSet`，每项 `*CharacteristicMeasurement` 带 `Status` 与 `Value`）。
+读入：三坐标的 QIF 结果文件 `POST /api/fai/{id}/import.qif`，按特性编号对上首件报告第 3 表，数值由问渠自己判定（不采信测量程序的
+PASS / FAIL），文件里没有数值的仍是 unknown，报告里没有的编号只列出不收。
 
 参考 / reference: [QIF 3.0 schema browser](https://qualityinformationframework.github.io/qif3-browser/)
 

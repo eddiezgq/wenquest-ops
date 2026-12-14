@@ -46,6 +46,18 @@ function limitText(c) {
   const f = (x) => (x === null || x === undefined ? '–' : String(+x.toFixed(6)))
   return `${f(l.lsl)} … ${f(l.usl)}`
 }
+const qifNote = ref('')
+const fromQif = (e) => act(async () => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  const r = await fetch(`/api/fai/${v.value.id}/import.qif`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/xml' }, credentials: 'same-origin' })
+  const out = await r.json()
+  if (!r.ok) throw new Error(out.detail || r.statusText)
+  qifNote.value = t('{n} results read from QIF and judged here.', { n: out.entered.length })
+    + (out.not_in_report.length ? ' ' + t('Not in this report: {nos}.', { nos: out.not_in_report.join(', ') }) : '')
+    + (out.without_value.length ? ' ' + t('No value in the file: {nos}.', { nos: out.without_value.join(', ') }) : '')
+  take(out.report)
+})
 const saveForms = () => act(async () => {
   await api(`/api/fai/${v.value.id}`, { method: 'PUT', body: { ...f1.value, form2: f2.value } })
   await load()
@@ -72,7 +84,11 @@ const addRow = (part) => f2.value[part].push(Object.fromEntries(F2[part].map((k)
       <span class="text-sm text-ink-gray-6">{{ t('{p} pass, {f} fail, {u} unknown', { p: v.counts.pass, f: v.counts.fail, u: v.counts.unknown }) }}</span>
       <a class="wq-link text-sm" :href="`/api/fai/${v.id}/export.pdf`" target="_blank">PDF</a>
       <a class="wq-link text-sm" :href="`/api/fai/${v.id}/export.xlsx`">Excel</a>
+      <a class="wq-link text-sm" :href="`/api/fai/${v.id}/export.qif`">QIF</a>
+      <label v-if="draft" data-help="fai-qif" class="wq-link cursor-pointer text-sm">{{ t('Read CMM results (QIF)') }}
+        <input type="file" accept=".qif,.xml,application/xml" class="sr-only" @change="fromQif"></label>
     </div>
+    <p v-if="qifNote" class="mb-4 rounded-3 border border-outline-gray-2 bg-surface-gray-1 px-3 py-2 text-sm">{{ qifNote }}</p>
     <p v-if="v.status === 'voided'" class="wq-muted mb-4">{{ t('Voided: {why}', { why: v.void_reason }) }}</p>
     <p v-if="v.delta" class="mb-4 text-base text-ink-gray-7">{{ t('A delta first article: only what changed since the earlier drawing revision ({nos}).', { nos: v.delta.nos.join(', ') }) }}</p>
     <p v-if="v.ncr" class="mb-4 text-base">{{ t('Nonconformance report') }}: <RouterLink :to="`/quality/ncr/${v.ncr.id}`" class="wq-link">{{ v.ncr.name }}</RouterLink> ({{ t(v.ncr.status) }})</p>
