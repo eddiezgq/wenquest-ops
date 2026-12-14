@@ -195,6 +195,20 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                 raise IG.IntegrationError(str(exc)) from exc
         return await machine(request, "plm:send", c, go)
 
+    @app.post("/api/integration/v1/training")
+    async def send_training(request: Request, c=Depends(conn_dep)):
+        """A course completed on the learning platform (ADR-0041 41d); waits for a person."""
+        async def go(tok):
+            return IG.receive_training(c, tok, await body(request))
+        return await machine(request, "training:send", c, go)
+
+    @app.post("/api/integration/v1/parts")
+    async def send_part(request: Request, c=Depends(conn_dep)):
+        """A purchased part from the parts library, as its component record (ADR-0041 41d); waits for a person."""
+        async def go(tok):
+            return IG.receive_part(c, tok, await body(request))
+        return await machine(request, "parts:send", c, go)
+
     @app.get("/api/integration/v1/events")
     async def read_events(request: Request, after: int = 0, limit: int = 100, c=Depends(conn_dep)):
         async def go(tok):
@@ -280,7 +294,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         need(u, "quality:edit")
         d = await body(request)
         return run(lambda: IG.accept(c, u, iid, str(d.get("password") or ""), seen=str(d.get("seen") or ""),
-                                     today=OA.today(company()[0])))
+                                     today=OA.today(company()[0]),
+                                     choices=d.get("choices") if isinstance(d.get("choices"), dict) else None))
 
     @app.post("/api/integrations/inbox/{iid}/reject")
     async def reject(iid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):

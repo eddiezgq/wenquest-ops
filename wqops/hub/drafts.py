@@ -21,6 +21,7 @@ DRAFTABLE: dict[str, tuple[str, tuple[str, ...]]] = {
     "Customer Message": ("sales:view", ("customer", "sales_order", "subject", "body")),
     "Nonconformance Report": ("quality:edit", ("inspection", "item_code", "title", "description")),
     "Supplier": ("purchasing:draft", ("supplier_name",)),      # from an imported supplier list (ADR-0014 item 10)
+    "Item": ("purchasing:draft", ("item_code", "item_name")),  # a purchased part from the parts library (ADR-0041 41d)
 }
 HUB_KINDS = {"Customer Message", "Nonconformance Report"}
 # set by ERPNext, or would turn a draft into something else

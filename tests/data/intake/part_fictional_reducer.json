@@ -1,0 +1,20 @@
+{
+ "id": "reducer.demo-gear-co.dg-17-100",
+ "category": "reducer",
+ "vendor": "Demo Gear Co. (fictional)",
+ "model": "DG-17-100",
+ "series": "DG",
+ "status": "active",
+ "license": "params-only",
+ "params": {
+  "ratio": {"value": 100, "method": "manual", "reviewed": true, "confidence": 1,
+            "source": {"doc": "src-demo-gear-catalog", "page": 12, "note": "fictional catalog for tests"}},
+  "rated_torque_nm": {"value": 21, "condition": "at 2000 rpm input", "method": "manual", "reviewed": true,
+                      "confidence": 1, "source": {"doc": "src-demo-gear-catalog", "page": 12}},
+  "mass_kg": {"value": 0.68, "method": "manual", "reviewed": true, "confidence": 1,
+              "source": {"doc": "src-demo-gear-catalog", "page": 30}},
+  "efficiency_curve": {"points": [[1000, 0.7]], "method": "manual"}
+ },
+ "ports": [],
+ "envelope": {"parts": []}
+}

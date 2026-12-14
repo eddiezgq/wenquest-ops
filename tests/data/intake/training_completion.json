@@ -1,0 +1,3 @@
+{"person": "lee@demo.example", "name": "Lee Warehouse", "course": "Receiving inspection basics (fictional course)",
+ "course_id": "WQ-QA-101", "completed_on": "2026-12-10", "grade": 92, "valid_until": "2028-12-10",
+ "certificate": "https://learn.example.com/cert/demo-123"}

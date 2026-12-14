@@ -2743,5 +2743,9 @@
  "No value in the file: {nos}.": "文件里没有数值：{nos}。",
  "Read CMM results (QIF)": "读入三坐标结果（QIF）",
  "The inspection plan in QIF 3.0, for a CMM program": "QIF 3.0 格式的检验计划，供三坐标编程用",
- "QIF plan": "QIF 检验计划"
+ "QIF plan": "QIF 检验计划",
+ "{person} completed {course} on {date}": "{person} 于 {date} 完成课程 {course}",
+ "purchased part {vendor} {model} ({category})": "外购件 {vendor} {model}（{category}）",
+ "Measurements, step results, course completions and purchased parts that machines and our other systems sent. Nothing is in a record until someone accepts it with their password; it is then recorded as theirs, with the sender named.": "设备和我们其他系统发来的测量值、工序结果、课程完成记录和外购件。有人用密码接受之前不进任何记录；接受后记在接受人名下，并注明发送方。",
+ "Accepting writes {what}.": "接受后写入：{what}。"
 }
