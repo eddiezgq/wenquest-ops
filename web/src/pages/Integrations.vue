@@ -9,7 +9,7 @@ import { t } from '../i18n'
 
 const v = ref(null)
 const error = ref('')
-const f = ref({ name: '', scopes: [] })
+const f = ref({ name: '', scopes: [], acts_for: '' })
 const fresh = ref(null)
 const copied = ref(false)
 const open = ref(null)
@@ -38,7 +38,7 @@ async function create() {
   error.value = ''; copied.value = false
   try {
     fresh.value = await api('/api/integrations/tokens', { method: 'POST', body: f.value })
-    f.value = { name: '', scopes: [] }
+    f.value = { name: '', scopes: [], acts_for: '' }
     await load()
   } catch (e) { error.value = e.message }
 }
@@ -79,6 +79,9 @@ const when = (s) => (s ? s.slice(0, 16).replace('T', ' ') : '–')
     <label class="wq-field">{{ t('Machine or system') }}<input v-model="f.name" class="wq-input w-64" :placeholder="t('Line 1 MES')" maxlength="100"></label>
     <fieldset class="flex flex-col gap-1 text-sm text-ink-gray-8"><legend class="mb-1 text-sm text-ink-gray-6">{{ t('It may') }}</legend>
       <label v-for="(text, k) in v.scopes" :key="k" class="flex items-center gap-2"><input v-model="f.scopes" type="checkbox" :value="k">{{ text }}</label></fieldset>
+    <label v-if="f.scopes.some((s) => s.startsWith('mcp:'))" class="wq-field">{{ t('Acts for') }}
+      <select v-model="f.acts_for" class="wq-select w-56"><option value="">{{ v.me }}</option><option v-for="p in v.people.filter((x) => x !== v.me)" :key="p">{{ p }}</option></select>
+      <span class="text-xs text-ink-gray-5">{{ t('The agent may do only what this person may; its drafts wait for a person to confirm.') }}</span></label>
     <Button type="submit" variant="solid" :label="t('Make a token')" :disabled="!f.name.trim() || !f.scopes.length" />
   </form>
   <section v-if="v" data-help="token-list" class="wq-panel p-5">
@@ -86,7 +89,7 @@ const when = (s) => (s ? s.slice(0, 16).replace('T', ' ') : '–')
     <table v-else class="wq-table text-sm"><thead><tr><th>{{ t('Name') }}</th><th>{{ t('May') }}</th><th>{{ t('Token') }}</th><th>{{ t('Made') }}</th><th>{{ t('Last call') }}</th><th>{{ t('Calls') }}</th><th>{{ t('Errors (7 days)') }}</th><th /></tr></thead>
       <tbody><template v-for="tk in v.tokens" :key="tk.id"><tr :class="tk.active ? '' : 'text-ink-gray-5'">
         <td class="font-medium">{{ tk.name }} <Badge v-if="!tk.active" :label="t('revoked')" /></td>
-        <td>{{ tk.scopes.join(', ') }}</td><td class="font-mono">{{ tk.prefix }}…</td>
+        <td>{{ tk.scopes.join(', ') }}<span v-if="tk.acts_for" class="text-ink-gray-5"> · {{ t('for {who}', { who: tk.acts_for }) }}</span></td><td class="font-mono">{{ tk.prefix }}…</td>
         <td>{{ t('{when} by {who}', { when: when(tk.created_at), who: tk.created_by }) }}</td><td>{{ when(tk.last_used_at) }}</td><td>{{ tk.calls }}</td><td :class="errs(tk) ? 'text-ink-red-7' : ''">{{ errs(tk) ?? '' }}</td>
         <td><Button size="sm" variant="ghost" :label="open === tk.id ? t('Close') : t('Calls')" @click="show(tk)" /></td></tr>
         <tr v-if="open === tk.id"><td colspan="8" class="bg-surface-gray-1">

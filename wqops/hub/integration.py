@@ -30,7 +30,10 @@ from wqops.i18n import say
 SCOPES = {"measurements:send": "Send measurements for incoming inspections in progress",
           "production:send": "Send results of production steps",
           "events:read": "Read events: lots released or rejected, nonconformance reports opened",
-          "plm:send": "Send design data from FreeCAD into the PLM inbox (ADR-0026)"}
+          "plm:send": "Send design data from FreeCAD into the PLM inbox (ADR-0026)",
+          "mcp:read": "AI agent (MCP): look things up, as the person it acts for may (ADR-0041)",
+          "mcp:draft": "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)"}
+MCP_SCOPES = {"mcp:read", "mcp:draft"}
 PREFIX = "wqo_"
 MAX_READINGS = 2000
 MAX_PENDING = 500                 # waiting items per token: a machine sending in a loop is stopped, not buried
@@ -56,8 +59,9 @@ def _iso(row: dict | None) -> dict | None:
 
 # ---------------------------------------------------------------- tokens
 
-def new_token(conn, email: str, name: str, scopes: list[str]) -> tuple[dict, str]:
-    """A new access token; the token itself is returned once and never stored."""
+def new_token(conn, email: str, name: str, scopes: list[str], acts_for: str | None = None) -> tuple[dict, str]:
+    """A new access token; the token itself is returned once and never stored. An AI agent's token (mcp:*) acts for
+    one active person: ``acts_for``, or the person making it."""
     name = str(name or "").strip()[:100]
     if not name:
         raise IntegrationError(say("name the machine or system the token is for"))
@@ -66,11 +70,16 @@ def new_token(conn, email: str, name: str, scopes: list[str]) -> tuple[dict, str
     if conn.execute("select 1 from integration_tokens where lower(name) = lower(%s) and revoked_at is null",
                     (name,)).fetchone():
         raise IntegrationError(say("{name} already has a token: revoke it first", name=name))
+    person = None
+    if set(scopes) & MCP_SCOPES:
+        person = str(acts_for or email).strip().lower()
+        if not conn.execute("select 1 from users where email = %s and active", (person,)).fetchone():
+            raise IntegrationError(say("{o} is not a person in the company", o=person))
     token = PREFIX + secrets.token_urlsafe(32)
     try:
-        row = conn.execute("insert into integration_tokens (name, scopes, token_hash, prefix, created_by) values "
-                           "(%s, %s, %s, %s, %s) returning *",
-                           (name, sorted(set(scopes)), _hash(token), token[:10], email)).fetchone()
+        row = conn.execute("insert into integration_tokens (name, scopes, token_hash, prefix, created_by, acts_for) "
+                           "values (%s, %s, %s, %s, %s, %s) returning *",
+                           (name, sorted(set(scopes)), _hash(token), token[:10], email, person)).fetchone()
     except psycopg.errors.UniqueViolation as exc:
         raise IntegrationError(say("{name} already has a token: revoke it first", name=name)) from exc
     return _public(row), token

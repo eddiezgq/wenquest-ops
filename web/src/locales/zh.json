@@ -2734,5 +2734,8 @@
  "never synced": "从未同步",
  "ok": "正常",
  "error": "出错",
- "Register the receiver": "登记接收端"
+ "Register the receiver": "登记接收端",
+ "Acts for": "代表谁",
+ "The agent may do only what this person may; its drafts wait for a person to confirm.": "智能体只能做这个人有权做的事；它起草的东西要等人确认。",
+ "for {who}": "代表 {who}"
 }
