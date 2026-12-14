@@ -41,7 +41,8 @@ def awaiting(conn) -> list[dict]:
 
 def supplier_quality(conn, as_of: dt.date, days: int = 90, tz: str = "UTC") -> dict:
     """Facts per supplier over the period (ADR-0010; no score): inspected and rejected lots, lot rejection rate,
-    on-time rate, NCRs, concessions (closed NCRs whose disposition needed approval) and open corrective actions."""
+    on-time rate, NCRs, concessions (closed NCRs whose disposition needed approval), open corrective actions, and the
+    certificates of analysis checked by a person with how many had a value outside the plan's limits (42f)."""
     start, end = M.window(as_of, days)
     sup = _supplier_of_receipt(conn)
     names = {o["key"]: o["props"].get("supplier_name") or o["key"] for o in M._objs(conn, "Supplier")}
@@ -68,16 +69,20 @@ def supplier_quality(conn, as_of: dt.date, days: int = 90, tz: str = "UTC") -> d
         "select n.supplier, count(distinct c.id) as n from capas c join capa_ncrs l on l.capa_id = c.id join "
         "ncr_records n on n.id = l.ncr_id where n.supplier is not null and c.status not in ('closed', 'cancelled') "
         "group by n.supplier").fetchall()}
+    from wqops.hub.quality import coa as CO  # noqa: PLC0415 - checked certificates of analysis (42f)
+
+    coas = CO.supplier_facts(conn)
     key_of = {n: k for k, n in names.items()}
     rows = []
-    for key in sorted(set(lots) | {key_of.get(n, n) for n in on_time} | set(ncrs) | set(capas)):
+    for key in sorted(set(lots) | {key_of.get(n, n) for n in on_time} | set(ncrs) | set(capas) | set(coas)):
         lot = lots.get(key, {"lots": 0, "rejected": 0})
         ot = on_time.get(names.get(key, key))
         rows.append({"supplier": key, "name": names.get(key, key), "lots": lot["lots"], "rejected": lot["rejected"],
                      "rejection_rate": round(100.0 * lot["rejected"] / lot["lots"], 1) if lot["lots"] else None,
                      "on_time": ot["value"] if ot else None, "on_time_lines": ot["total"] if ot else 0,
                      "ncrs": ncrs[key]["ncrs"] if key in ncrs else 0,
-                     "concessions": ncrs[key]["concessions"] if key in ncrs else 0, "open_capas": capas.get(key, 0)})
+                     "concessions": ncrs[key]["concessions"] if key in ncrs else 0, "open_capas": capas.get(key, 0),
+                     "coas": coas.get(key, {}).get("coas", 0), "coas_out": coas.get(key, {}).get("coas_out", 0)})
     rows.sort(key=lambda r: (-(r["rejection_rate"] or 0), -r["ncrs"], r["name"]))
     return {"period": [str(start), str(end)], "suppliers": rows}
 

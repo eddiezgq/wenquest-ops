@@ -34,6 +34,11 @@ async function load() {
   try { h.value = await api(`/api/iqc?status=${status.value}`) } catch (e) { error.value = e.message }
 }
 watch(status, load, { immediate: true })
+const skip = ref(null)
+const sr = ref({ qualify: '', every: '' })
+async function loadSkip() { try { skip.value = await api('/api/iqc/skip-lot'); sr.value = { qualify: skip.value.rule?.qualify ?? '', every: skip.value.rule?.every ?? '' } } catch (e) { error.value = e.message } }
+watch(() => tab.value, (k) => { if (k === 'levels') loadSkip() }, { immediate: true })
+const saveSkip = (off) => run('skip', async () => { skip.value = await api('/api/iqc/skip-lot', { method: 'POST', body: off ? { qualify: null, every: null } : { qualify: Number(sr.value.qualify), every: Number(sr.value.every) } }) }, t('Saved.'))
 async function run(key, fn, message) {
   error.value = ''; done.value = ''; busy.value = key
   try { await fn(); done.value = message; await load() } catch (e) { error.value = e.message } finally { busy.value = '' }
@@ -176,6 +181,18 @@ function pickSwitch(x) { sw.value[key(x)] = { to: x.suggestion?.to || '', reason
   </template>
 
   <template v-if="h && tab === 'levels'">
+    <section v-if="skip" data-help="iqc-skip-rule" class="wq-panel mb-5 p-5 text-sm">
+      <h2 class="wq-h2">{{ t('Skip-lot for general characteristics') }}</h2>
+      <p class="wq-muted mb-3 max-w-3xl">{{ t('Characteristics marked skip-lot in a plan may be tested on one lot in N once a supplier’s item has earned it; all others are tested on every lot. The company sets the rule; code suggests the switch on the inspection page and a person confirms it. Off until set.') }}</p>
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="wq-field">{{ t('Lots in a row to qualify') }}<input v-model="sr.qualify" class="wq-input w-24" inputmode="numeric" :disabled="!skip.can_edit"></label>
+        <label class="wq-field">{{ t('Then test one lot in') }}<input v-model="sr.every" class="wq-input w-24" inputmode="numeric" :disabled="!skip.can_edit"></label>
+        <template v-if="skip.can_edit"><Button variant="solid" :label="t('Save')" :loading="busy === 'skip'" @click="saveSkip(false)" /><Button v-if="skip.rule" :label="t('Turn skip-lot off')" @click="saveSkip(true)" /></template>
+        <span v-if="!skip.rule" class="wq-muted">{{ t('off') }}</span>
+      </div>
+      <table v-if="Object.keys(skip.coa_facts).length" class="wq-table mt-4"><thead><tr><th>{{ t('Supplier') }}</th><th>{{ t('Checked certificates') }}</th><th>{{ t('With a value outside the limits') }}</th></tr></thead>
+        <tbody><tr v-for="(f, s) in skip.coa_facts" :key="s"><td>{{ s }}</td><td>{{ f.coas }}</td><td>{{ f.coas_out }}</td></tr></tbody></table>
+    </section>
     <section data-help="iqc-levels" class="wq-panel mb-5 p-5">
       <h2 class="wq-h2">{{ t('Inspection level by supplier and item') }}</h2>
       <p class="wq-muted mb-3">{{ t('The rules below suggest a switch from the lots decided at the current level. A person switches, with a reason; the suggestion and the lots are kept with it.') }}</p>

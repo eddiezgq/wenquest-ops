@@ -69,7 +69,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
           <label class="wq-field grow">{{ t('Note') }}<input v-model="note" class="wq-input"></label>
         </div>
         <div class="overflow-x-auto"><table class="chars wq-table text-sm">
-          <thead><tr><th>{{ t('Characteristic') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Lower limit') }}</th><th>{{ t('Upper limit') }}</th><th>{{ t('Unit') }}</th><th>{{ t('Method') }}</th><th /></tr></thead>
+          <thead><tr><th>{{ t('Characteristic') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Lower limit') }}</th><th>{{ t('Upper limit') }}</th><th>{{ t('Unit') }}</th><th>{{ t('Method') }}</th><th :title="t('A general characteristic may be tested on one lot in N once the supplier earns it (skip-lot rule, Incoming inspection page)')">{{ t('Skip-lot') }}</th><th /></tr></thead>
           <tbody><tr v-for="(c, i) in chars" :key="i">
             <td><input v-model="c.name" class="wq-input w-40"></td>
             <td><select v-model="c.kind" class="wq-select"><option value="measured">{{ t('measured') }}</option><option value="attribute">{{ t('pass / fail') }}</option></select></td>
@@ -77,6 +77,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
             <td><input v-model="c.usl" :disabled="c.kind !== 'measured'" class="wq-input w-24" inputmode="decimal"></td>
             <td><input v-model="c.unit" :disabled="c.kind !== 'measured'" class="wq-input w-20"></td>
             <td><input v-model="c.method" class="wq-input w-48"></td>
+            <td class="text-center"><input v-model="c.skip_lot" type="checkbox"></td>
             <td><Button size="sm" variant="ghost" :label="t('Remove')" @click="chars.splice(i, 1)" /></td></tr></tbody></table></div>
         <div class="mt-3 flex flex-wrap gap-2">
           <Button :label="t('Add a characteristic')" icon-left="lucide-plus" @click="add" />
@@ -92,7 +93,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
       <template v-else>
         <p class="mb-2 text-base">AQL {{ p.aql }}<template v-if="p.note"> · {{ p.note }}</template></p>
         <table class="wq-table text-sm"><thead><tr><th>{{ t('Characteristic') }}</th><th>{{ t('Limits') }}</th><th>{{ t('Method') }}</th></tr></thead>
-          <tbody><tr v-for="c in p.characteristics" :key="c.name"><td>{{ c.name }}</td><td>{{ limits(c) }}</td><td>{{ c.method }}</td></tr></tbody></table>
+          <tbody><tr v-for="c in p.characteristics" :key="c.name"><td>{{ c.name }}<span v-if="c.skip_lot" class="wq-muted"> · {{ t('skip-lot') }}</span></td><td>{{ limits(c) }}</td><td>{{ c.method }}</td></tr></tbody></table>
         <Button v-if="p.can_edit && p.status !== 'discarded' && !p.versions.some((v) => v.status === 'draft')" class="mt-3" :label="t('Make a new version')" @click="newVersion" />
       </template>
     </section>

@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import MeasurementImport from '../components/MeasurementImport.vue'
+import CoaPanel from '../components/CoaPanel.vue'
 import { api, objectPath } from '../api'
 import { ago } from '../format'
 import { t } from '../i18n'
@@ -22,7 +23,7 @@ const reason = ref('')
 const ST = { in_progress: { theme: 'gray', label: 'in progress' }, judged: { theme: 'amber', label: 'signed, to decide' },
   released: { theme: 'green', label: 'released' }, rejected: { theme: 'red', label: 'rejected' }, void: { theme: 'gray', label: 'void' } }
 const open = computed(() => v.value?.status === 'in_progress')
-const chars = computed(() => v.value?.plan.characteristics || [])
+const chars = computed(() => (v.value?.plan.characteristics || []).filter((c) => !(v.value.skipped || []).includes(c.name)))
 const samples = computed(() => Array.from({ length: v.value?.n || 0 }, (_, i) => i + 1))
 const at = computed(() => Object.fromEntries((v.value?.readings || []).map((r) => [`${r.sample}|${r.characteristic}`, r])))
 const k = (s, c) => `${s}|${c.name}`
@@ -147,6 +148,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
     <section v-else-if="imports.length" class="wq-panel mb-5 p-5 text-sm"><h2 class="wq-h2">{{ t('Measurement files') }}</h2>
       <p v-for="m in imports" :key="m.id"><a :href="`/api/measurements/${m.id}/file`" class="wq-link">{{ m.file_name }}</a>{{ t(': {n} readings by {who}', { n: m.readings, who: m.imported_by }) }}</p></section>
 
+    <CoaPanel :inspection="v" />
     <section v-if="v.status === 'judged' && v.can_edit" data-help="iqc-decide" class="decide wq-panel mb-5 p-5">
       <h2 class="wq-h2">{{ v.result === 'accept' ? t('Release the lot') : t('Reject the lot') }}</h2>
       <p class="wq-muted mb-3">{{ v.result !== 'accept' ? t('Signed by {who}. Someone other than the inspector decides; the result goes to ERPNext as a draft to confirm, and a nonconformance report is opened.', { who: v.signed_by }) : t('Signed by {who}. Someone other than the inspector decides; the result goes to ERPNext as a draft to confirm.', { who: v.signed_by }) }}

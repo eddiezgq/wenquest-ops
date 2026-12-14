@@ -29,6 +29,7 @@ from wqops.hub.quality import incoming as IN
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import revision_gate as RG
 from wqops.hub.quality import sampling as S
+from wqops.hub.quality import skiplot as SK
 from wqops.i18n import say
 
 SETTINGS = {
@@ -198,6 +199,10 @@ def _chars(raw) -> list[dict]:
             raise IqcError(say("each characteristic is described by its fields"))
         x = {"name": str(c.get("name") or "").strip()[:100], "kind": c.get("kind"),
              "unit": str(c.get("unit") or "").strip()[:30], "method": str(c.get("method") or "").strip()[:300]}
+        if c.get("skip_lot") not in (None, False, True):
+            raise IqcError(say("{name}: skip-lot is yes or no", name=x["name"] or "?"))
+        if c.get("skip_lot"):
+            x["skip_lot"] = True                  # a general characteristic: may be tested on one lot in N (42f)
         for lim in ("lsl", "usl"):
             v = c.get(lim)
             x[lim] = None if v in (None, "") else _num(v, say("{name}: the limit", name=x["name"])
@@ -489,7 +494,7 @@ def _not_held(conn, item_code: str) -> None:
         raise IqcError(held)
 
 
-def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None = None,
+def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None = None,  # noqa: PLR0912
           supplier: str | None = None, lot_no: str = "", today: dt.date | None = None) -> dict:
     """Begin the inspection of a lot: n, Ac and Re from the sampling table for the plan's AQL, the lot size and the
     supplier's inspection level; one reading per sample unit and characteristic."""
@@ -520,6 +525,10 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
     except S.SamplingError as exc:
         raise IqcError(str(exc)) from exc
     sp = S.plan_for(row, qty)
+    skipped = []
+    sk = skip_state(conn, supplier, item_code)
+    if not SK.due(sk["every"], sk["since_tested"]):
+        skipped = [c["name"] for c in p["characteristics"] if c.get("skip_lot")]
     with conn.transaction():
         if receipt:
             conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"wqo-iqc-line:{receipt}:{item_code}",))
@@ -530,19 +539,23 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
         name = Q._next_name(conn, "iqc_inspections", "IQC")
         ins = conn.execute(
             "insert into iqc_inspections (name, plan_id, item_code, receipt, supplier, lot_no, lot_qty, level, "
-            "sampling_row_id, n, ac, re, unverified, supplier_standing, created_by, drawing_rev, spec_id) values "
-            "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
+            "sampling_row_id, n, ac, re, unverified, supplier_standing, created_by, drawing_rev, spec_id, skipped) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
             (name, p["id"], item_code, receipt, supplier, str(lot_no or "").strip()[:100], qty, level, row["id"],
              sp["n"], sp["ac"], sp["re"], row["verified_by"] is None, standing, email,
-             *RG.current_revision(conn, item_code))).fetchone()
+             *RG.current_revision(conn, item_code), skipped)).fetchone()
         with conn.cursor() as cur:
             cur.executemany("insert into iqc_readings (inspection_id, sample, characteristic) values (%s, %s, %s)",
-                            [(ins["id"], i, c["name"]) for i in range(1, sp["n"] + 1) for c in p["characteristics"]])
+                            [(ins["id"], i, c["name"]) for i in range(1, sp["n"] + 1) for c in p["characteristics"]
+                             if c["name"] not in skipped])
         parts = [say("{level} inspection of {qty}: n {n}, Ac {ac}, Re {re} (every piece)" if sp["all"] else
                      "{level} inspection of {qty}: n {n}, Ac {ac}, Re {re}", level=Q.word(level), qty=qty,
                      n=sp["n"], ac=sp["ac"], re=sp["re"])]
         if row["verified_by"] is None:
             parts.append(say("the sampling table row is not checked"))
+        if skipped:
+            parts.append(say("skip-lot: {list} not tested on this lot (one lot in {every})",
+                             list=", ".join(skipped), every=sk["every"]))
         if standing and standing != "approved":
             parts.append(standing)
         if lot_no and supplier and conn.execute(
@@ -666,7 +679,7 @@ def sign(conn, user: dict, ins_id: int, password: str, *, today: dt.date | None 
     ins = get(conn, ins_id)
     if ins["status"] != "in_progress":
         raise IqcError(say("the inspection is {status}", status=Q.word(ins['status'])))
-    chars = plan(conn, ins["plan_id"])["characteristics"]
+    chars = [c for c in plan(conn, ins["plan_id"])["characteristics"] if c["name"] not in (ins["skipped"] or [])]
     Q.check_signer(conn, user, password)
     with conn.transaction():
         # locked, so no reading changes between judging and signing
@@ -794,7 +807,86 @@ def view(conn, ins_id: int, today: dt.date | None = None) -> dict:
             if ins["status"] == "in_progress" else [],
             "entered": sum(r["entered_by"] is not None for r in rd), "draft": draft, "ncr": ncr,
             "history": history(conn, "inspection", ins_id), "signatures": Q.signatures(conn, "iqc", ins_id),
-            "level_now": suggestion(conn, ins["supplier"], ins["item_code"]) if ins["supplier"] else None}
+            "level_now": suggestion(conn, ins["supplier"], ins["item_code"]) if ins["supplier"] else None,
+            "skip_now": skip_suggestion(conn, ins["supplier"], ins["item_code"]) if ins["supplier"] else None}
+
+
+# ---------------------------------------------------------------- skip-lot for general characteristics (42f)
+
+def skip_rule(conn) -> dict | None:
+    r = conn.execute("select qualify, every from iqc_skip_rules order by id desc limit 1").fetchone()
+    return {"qualify": r["qualify"], "every": r["every"]} if r and r["qualify"] else None
+
+
+def set_skip_rule(conn, email: str, qualify, every) -> dict | None:
+    """The company's rule; both empty turns skip-lot off. Each change is kept."""
+    if qualify is None and every is None:
+        conn.execute("insert into iqc_skip_rules (qualify, every, email) values (null, null, %s)", (email,))
+        return None
+    errs = SK.check_rule(qualify, every)
+    if errs:
+        raise IqcError(Q.join(errs, "; "))
+    with conn.transaction():
+        r = conn.execute("insert into iqc_skip_rules (qualify, every, email) values (%s, %s, %s) returning id",
+                         (qualify, every, email)).fetchone()
+        log(conn, "skip_rule", r["id"], email, "changed", f"qualify {qualify}, every {every}")
+    return skip_rule(conn)
+
+
+def skip_state(conn, supplier: str | None, item_code: str) -> dict:
+    """One lot in how many for this supplier's item (1: every lot), since when, and how many lots since the skip-lot
+    characteristics were last tested."""
+    if not supplier:
+        return {"every": 1, "since": None, "since_tested": 0}
+    sw = conn.execute("select every, at from iqc_skip_switches where supplier = %s and item_code = %s order by id "
+                      "desc limit 1", (supplier, item_code)).fetchone()
+    every, since = (sw["every"], sw["at"]) if sw else (1, None)
+    lots = conn.execute("select skipped from iqc_inspections where supplier = %s and item_code = %s and status <> "
+                        "'void' and (%s::timestamptz is null or created_at >= %s) order by id desc",
+                        (supplier, item_code, since, since)).fetchall()
+    n = 0
+    for x in lots:
+        if not x["skipped"]:
+            break
+        n += 1
+    return {"every": every, "since": since, "since_tested": n}
+
+
+def _skip_ok(conn, ins: dict) -> bool | None:
+    if ins["skipped"]:
+        return None
+    chars = {c["name"]: c for c in plan(conn, ins["plan_id"])["characteristics"] if c.get("skip_lot")}
+    if not chars:
+        return None
+    got = [S.conforms(chars[r["characteristic"]], r["value"], r["passed"]) for r in readings(conn, ins["id"])
+           if r["characteristic"] in chars]
+    if any(g is False for g in got):
+        return False
+    return True if got and all(g is True for g in got) else None
+
+
+def skip_suggestion(conn, supplier: str, item_code: str) -> dict:
+    st = skip_state(conn, supplier, item_code)
+    rows = conn.execute("select * from iqc_inspections where supplier = %s and item_code = %s and status in "
+                        "('released', 'rejected') and (%s::timestamptz is null or decided_at >= %s) "
+                        "order by decided_at, id", (supplier, item_code, st["since"], st["since"])).fetchall()
+    lots = [{"result": r["result"], "skip_ok": _skip_ok(conn, r)} for r in rows]
+    return {"every": st["every"], "since_tested": st["since_tested"], "lots": lots,
+            "suggestion": SK.suggest(skip_rule(conn), st["every"], lots)}
+
+
+def skip_switch(conn, email: str, supplier: str, item_code: str, *, every, reason: str) -> dict:
+    """A person confirms skip-lot (or going back to every lot) with a reason."""
+    if type(every) is not int or not 1 <= every <= SK.MAX_EVERY:
+        raise IqcError(say("test one lot in every: a whole number from 2 to {n}", n=SK.MAX_EVERY))
+    if not (reason or "").strip():
+        raise IqcError(say("say why"))
+    with conn.transaction():
+        r = conn.execute("insert into iqc_skip_switches (supplier, item_code, every, reason, email) values "
+                         "(%s, %s, %s, %s, %s) returning *",
+                         (supplier, item_code, every, reason.strip(), email)).fetchone()
+        log(conn, "skip", r["id"], email, "switched", f"{supplier} {item_code}: 1 in {every}: {reason.strip()}")
+    return skip_suggestion(conn, supplier, item_code)
 
 
 def receipt_supplier(conn, receipt: str) -> str | None:
