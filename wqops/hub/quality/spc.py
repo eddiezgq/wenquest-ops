@@ -50,9 +50,10 @@ def i_mr(values: list[float]) -> dict:
             "LCL": xb - 3 * s, "UCL_MR": D4[2] * mrb, "sigma_within": s}
 
 
-def special_causes(points: list[float], center: float, sigma: float) -> list[dict]:
+def special_causes(points: list[float], center: float, sigma: float, first: int = 1) -> list[dict]:
     """Western Electric rules: 1 point beyond 3 sigma; 2 of 3 beyond 2 sigma on one side; 4 of 5 beyond 1 sigma on one
-    side; 8 in a row on one side. Reports the first point of each run (index from 0)."""
+    side; 8 in a row on one side. Reports the first point of each run (index from 0); the texts number the points
+    from ``first`` (when ``points`` are the last of a longer series)."""
     z = [(p - center) / sigma if sigma > 0 else 0.0 for p in points]
 
     def hit(rule: int, i: int) -> bool:
@@ -82,7 +83,7 @@ def special_causes(points: list[float], center: float, sigma: float) -> list[dic
         for i in range(len(z)):
             h = hit(rule, i)
             if h and not prev:
-                out.append({"rule": rule, "index": i, "text": text(rule, i + 1)})
+                out.append({"rule": rule, "index": i, "text": text(rule, i + first)})
             prev = h
     return sorted(out, key=lambda o: (o["index"], o["rule"]))
 

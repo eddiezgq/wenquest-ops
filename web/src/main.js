@@ -66,6 +66,7 @@ import QuickReportPage from './pages/QuickReportPage.vue'
 import WorkPage from './pages/WorkPage.vue'
 import ControlPlans from './pages/ControlPlans.vue'
 import ControlPlanPage from './pages/ControlPlanPage.vue'
+import ProcessPage from './pages/ProcessPage.vue'
 import FmeaPage from './pages/FmeaPage.vue'
 import Flow from './pages/Flow.vue'
 import FlowPage from './pages/FlowPage.vue'
@@ -103,6 +104,7 @@ const router = createRouter({
     { path: '/quality/work', component: WorkPage, meta: { title: 'Work reports' } },
     { path: '/quality/control-plans', component: ControlPlans, meta: { title: 'Control plans' } },
     { path: '/quality/control-plans/:id', component: ControlPlanPage, meta: { title: 'Control plan' } },
+    { path: '/quality/process', component: ProcessPage, meta: { title: 'Process data' } },
     { path: '/quality/fmea/:id', component: FmeaPage, meta: { title: 'PFMEA' } },
     { path: '/quality/flow', component: Flow, meta: { title: 'Process flow' } },
     { path: '/quality/flow/:id', component: FlowPage, meta: { title: 'Flow chart' } },
