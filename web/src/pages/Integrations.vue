@@ -22,10 +22,13 @@ const tries = ref({})               // attempts per webhook, when opened
 const from = ref({})
 const MAILST = { queued: 'Mail queued', sent: 'Mail sent', failed: 'Mail failed', off: 'off' }
 const bots = ref(null)
+const qb = ref(null)                 // QuickBooks Online (ADR-0035)
+const qbPick = ref({})
+const qbMsg = ref(new URLSearchParams(location.search).get('quickbooks') || '')
 const bf = ref({ name: '', kind: 'wecom', url: '', kinds: [] })
 const mail = ref(null)               // email notices (ADR-0040 40b): off by default, the owner turns them on
 async function load() {
-  try { [v.value, center.value, mail.value] = await Promise.all([api('/api/integrations/tokens'), api('/api/integrations/center'), api('/api/notices/settings')]); bots.value = await api('/api/notices/bots') } catch (e) { error.value = e.message }
+  try { [v.value, center.value, mail.value] = await Promise.all([api('/api/integrations/tokens'), api('/api/integrations/center'), api('/api/notices/settings')]); bots.value = await api('/api/notices/bots'); qb.value = await api('/api/quickbooks') } catch (e) { error.value = e.message }
 }
 const errs = (tk) => center.value?.tokens.find((x) => x.id === tk.id)?.errors_7d
 async function act(fn) { error.value = ''; try { await fn(); await load() } catch (e) { error.value = e.message } }
@@ -34,6 +37,10 @@ const register = () => act(async () => {
   w.value = { name: '', url: '', kinds: '' }
 })
 const setMail = (on) => act(() => api('/api/notices/settings', { method: 'POST', body: { email_on: on } }))
+const qbAct = (path, body) => act(async () => { const r = await api(path, { method: 'POST', body }); qb.value = r; qbPick.value = {}; if (r.result !== undefined) qbMsg.value = '' })
+async function qbConnect() { error.value = ''; try { location.href = (await api('/api/quickbooks/connect', { method: 'POST' })).url } catch (e) { error.value = e.message } }
+const qbPush = () => qbAct('/api/quickbooks/push', { items: qb.value.to_push.filter((x) => qbPick.value[x.doctype + x.name]).map((x) => ({ doctype: x.doctype, name: x.name })) })
+const PAY = { paid: 'green', 'partly paid': 'orange', unpaid: 'gray' }
 const addBot = () => act(async () => { await api('/api/notices/bots', { method: 'POST', body: bf.value }); bf.value = { name: '', kind: 'wecom', url: '', kinds: [] } })
 const revokeBot = (b) => act(() => api(`/api/notices/bots/${b.id}/revoke`, { method: 'POST' }))
 const BOTS = { teams: 'Microsoft Teams', slack: 'Slack', wecom: 'WeCom', dingtalk: 'DingTalk', feishu: 'Feishu' }
@@ -170,5 +177,46 @@ const when = (s) => (s ? s.slice(0, 16).replace('T', ' ') : '–')
       <span>{{ t('sent') }} {{ b.sent }} · {{ t('failed') }} {{ b.failed }} · {{ t('waiting') }} {{ b.queued }}</span>
       <Button v-if="bots.can_change && !b.revoked_at" size="sm" theme="red" :label="t('Revoke')" @click="revokeBot(b)" />
     </div>
+  </section>
+  <section v-if="qb" data-help="quickbooks" class="wq-panel mt-5 p-5 text-sm">
+    <h2 class="mb-2 text-lg font-semibold">QuickBooks Online</h2>
+    <p class="mb-3 max-w-3xl text-base text-ink-gray-6">{{ t('Customers, vendors and items come in from QuickBooks when the owner imports them; invoices and bills go to QuickBooks only when the owner sends them; whether they are paid comes back every hour. QuickBooks wins a difference, and the difference is kept below.') }}</p>
+    <p v-if="qbMsg" class="mb-2" :class="qbMsg === 'connected' ? 'text-ink-green-6' : 'wq-error'">{{ qbMsg === 'connected' ? t('QuickBooks is connected.') : qbMsg }}</p>
+    <p v-if="!qb.configured" class="wq-muted">{{ t('Not set up on this server: the company’s Intuit app goes in WQO_QBO_CLIENT_ID and WQO_QBO_CLIENT_SECRET.') }}</p>
+    <div v-else class="flex flex-wrap items-center gap-2">
+      <Badge :theme="qb.connected ? 'green' : 'gray'" :label="qb.connected ? t('connected') : t('not connected')" />
+      <span v-if="qb.connected">{{ t('Company') }} {{ qb.realm_id }} ({{ qb.env }}) · {{ qb.connected_by }}</span>
+      <template v-if="qb.is_owner">
+        <Button v-if="!qb.connected" variant="solid" :label="t('Connect QuickBooks')" @click="qbConnect" />
+        <template v-else>
+          <Button :label="t('Import customers, vendors and items')" @click="qbAct('/api/quickbooks/import')" />
+          <Button :label="t('Check payments now')" @click="qbAct('/api/quickbooks/payments')" />
+          <Button theme="red" :label="t('Disconnect')" @click="qbAct('/api/quickbooks/disconnect')" />
+        </template>
+      </template>
+    </div>
+    <p v-if="qb.result && typeof qb.result === 'object' && !Array.isArray(qb.result)" class="mt-2">{{ t('Imported: {created} new, {updated} changed, {drafts} drafts for ERPNext, {conflicts} differences', qb.result) }}</p>
+    <template v-if="qb.connected && qb.has_erp && qb.to_push">
+      <h3 class="mb-1 mt-4 font-semibold">{{ t('To send to QuickBooks') }}</h3>
+      <p v-if="!qb.to_push.length" class="wq-muted">{{ t('None.') }}</p>
+      <table v-else class="wq-table"><thead><tr><th /><th>{{ t('Invoice or bill') }}</th><th>{{ t('Customer or supplier') }}</th><th>{{ t('Date') }}</th><th>{{ t('Total') }}</th><th>{{ t('Not matched yet') }}</th></tr></thead>
+        <tbody><tr v-for="x in qb.to_push" :key="x.doctype + x.name">
+          <td><input v-model="qbPick[x.doctype + x.name]" type="checkbox" :disabled="!qb.is_owner || x.missing.length > 0"></td>
+          <td>{{ x.name }}</td><td>{{ x.party }}</td><td>{{ x.date }}</td><td>{{ x.total }}</td>
+          <td class="text-ink-red-6">{{ x.missing.join('; ') }}<span v-if="x.last_error && !x.missing.length"> {{ t('last try') }}: {{ x.last_error }}</span></td>
+        </tr></tbody></table>
+      <Button v-if="qb.is_owner && qb.to_push.length" class="mt-2" variant="solid" :label="t('Send the ticked ones')" :disabled="!Object.values(qbPick).some(Boolean)" @click="qbPush" />
+    </template>
+    <template v-if="qb.pushed.length">
+      <h3 class="mb-1 mt-4 font-semibold">{{ t('In QuickBooks') }}</h3>
+      <table class="wq-table"><thead><tr><th>{{ t('Invoice or bill') }}</th><th>{{ t('Total') }}</th><th>{{ t('Balance') }}</th><th>{{ t('Payment status') }}</th><th>{{ t('Last checked') }}</th></tr></thead>
+        <tbody><tr v-for="x in qb.pushed" :key="x.id"><td>{{ x.name }}</td><td>{{ x.qbo_total ?? x.total }}</td><td>{{ x.balance ?? '—' }}</td><td><Badge v-if="x.pay_status" :theme="PAY[x.pay_status]" :label="t(x.pay_status)" /><span v-else>{{ t('unknown') }}</span></td><td>{{ when(x.checked_at) }}</td></tr></tbody></table>
+    </template>
+    <template v-if="qb.conflicts.length">
+      <h3 class="mb-1 mt-4 font-semibold">{{ t('Differences (QuickBooks wins)') }}</h3>
+      <ul><li v-for="x in qb.conflicts" :key="x.id">{{ when(x.at) }} · {{ x.kind }} {{ x.local_key }} · {{ x.field }}: {{ x.local_value }} → {{ x.qbo_value }} <span class="wq-muted">{{ x.note }}</span></li></ul>
+    </template>
+    <details v-if="qb.log.length" class="mt-3"><summary class="cursor-pointer">{{ t('Log') }}</summary>
+      <p v-for="x in qb.log" :key="x.id" class="font-mono text-xs">{{ when(x.at) }} {{ x.ok ? '✓' : '✗' }} {{ x.action }} {{ x.detail }}</p></details>
   </section>
 </template>

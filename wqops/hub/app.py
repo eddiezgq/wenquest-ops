@@ -192,6 +192,15 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
             out = BOT.deliver_due(c)
             if out["sent"] or out["failed"]:
                 log.info("chat bots: %s", out)
+            from wqops.hub import qbo as QB  # noqa: PLC0415
+            from wqops.hub import qbo_api as QBA  # noqa: PLC0415
+            from wqops.hub import qbo_sync as QS  # noqa: PLC0415
+
+            k = QB.settings()
+            if k and QS.status(c)["connected"] and c.execute(
+                    "select 1 from qbo_pushes where status = 'sent' and pay_status is distinct from 'paid' "
+                    "and (checked_at is null or checked_at < now() - interval '1 hour') limit 1").fetchone():
+                QS.payments(c, k, QBA.client(k))          # payment status back once an hour (read-only)
 
     async def sync_loop():
         await asyncio.sleep(min(15.0, sync_seconds))
@@ -505,6 +514,15 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     from wqops.hub.quality import coa_api as COA  # noqa: PLC0415
 
     COA.mount(app, conn, current_user, company, ai_model)
+    from wqops.hub import qbo_api as QBA  # noqa: PLC0415
+
+    QBA.mount(app, conn, current_user)
+    from wqops.hub import quotes_api as QTA  # noqa: PLC0415
+
+    QTA.mount(app, conn, current_user, company, ai_model)
+    from wqops.hub import schedule_api as SCA  # noqa: PLC0415
+
+    SCA.mount(app, conn, current_user)
     from wqops.hub.quality import char_api as CHA  # noqa: PLC0415
 
     CHA.mount(app, conn, current_user, company)
@@ -751,7 +769,8 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                      "/assistant",
                      "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/people",
                      "/documents", "/documents/{rest:path}", "/system", "/system/{rest:path}", "/wall", "/scan",
-                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}", "/todo",
+                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}", "/todo", "/quotes", "/quotes/{rest:path}",
+                     "/schedule",
                      "/integrations"):
             app.add_api_route(path, spa_page, methods=["GET"], include_in_schema=False)
 

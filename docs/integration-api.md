@@ -219,3 +219,29 @@ Messages are sent by the hub, retried three times, and each is recorded; a revok
 | WeCom, DingTalk | `{"msgtype": "text", "text": {"content": "..."}}` |
 | Feishu | `{"msg_type": "text", "content": {"text": "..."}}` |
 
+## Chapter 7. QuickBooks Online (ADR-0035)
+
+The company connects its own QuickBooks Online company from the *Integration centre* (owner only), through Intuit's
+OAuth 2.0 with the scope `com.intuit.quickbooks.accounting`. It needs an Intuit developer app of the company; its keys
+are set in the environment of the hub, never in the database:
+
+| Variable | Meaning |
+| --- | --- |
+| `WQO_QBO_CLIENT_ID`, `WQO_QBO_CLIENT_SECRET` | the company's Intuit app |
+| `WQO_QBO_ENV` | `sandbox` (default) or `production` |
+| `WQO_PUBLIC_URL` | the redirect URI registered with Intuit is `<WQO_PUBLIC_URL>/auth/quickbooks/callback` |
+
+The tokens Intuit gives are kept in the hub's database encrypted with a key derived from the client secret; the
+refresh token is written back each time Intuit rotates it. *Disconnect* revokes it at Intuit and forgets it here.
+
+- **In** (the owner clicks *Import*): active customers, vendors and items. Without ERPNext they go into the hub's own
+  master data; with ERPNext, records ERPNext does not have become drafts that a person confirms in *Drafts*. A record
+  changed both here and in QuickBooks takes the QuickBooks value, and the difference is recorded.
+- **Out** (the owner ticks and sends): submitted ERPNext sales invoices (QuickBooks `Invoice`) and purchase invoices
+  (`Bill`), numbered as in ERPNext. One whose customer, vendor or item is not matched with QuickBooks is not sent, and
+  the page says what is missing. A failed send is recorded and can be sent again; nothing is resent on its own.
+- **Back** (every hour, read-only): the balance of what was sent — paid, partly paid or unpaid. A total changed in
+  QuickBooks is shown as QuickBooks has it and recorded as a difference. Nothing in ERPNext is changed.
+
+Every call is in the log on the same page.
+
