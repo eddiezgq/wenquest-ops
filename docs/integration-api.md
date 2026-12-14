@@ -7,7 +7,8 @@ The rules are the same for all of them:
 - What another system writes waits in an inbox until a person accepts it, signed, or rejects it with a reason.
   Reading changes nothing and needs no one.
 - Only three things go out: events that the other system reads in order (`GET /events`), events pushed to a
-  receiver the owner registered (webhooks, below), and notice emails (chapter 6) once the owner turns them on.
+  receiver the owner registered (webhooks, below), notice emails and chat-group bot messages
+  (chapter 6) once the owner turns them on or registers a bot.
   Nothing is pushed unless the owner registered a receiver or turned email on.
 - One token per connection, limited to what it may do, kept only as a hash, revocable; every call is logged.
 - Everything stays on the company's machine: no call passes through our servers.
@@ -203,4 +204,18 @@ The mail server is set in the environment of the hub, never in the database:
 | `WQO_SMTP_FROM` | the sender address (default the user) |
 | `WQO_SMTP_TLS` | `starttls` (default), `ssl` or `none` |
 | `WQO_PUBLIC_URL` | the address people open the workspace at, for the link in the email |
+
+### Chat group bots
+
+The owner can also register the incoming-webhook address of a group in Microsoft Teams, Slack, WeCom, DingTalk or
+Feishu (*Integration centre*, `https://` only; the page shows only the host and the last four characters of the
+address). A bot gets the notice kinds it asks for — by default to approve, overdue, escalated and the results — as one
+plain-text message: the kind, the form name and number, who it waits on and the link. Never the content of the form.
+Messages are sent by the hub, retried three times, and each is recorded; a revoked bot gets nothing more.
+
+| Service | Message sent |
+| --- | --- |
+| Teams, Slack | `{"text": "..."}` |
+| WeCom, DingTalk | `{"msgtype": "text", "text": {"content": "..."}}` |
+| Feishu | `{"msg_type": "text", "content": {"text": "..."}}` |
 

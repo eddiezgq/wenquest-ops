@@ -44,6 +44,9 @@ def notify(conn, email: str, kind: str, title: str, ref_name: str = "", link: st
                      "returning id", (email, kind, title[:200], ref_name, link)).fetchone()["id"]
     if email_on(conn) and not conn.execute("select 1 from notice_optout where email = %s", (email,)).fetchone():
         conn.execute("insert into notice_mail (notice_id, email) values (%s, %s)", (n, email))
+    from wqops.hub import bots as B  # noqa: PLC0415
+
+    B.enqueue(conn, n, kind)
     return n
 
 

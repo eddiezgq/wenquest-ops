@@ -21,9 +21,11 @@ const hook = ref(null)              // a webhook just registered, with its secre
 const tries = ref({})               // attempts per webhook, when opened
 const from = ref({})
 const MAILST = { queued: 'Mail queued', sent: 'Mail sent', failed: 'Mail failed', off: 'off' }
+const bots = ref(null)
+const bf = ref({ name: '', kind: 'wecom', url: '', kinds: [] })
 const mail = ref(null)               // email notices (ADR-0040 40b): off by default, the owner turns them on
 async function load() {
-  try { [v.value, center.value, mail.value] = await Promise.all([api('/api/integrations/tokens'), api('/api/integrations/center'), api('/api/notices/settings')]) } catch (e) { error.value = e.message }
+  try { [v.value, center.value, mail.value] = await Promise.all([api('/api/integrations/tokens'), api('/api/integrations/center'), api('/api/notices/settings')]); bots.value = await api('/api/notices/bots') } catch (e) { error.value = e.message }
 }
 const errs = (tk) => center.value?.tokens.find((x) => x.id === tk.id)?.errors_7d
 async function act(fn) { error.value = ''; try { await fn(); await load() } catch (e) { error.value = e.message } }
@@ -32,6 +34,9 @@ const register = () => act(async () => {
   w.value = { name: '', url: '', kinds: '' }
 })
 const setMail = (on) => act(() => api('/api/notices/settings', { method: 'POST', body: { email_on: on } }))
+const addBot = () => act(async () => { await api('/api/notices/bots', { method: 'POST', body: bf.value }); bf.value = { name: '', kind: 'wecom', url: '', kinds: [] } })
+const revokeBot = (b) => act(() => api(`/api/notices/bots/${b.id}/revoke`, { method: 'POST' }))
+const BOTS = { teams: 'Microsoft Teams', slack: 'Slack', wecom: 'WeCom', dingtalk: 'DingTalk', feishu: 'Feishu' }
 const setActive = (x, on) => act(() => api(`/api/integrations/webhooks/${x.id}/active`, { method: 'POST', body: { active: on } }))
 const revokeHook = (x) => act(() => api(`/api/integrations/webhooks/${x.id}/revoke`, { method: 'POST', body: { note: note.value } }))
 const replay = (x) => act(() => api(`/api/integrations/webhooks/${x.id}/replay`, { method: 'POST', body: { from_event: from.value[x.id] } }))
@@ -148,5 +153,22 @@ const when = (s) => (s ? s.slice(0, 16).replace('T', ' ') : '–')
     </div>
     <table v-if="mail.log.length" class="wq-table mt-3 text-sm"><thead><tr><th>{{ t('When') }}</th><th>{{ t('Mail to') }}</th><th>{{ t('Number') }}</th><th>{{ t('Status') }}</th><th>{{ t('Error') }}</th></tr></thead>
       <tbody><tr v-for="x in mail.log" :key="x.id"><td>{{ when(x.sent_at || x.created_at) }}</td><td>{{ x.email }}</td><td>{{ x.ref_name }}</td><td>{{ t(MAILST[x.status]) }}</td><td class="text-xs">{{ x.error }}</td></tr></tbody></table>
+  </section>
+  <section v-if="bots" data-help="notice-bots" class="wq-panel mt-5 p-5">
+    <h2 class="mb-2 text-lg font-semibold">{{ t('Chat group bots') }}</h2>
+    <p class="mb-3 max-w-3xl text-base text-ink-gray-6">{{ t('Post notices to a group in Teams, Slack, WeCom, DingTalk or Feishu through its incoming-webhook address. Only the kind of notice, the form name, its number, who it waits on and a link are posted; decisions are made here after signing in. None until the owner adds one.') }}</p>
+    <form v-if="bots.can_change" class="mb-3 grid gap-2 md:grid-cols-4" @submit.prevent="addBot">
+      <label class="wq-field">{{ t('Name') }}<input v-model="bf.name" class="wq-input"></label>
+      <label class="wq-field">{{ t('Service') }}<select v-model="bf.kind" class="wq-select"><option v-for="k in bots.kinds" :key="k" :value="k">{{ BOTS[k] }}</option></select></label>
+      <label class="wq-field md:col-span-2">{{ t('Webhook address (https://…)') }}<input v-model="bf.url" class="wq-input font-mono" autocomplete="off"></label>
+      <div><Button type="submit" variant="solid" :label="t('Add bot')" :disabled="!bf.name.trim() || !bf.url.trim()" /></div>
+    </form>
+    <p v-if="!bots.bots.length" class="wq-muted">{{ t('No bot: nothing is posted to chat groups.') }}</p>
+    <div v-for="b in bots.bots" :key="b.id" class="flex flex-wrap items-center gap-2 border-b border-outline-gray-1 py-2 text-sm last:border-0" :class="b.revoked_at ? 'text-ink-gray-5' : ''">
+      <span class="font-medium">{{ b.name }}</span><span>{{ BOTS[b.kind] }}</span><span class="font-mono text-xs">{{ b.address }}</span>
+      <Badge v-if="b.revoked_at" :label="t('revoked')" /><Badge v-else theme="green" :label="t('on')" />
+      <span>{{ t('sent') }} {{ b.sent }} · {{ t('failed') }} {{ b.failed }} · {{ t('waiting') }} {{ b.queued }}</span>
+      <Button v-if="bots.can_change && !b.revoked_at" size="sm" theme="red" :label="t('Revoke')" @click="revokeBot(b)" />
+    </div>
   </section>
 </template>

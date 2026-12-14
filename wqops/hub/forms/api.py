@@ -21,7 +21,7 @@ from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
 
-def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 - one route after another
+def mount(app: FastAPI, conn_dep, user_dep, company, model=None) -> None:  # noqa: PLR0915 - one route after another
     def need(u: dict, perm: str) -> None:
         if not P.allows(u["roles"], perm):
             raise HTTPException(403, say("your role does not allow: {PERMISSIONS}",
@@ -63,7 +63,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     @app.get("/api/forms")
     def home(u=Depends(user_dep), c=Depends(conn_dep)):
         return {"types": S.types(c), **S.mine(c, u["email"]),
-                "can_configure": P.allows(u["roles"], "workflows:configure")}
+                "can_configure": P.allows(u["roles"], "workflows:configure"),
+                "can_ai": P.allows(u["roles"], "ai:use") and bool(model and model.configured())}
 
     @app.get("/api/forms/types/{tid}")
     def type_one(tid: int, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -189,6 +190,38 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             raise HTTPException(403 if isinstance(exc, D.NotAllowed) else 409, str(exc)) from exc
         return doc_page(c, u, did) | {"result": out}
 
+    # ---------------------------------------------------------------- AI drafts and summaries (40d)
+
+    def ai_run(fn):
+        from wqops.hub.ai import agent as AG  # noqa: PLC0415
+        from wqops.hub.ai import llm as L  # noqa: PLC0415
+        from wqops.hub.forms import ai as FAI  # noqa: PLC0415
+
+        try:
+            return run(fn)
+        except FAI.NoModel as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except AG.DailyLimit as exc:
+            raise HTTPException(429, str(exc)) from exc
+        except L.LlmError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/forms/ai-draft", status_code=201)
+    async def ai_draft(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub.forms import ai as FAI  # noqa: PLC0415
+
+        need(u, "ai:use")
+        d = await body(request)
+        return ai_run(lambda: FAI.draft(c, u, str(d.get("code") or ""), str(d.get("text") or ""), org=org(c),
+                                        model=model, today=today()))
+
+    @app.post("/api/forms/docs/{did}/summary")
+    def ai_summary(did: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub.forms import ai as FAI  # noqa: PLC0415
+
+        use = model if P.allows(u["roles"], "ai:use") else None
+        return ai_run(lambda: FAI.summary(c, u, did, use, today=today()))
+
     # ---------------------------------------------------------------- to-do centre, monitoring, notices (40b)
 
     @app.get("/api/todo")
@@ -224,6 +257,32 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         cfg = MAIL.settings()
         return {"email_on": N.email_on(c), "server": f"{cfg['host']}:{cfg['port']}" if cfg else None,
                 "log": N.mail_log(c), "can_change": "owner" in u["roles"]}
+
+    @app.get("/api/notices/bots")
+    def bots(u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub import bots as BOT  # noqa: PLC0415
+
+        need(u, "integrations:manage")
+        return {"bots": BOT.listing(c), "kinds": list(BOT.KINDS), "can_change": "owner" in u["roles"]}
+
+    @app.post("/api/notices/bots", status_code=201)
+    async def bot_new(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub import bots as BOT  # noqa: PLC0415
+
+        d = await body(request)
+        try:
+            run(lambda: BOT.register(c, u, name=str(d.get("name") or ""), kind=str(d.get("kind") or ""),
+                                     url=str(d.get("url") or ""), kinds=d.get("kinds") or []))
+        except BOT.BotError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return bots(u, c)
+
+    @app.post("/api/notices/bots/{bid}/revoke")
+    def bot_revoke(bid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub import bots as BOT  # noqa: PLC0415
+
+        run(lambda: BOT.revoke(c, u, bid))
+        return bots(u, c)
 
     @app.post("/api/notices/settings")
     async def notice_settings_change(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
