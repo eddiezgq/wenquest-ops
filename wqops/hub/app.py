@@ -502,6 +502,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     from wqops.hub.quality import iqc_api as IQA  # noqa: PLC0415
 
     IQA.mount(app, conn, current_user, company)
+    from wqops.hub.quality import coa_api as COA  # noqa: PLC0415
+
+    COA.mount(app, conn, current_user, company, ai_model)
     from wqops.hub.quality import char_api as CHA  # noqa: PLC0415
 
     CHA.mount(app, conn, current_user, company)
