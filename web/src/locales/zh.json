@@ -2737,5 +2737,11 @@
  "Register the receiver": "登记接收端",
  "Acts for": "代表谁",
  "The agent may do only what this person may; its drafts wait for a person to confirm.": "智能体只能做这个人有权做的事；它起草的东西要等人确认。",
- "for {who}": "代表 {who}"
+ "for {who}": "代表 {who}",
+ "{n} results read from QIF and judged here.": "从 QIF 读入 {n} 个结果，已由本系统判定。",
+ "Not in this report: {nos}.": "本报告没有：{nos}。",
+ "No value in the file: {nos}.": "文件里没有数值：{nos}。",
+ "Read CMM results (QIF)": "读入三坐标结果（QIF）",
+ "The inspection plan in QIF 3.0, for a CMM program": "QIF 3.0 格式的检验计划，供三坐标编程用",
+ "QIF plan": "QIF 检验计划"
 }

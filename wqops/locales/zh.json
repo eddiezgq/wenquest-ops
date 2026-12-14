@@ -3824,5 +3824,8 @@
  "arguments are an object": "arguments 应为对象",
  "use POST": "请用 POST",
  "AI agent (MCP): look things up, as the person it acts for may (ADR-0041)": "AI 智能体（MCP）：按所代表的人的权限查数（ADR-0041）",
- "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)": "AI 智能体（MCP）：起草采购单和报告，由人确认（ADR-0041）"
+ "AI agent (MCP): draft purchase orders and reports for a person to confirm (ADR-0041)": "AI 智能体（MCP）：起草采购单和报告，由人确认（ADR-0041）",
+ "the QIF file has no Plan section": "QIF 文件里没有 Plan 部分",
+ "the QIF file has no Results section": "QIF 文件里没有 Results 部分",
+ "from QIF; the measuring program said {status}": "来自 QIF；测量程序判为 {status}"
 }

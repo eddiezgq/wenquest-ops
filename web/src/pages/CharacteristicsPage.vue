@@ -193,6 +193,7 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
     <p v-if="error" class="wq-error mb-4">{{ error }}</p>
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <Badge :theme="statusTheme[lst.status]" :label="t(lst.status)" />
+      <a class="wq-link text-sm" :href="`/api/chars/lists/${lst.id}/export.qif`">QIF</a>
       <span class="text-sm text-ink-gray-6">{{ t('{n} characteristics from {source}', { n: lst.doc.characteristics.length, source: lst.source }) }}</span>
       <span v-if="lst.doc.part.general_tolerance" class="text-sm text-ink-gray-6">{{ t('General tolerance') }}: {{ lst.doc.part.general_tolerance }}</span>
       <template v-if="lst.status === 'draft'">
@@ -240,6 +241,7 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
     <p v-if="error" class="wq-error mb-4">{{ error }}</p>
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <Badge :theme="statusTheme[spec.status]" :label="statusText(spec.status)" />
+      <a class="wq-link text-sm" :href="`/api/chars/specs/${spec.id}/export.qif`" :title="t('The inspection plan in QIF 3.0, for a CMM program')">{{ t('QIF plan') }}</a>
       <span v-if="spec.released_by" class="text-sm text-ink-gray-6">{{ t('Released by {who}', { who: spec.released_by }) }}</span>
       <Button v-if="editable" :label="t('Save')" :disabled="busy" @click="saveSpec" />
       <Button v-if="spec.status === 'released' || spec.status === 'retired'" :label="t('New version')" :disabled="busy" @click="newVersion" />
