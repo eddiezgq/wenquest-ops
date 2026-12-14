@@ -19,6 +19,7 @@ const STARTER = { code: 'new_form', label: 'New form', numbering: 'NF', fields: 
   steps: [{ id: 'head', label: 'Department head', approvers: [{ dept_head: true }] }] }
 
 const mon = ref(null)
+const ai = ref({ code: '', text: '', busy: false, dropped: [] })
 const tpl = ref(null)
 const showTpl = ref(false)
 async function load() {
@@ -32,6 +33,10 @@ async function start(code) {
 async function addTemplate(code) {
   error.value = ''
   try { const r = await api(`/api/forms/templates/${code}?lang=${lang.value}`, { method: 'POST' }); router.push(`/forms/types/${r.id}`) } catch (e) { error.value = e.message }
+}
+async function aiDraft() {
+  error.value = ''; ai.value.busy = true
+  try { const r = await api('/api/forms/ai-draft', { method: 'POST', body: { code: ai.value.code, text: ai.value.text } }); router.push(`/forms/${r.id}`) } catch (e) { error.value = e.message } finally { ai.value.busy = false }
 }
 async function newType() {
   error.value = ''
@@ -64,6 +69,11 @@ async function newType() {
       <h2 class="mb-2 text-lg font-semibold">{{ t('Start a form') }}</h2>
       <p v-if="!v.types.some((x) => x.status === 'enabled')" class="wq-muted">{{ t('No form is enabled yet.') }}</p>
       <div class="flex flex-wrap gap-2"><Button v-for="x in v.types.filter((y) => y.status === 'enabled')" :key="x.id" :label="x.label" @click="start(x.code)" /></div>
+      <form v-if="v.can_ai && v.types.some((x) => x.status === 'enabled')" data-help="forms-ai-draft" class="mt-4 flex flex-wrap items-end gap-2 border-t border-outline-gray-1 pt-4" @submit.prevent="aiDraft">
+        <label class="wq-field">{{ t('Form') }}<select v-model="ai.code" class="wq-select w-48"><option value="" /><option v-for="x in v.types.filter((y) => y.status === 'enabled')" :key="x.id" :value="x.code">{{ x.label }}</option></select></label>
+        <label class="wq-field grow">{{ t('Say what you need; AI fills in a draft for you to check') }}<input v-model="ai.text" class="wq-input" :placeholder="t('e.g. 100 M8 bolts for line 2 from the usual supplier')"></label>
+        <Button type="submit" icon-left="lucide-sparkles" :label="t('Draft with AI')" :loading="ai.busy" :disabled="!ai.code || !ai.text.trim()" />
+      </form>
     </section>
     <section data-help="forms-mine" class="wq-panel mb-5 p-5">
       <div class="mb-3 flex gap-2">

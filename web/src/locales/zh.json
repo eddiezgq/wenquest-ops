@@ -2874,5 +2874,19 @@
  "Ready-made form types": "现成的表单模板",
  "Draft an ERPNext material request": "生成 ERPNext 物料申请草稿",
  "Start a task for each action": "把每个行动项发成督办任务",
- "already added": "已添加"
+ "already added": "已添加",
+ "Add bot": "添加机器人",
+ "Chat group bots": "群机器人",
+ "Draft with AI": "用 AI 起草",
+ "No bot: nothing is posted to chat groups.": "没有机器人：不会往群里发任何消息。",
+ "No facts to add from the records.": "记录里没有需要补充的事实。",
+ "Post notices to a group in Teams, Slack, WeCom, DingTalk or Feishu through its incoming-webhook address. Only the kind of notice, the form name, its number, who it waits on and a link are posted; decisions are made here after signing in. None until the owner adds one.": "通过群机器人的 webhook 地址，把通知发到 Teams、Slack、企业微信、钉钉或飞书群。只发通知类别、表单名称、单号、等谁处理和链接；审批要登录本系统完成。默认没有，由 Owner 添加。",
+ "Say what you need; AI fills in a draft for you to check": "说一句你要什么，AI 填成草稿，你核对后再提交",
+ "Service": "平台",
+ "The AI summary used a number not in the facts, so it is not shown.": "AI 摘要里出现了事实以外的数字，所以不显示。",
+ "Webhook address (https://…)": "Webhook 地址（https://…）",
+ "What to know before deciding": "审批前要知道的",
+ "e.g. 100 M8 bolts for line 2 from the usual supplier": "例如：2 号线要 100 个 M8 螺钉，找原供应商",
+ "sent": "已发",
+ "worded by AI from the facts below": "由 AI 根据下列事实组织文字"
 }

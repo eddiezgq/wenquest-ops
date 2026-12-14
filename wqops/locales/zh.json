@@ -3977,5 +3977,22 @@
  "only the applicant starts the tasks": "只有申请人能发出督办任务",
  "row {n}: needs an item and a quantity above 0": "第 {n} 行：需要物料和大于 0 的数量",
  "this form does not lead to {kind}": "这张表单不能做 {kind}",
- "{where}: due_field is a date field of the form": "{where}：due_field 必须是表单上的日期字段"
+ "{where}: due_field is a date field of the form": "{where}：due_field 必须是表单上的日期字段",
+ "name the bot": "请给机器人起个名字",
+ "no open nonconformance of {s}": "{s} 没有未关闭的不合格",
+ "notice kinds: {list}": "通知类别：{list}",
+ "only the owner registers a chat bot": "只有 Owner 能添加或吊销群机器人",
+ "open nonconformances of item {item}: {list}": "物料 {item} 未关闭的不合格：{list}",
+ "open nonconformances of {s}: {list}": "{s} 未关闭的不合格：{list}",
+ "say what the form is for": "请说明这张表单要办什么",
+ "supplier {s}: not on the approved supplier list": "供应商 {s}：不在合格供应商名录里",
+ "supplier {s}: {status} on the approved supplier list": "供应商 {s}：合格供应商名录状态为 {status}",
+ "the bot address starts with https://": "机器人地址要以 https:// 开头",
+ "the bot is one of {list}": "机器人平台只能是 {list}",
+ "the model did not fill in the form": "模型没有填表",
+ "there is no model key; fill in the form yourself": "没有配置模型密钥，请自己填表",
+ "{field} {amount}; none of this kind approved before": "{field} {amount}；以前没有批准过同类单据",
+ "{field} {amount}; the {n} approved before averaged {avg} (highest {top})": "{field} {amount}；以前批准的 {n} 张平均 {avg}（最高 {top}）",
+ "{kept} filled, {dropped} left empty": "填了 {kept} 项，{dropped} 项留空",
+ "Sent back": "已退回"
 }

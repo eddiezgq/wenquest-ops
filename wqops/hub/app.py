@@ -187,6 +187,11 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
             out = MAIL.send_due(c)
             if out["sent"] or out["failed"]:
                 log.info("notice emails: %s", out)
+            from wqops.hub import bots as BOT  # noqa: PLC0415
+
+            out = BOT.deliver_due(c)
+            if out["sent"] or out["failed"]:
+                log.info("chat bots: %s", out)
 
     async def sync_loop():
         await asyncio.sleep(min(15.0, sync_seconds))
@@ -520,7 +525,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     PRA.mount(app, conn, current_user, company)
     from wqops.hub.forms import api as FMA  # noqa: PLC0415
 
-    FMA.mount(app, conn, current_user, company)
+    FMA.mount(app, conn, current_user, company, ai_model)
     from wqops.hub.quality import asl_api as ASLA  # noqa: PLC0415
 
     ASLA.mount(app, conn, current_user, company)

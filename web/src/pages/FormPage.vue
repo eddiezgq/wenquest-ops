@@ -48,6 +48,8 @@ const decide = (action) => call(`/api/forms/tasks/${task.value.id}/decide`, { ac
 const transfer = () => call(`/api/forms/tasks/${task.value.id}/transfer`, { to: other.value, note: note.value })
 const addApprover = () => call(`/api/forms/tasks/${task.value.id}/add`, { people: [other.value], before: before.value })
 const withdraw = () => call(`/api/forms/docs/${v.value.id}/withdraw`, { note: note.value })
+const sum = ref(null)
+async function summarize() { error.value = ''; try { sum.value = await api(`/api/forms/docs/${v.value.id}/summary`, { method: 'POST' }) } catch (e) { error.value = e.message } }
 const AFTER = { material_request: 'Draft an ERPNext material request', tasks: 'Start a task for each action' }
 const follow = (kind) => call(`/api/forms/docs/${v.value.id}/after/${kind}`)
 const read = () => call(`/api/forms/tasks/${copy.value.id}/read`)
@@ -72,6 +74,15 @@ const read = () => call(`/api/forms/tasks/${copy.value.id}/read`)
     <section v-if="task" data-help="forms-decide" class="wq-panel mb-5 p-5">
       <h2 class="mb-2 text-lg font-semibold">{{ t('Your decision') }}: {{ v.steps.find((s) => s.id === task.step_id)?.label }}</h2>
       <p v-if="task.on_behalf_of" class="wq-muted mb-2 text-sm">{{ t('You stand in for') }} {{ task.on_behalf_of }}</p>
+      <div data-help="forms-summary" class="mb-3 rounded border border-outline-gray-1 p-3 text-sm">
+        <Button v-if="!sum" size="sm" icon-left="lucide-list-checks" :label="t('What to know before deciding')" @click="summarize" />
+        <template v-else>
+          <p v-if="sum.text" class="mb-2">{{ sum.text }} <span class="wq-muted">({{ t('worded by AI from the facts below') }})</span></p>
+          <p v-else-if="sum.checked === false" class="wq-muted mb-2">{{ t('The AI summary used a number not in the facts, so it is not shown.') }}</p>
+          <ul class="list-disc ps-5"><li v-for="f in sum.facts" :key="f">{{ f }}</li></ul>
+          <p v-if="!sum.facts.length" class="wq-muted">{{ t('No facts to add from the records.') }}</p>
+        </template>
+      </div>
       <label class="wq-field mb-3">{{ t('Note (needed to reject or send back)') }}<textarea v-model="note" class="wq-input" rows="2" /></label>
       <label v-if="signs" class="wq-field mb-3 max-w-xs">{{ t('Your password (this step is signed)') }}<input v-model="password" type="password" class="wq-input" autocomplete="current-password"></label>
       <div class="flex flex-wrap items-end gap-2">
