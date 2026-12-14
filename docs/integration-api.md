@@ -169,6 +169,34 @@ A token with the scope `chars:send` (make it in the *Integration centre* for the
   `{balloon number: "pass" | "fail" | "unknown"}`, judged here; 问渠 CAD colours its balloons with it. No report:
   `{"report": null, "results": {}}`.
 
+### 问渠 CAM: controlled programs and the check at the machine (ADR-0043 43a)
+
+A token with the scope `cam:send` lets 问渠 CAM (or a DNC system) send released programs and check a program before
+running. A program's identity is the SHA-256 of its canonical text, computed as in freecad-ai-parts ADR-0163 §5:
+UTF-8, line breaks `\n`, trailing blanks of each line removed, empty lines at the end removed, one `\n` added.
+
+- `POST /api/integration/v1/programs` with
+
+  ```json
+  {"format": "wqo-cam-program/1", "item_code": "HSG-LS-U", "program_no": "O1001", "operation": "30",
+   "drawing_no": "WQ-LS-U", "drawing_rev": "G5", "cam_version": "929fd1e2", "post": "fanuc-0i",
+   "fingerprint": "...", "program_sha256": "<optional, checked>", "text": "%\nO1001 ...", "note": "..."}
+  ```
+
+  `item_code`, `program_no` and `text` are required; the text is the controlled copy (up to 8 000 000 characters).
+  When `program_sha256` is given it must equal the hash computed here, else 422. The program waits under *CAM
+  programs* until a person approves it with their password; approving supersedes the version approved before for the
+  same item and program number. The same text sent again is not added twice (`duplicate: true`). Answer (201):
+  `program_id`, `status`, `program_sha256`, `duplicate`.
+- `POST /api/integration/v1/programs/check` with `item_code`, `program_no` and the program as read from the control
+  (`text`) or its hash (`read_sha256`), optionally `machine` and `lot_no`. Answer: `result` — `pass` (same as the
+  approved version), `fail` (different: do not run) or `unknown` (no approved version, or nothing read; never pass) —
+  with `reason`, the `approved` version and, when the text was sent and differs, the first `differences` by line.
+  Every check is kept.
+
+A work report may name the program a lot ran with (`program`: a program number or a hash); only an approved program
+of the item is taken, kept as its hash. Without it, which program the lot ran with is unknown.
+
 ## Chapter 5. Curves and process parameters (ADR-0042 42e)
 
 ### POST /api/integration/v1/process-data (`process:send`)

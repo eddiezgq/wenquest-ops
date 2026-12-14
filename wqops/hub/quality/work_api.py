@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from wqops import i18n as I18N
 from wqops.hub import permissions as P
+from wqops.hub.quality import cam_programs as CP
 from wqops.hub.quality import work_reports as WR
 from wqops.i18n import say
 
@@ -39,6 +40,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:
                "can_report": P.allows(u["roles"], "quality:report") or P.allows(u["roles"], "quality:edit")}
         if item and lot:
             out["summary"] = WR.summary(c, item, lot)
+            out["programs"] = CP.of_lot(c, item, lot)
         return out
 
     @app.post("/api/work", status_code=201)

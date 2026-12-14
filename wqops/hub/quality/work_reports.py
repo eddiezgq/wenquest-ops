@@ -1,6 +1,7 @@
 """Work reports from the floor (ADR-0042 §2; ADR-0036's reporting folded in): an operator reports, per lot and
 operation, how many good, how many scrap, how many minutes, on which machine and shift. Scanned or typed (marked).
-Nothing is edited; a wrong report is voided with the reason.
+Nothing is edited; a wrong report is voided with the reason. A report may name the program the lot ran with (ADR-0043
+43a): a program number or hash of an approved program, kept as the hash; without it, which program is unknown.
 
 ``summary`` adds them up per operation for one lot; minutes per good piece is given only when every report of that
 operation has its time (a report without time is unknown, not zero). Plain code, no AI, no network.
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from wqops.hub.quality import cam_programs as CP
 from wqops.i18n import say
 
 FIELDS = ("item_code", "lot_no", "operation", "work_order", "machine", "shift", "note")
@@ -52,11 +54,16 @@ def record(conn, email: str, d: dict) -> dict:
         raise WorkError(say("report at least one piece, good or scrap"))
     if minutes is not None and minutes <= 0:
         raise WorkError(say("minutes are above 0, or leave them empty"))
+    try:                                  # the program the lot ran with (ADR-0043 43a): only an approved one
+        program = CP.for_report(conn, f["item_code"], str(d.get("program") or ""))
+    except CP.ProgramError as exc:
+        raise WorkError(str(exc)) from exc
     return conn.execute(
         "insert into work_reports (item_code, lot_no, operation, work_order, qty_good, qty_scrap, minutes, machine, "
-        "shift, scanned, note, email) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
+        "shift, scanned, note, email, program_sha256) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        "returning *",
         (f["item_code"], f["lot_no"], f["operation"], f["work_order"], good, scrap, minutes, f["machine"], f["shift"],
-         bool(d.get("scanned", True)), f["note"], email)).fetchone()
+         bool(d.get("scanned", True)), f["note"], email, program)).fetchone()
 
 
 def void(conn, report_id: int, email: str, reason: str) -> dict:
@@ -88,6 +95,7 @@ def _out(r: dict, voided: set) -> dict:
             "work_order": r["work_order"], "qty_good": _num(r["qty_good"]), "qty_scrap": _num(r["qty_scrap"]),
             "minutes": _num(r["minutes"]), "machine": r["machine"], "shift": r["shift"], "scanned": r["scanned"],
             "note": r["note"], "voids": r["voids"], "voided": r["id"] in voided, "email": r["email"],
+            "program_sha256": r["program_sha256"],
             "at": r["at"].isoformat()}
 
 

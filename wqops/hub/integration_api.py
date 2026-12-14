@@ -234,6 +234,30 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                 raise IG.IntegrationError(str(exc)) from exc
         return await machine(request, "chars:send", c, go)
 
+    @app.post("/api/integration/v1/programs", status_code=201)
+    async def send_program(request: Request, c=Depends(conn_dep)):
+        """A released program from 问渠 CAM (ADR-0043 43a): kept as pending until a person approves it."""
+        from wqops.hub.quality import cam_programs as CP  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CP.receive(c, tok, await body(request))
+            except CP.ProgramError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=201)
+
+    @app.post("/api/integration/v1/programs/check")
+    async def check_program(request: Request, c=Depends(conn_dep)):
+        """The check at the machine (ADR-0043 43a): pass, fail (do not run) or unknown; every check is kept."""
+        from wqops.hub.quality import cam_programs as CP  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CP.check(c, f"token {tok['name']}", await body(request))
+            except CP.ProgramError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=200)
+
     @app.post("/api/integration/v1/process-data", status_code=201)
     async def send_process(request: Request, c=Depends(conn_dep)):
         """Curves (sample points, judged against the windows set for them) and process parameters (checked with the

@@ -64,6 +64,7 @@ import FirstArticlePage from './pages/FirstArticlePage.vue'
 import LotsPage from './pages/LotsPage.vue'
 import QuickReportPage from './pages/QuickReportPage.vue'
 import WorkPage from './pages/WorkPage.vue'
+import ProgramsPage from './pages/ProgramsPage.vue'
 import ControlPlans from './pages/ControlPlans.vue'
 import ControlPlanPage from './pages/ControlPlanPage.vue'
 import ProcessPage from './pages/ProcessPage.vue'
@@ -109,6 +110,7 @@ const router = createRouter({
     { path: '/quality/lots', component: LotsPage, meta: { title: 'Lot genealogy' } },
     { path: '/quality/report', component: QuickReportPage, meta: { title: 'Report on the floor' } },
     { path: '/quality/work', component: WorkPage, meta: { title: 'Work reports' } },
+    { path: '/quality/programs', component: ProgramsPage, meta: { title: 'CAM programs' } },
     { path: '/quality/control-plans', component: ControlPlans, meta: { title: 'Control plans' } },
     { path: '/quality/control-plans/:id', component: ControlPlanPage, meta: { title: 'Control plan' } },
     { path: '/quality/process', component: ProcessPage, meta: { title: 'Process data' } },

@@ -4075,5 +4075,22 @@
  "{wc}: {a} and {b} overlap": "{wc}：{a} 和 {b} 时间重叠",
  "send a characteristic list in the wqo-characteristics/1 format": "请按 wqo-characteristics/1 格式发送特性清单",
  "give the drawing number": "请给图号",
- "问渠 CAD: send a drawing's characteristics, read back its first-article results (ADR-0038)": "问渠 CAD：发送图纸的检验特性，取回首件检验结果（ADR-0038）"
+ "问渠 CAD: send a drawing's characteristics, read back its first-article results (ADR-0038)": "问渠 CAD：发送图纸的检验特性，取回首件检验结果（ADR-0038）",
+ "CAM program approved": "数控程序批准",
+ "a program hash is 64 hexadecimal characters": "程序哈希是 64 位十六进制字符",
+ "differs from the approved version: do not run": "与批准版不一致：不得开机",
+ "give the program number": "请填写程序号",
+ "give the program text: the controlled copy is the text itself": "请提供程序全文：受控的就是程序文本本身",
+ "no approved version of this program: unknown, ask quality before running": "这个程序没有批准版：结果未知，开机前先问质量",
+ "nothing was read from the machine to compare: unknown": "没有从机床读到程序，无法比对：结果未知",
+ "replaced by {h}": "被 {h} 取代",
+ "same as the approved version": "与批准版一致",
+ "say why the program is sent back": "请说明退回原因",
+ "send a program in the {f} format": "请按 {f} 格式发送程序",
+ "the program changed since you opened it: look at it again": "打开之后程序已有变化：请重新查看",
+ "the program is longer than {n} characters": "程序超过 {n} 个字符",
+ "the program is {status}": "程序状态为“{status}”",
+ "the text does not give the hash sent ({sent}); computed {h}": "程序文本算出的哈希与发来的不符（发来 {sent}，算出 {h}）",
+ "{p} is not an approved program of {item}: check the program at the machine": "{p} 不是 {item} 的批准程序：请先做上机核对",
+ "问渠 CAM: send released programs for approval, check a program at the machine (ADR-0043)": "问渠 CAM：发送放行程序待批准，上机核对程序（ADR-0043）"
 }
