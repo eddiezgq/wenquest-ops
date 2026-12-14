@@ -82,6 +82,7 @@ const menu = computed(() => [
             <SidebarItem :label="t('Drafts')" icon="lucide-file-pen-line" route="/drafts" />
             <SidebarItem :label="t('To do')" icon="lucide-list-todo" route="/todo" />
             <SidebarItem :label="t('Forms and approvals')" icon="lucide-stamp" route="/forms" />
+            <SidebarItem v-if="can('sales:quote')" :label="t('Estimates and quotes')" icon="lucide-calculator" route="/quotes" />
             <SidebarItem :label="t('Scan')" icon="lucide-scan-line" route="/scan" />
             <template v-if="ws.modules?.includes('plm') && can('plm:view')">
               <SidebarLabel divider>{{ t('Engineering') }}</SidebarLabel>

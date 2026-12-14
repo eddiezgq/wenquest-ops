@@ -22,6 +22,8 @@ DRAFTABLE: dict[str, tuple[str, tuple[str, ...]]] = {
     "Nonconformance Report": ("quality:edit", ("inspection", "item_code", "title", "description")),
     "Supplier": ("purchasing:draft", ("supplier_name",)),      # from an imported supplier list (ADR-0014 item 10)
     "Customer": ("sales:view", ("customer_name",)),             # from QuickBooks (ADR-0035)
+    "Quotation": ("sales:quote", ("party_name", "items")),      # from an estimate (ADR-0037)
+    "Work Order": ("production:draft", ("production_item", "qty")),  # a won quote (ADR-0037)
     "Item": ("purchasing:draft", ("item_code", "item_name")),  # a purchased part from the parts library (ADR-0041 41d)
 }
 HUB_KINDS = {"Customer Message", "Nonconformance Report"}

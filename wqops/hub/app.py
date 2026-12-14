@@ -517,6 +517,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     from wqops.hub import qbo_api as QBA  # noqa: PLC0415
 
     QBA.mount(app, conn, current_user)
+    from wqops.hub import quotes_api as QTA  # noqa: PLC0415
+
+    QTA.mount(app, conn, current_user, company, ai_model)
     from wqops.hub.quality import char_api as CHA  # noqa: PLC0415
 
     CHA.mount(app, conn, current_user, company)
@@ -763,7 +766,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                      "/assistant",
                      "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/people",
                      "/documents", "/documents/{rest:path}", "/system", "/system/{rest:path}", "/wall", "/scan",
-                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}", "/todo",
+                     "/plm/{rest:path}", "/forms", "/forms/{rest:path}", "/todo", "/quotes", "/quotes/{rest:path}",
                      "/integrations"):
             app.add_api_route(path, spa_page, methods=["GET"], include_in_schema=False)
 
