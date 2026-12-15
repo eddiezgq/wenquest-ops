@@ -17,6 +17,7 @@ import json
 
 from psycopg.types.json import Jsonb
 
+from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import char_import as IM
 from wqops.hub.quality import char_rules as R
 from wqops.hub.quality import records as Q
@@ -112,6 +113,7 @@ def view(conn, list_id: int) -> dict:
     return {**_iso(row), "unknown": R.unknown(row["doc"]),
             "unchecked": [c["no"] for c in row["doc"]["characteristics"] if c.get("source") == "ai_unchecked"],
             "history": history(conn, "list", list_id),
+            "made_by": CO.by_no(conn, row["part_code"]),
             "specs": [_iso(r) for r in conn.execute("select id, version, status from inspection_specs where "
                                                     "char_list_id = %s order by version", (list_id,)).fetchall()]}
 

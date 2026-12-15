@@ -103,6 +103,12 @@ const useCon = (c) => act(async () => {
   await load()
 })
 const cmp = ref(null)
+function madeIn(no) {                          // ADR-0043 43b: from 问渠 CAM's operations table, never guessed
+  const m = lst.value?.made_by?.[no]
+  if (!m) return ''
+  if (m.status !== 'mapped') return t('not tied')
+  return t('Op {op} · {tools}', { op: m.finish.operation, tools: m.finish.tools.join(', ') })
+}
 const FIELD_WORD = { lsl: 'lower limit', usl: 'upper limit', kind: 'Kind', nominal: 'Nominal', unit: 'Unit', datums: 'datums', basis: 'whether the limits are known' }
 const cmpWith = ref('')
 watch(cmpWith, (id) => act(async () => { cmp.value = id ? await api(`/api/chars/compare?old=${id}&new=${lst.value.id}`) : null }))
@@ -206,13 +212,14 @@ const REASONS = { new_part: 'New part', design_change: 'Design change', new_supp
     <p v-if="lst.unchecked.length" class="wq-error mb-4">{{ t('AI read these and no one has checked them yet: {nos}', { nos: lst.unchecked.join(', ') }) }}</p>
     <p v-if="lst.unknown.length" class="mb-4 rounded-3 border border-outline-amber-3 bg-surface-amber-2 px-3 py-2 text-base text-ink-amber-7">{{ t('{n} characteristics have unknown limits: inspections cannot pass them, and the specification cannot be released until a new list fixes them.', { n: lst.unknown.length }) }}</p>
     <section class="wq-panel p-5">
-      <table class="wq-table text-sm"><thead><tr><th>{{ t('No.') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Description') }}</th><th>{{ t('Nominal') }}</th><th>{{ t('Limits') }}</th><th>{{ t('Basis') }}</th><th>{{ t('Criticality') }}</th></tr></thead>
+      <table class="wq-table text-sm"><thead><tr><th>{{ t('No.') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Description') }}</th><th>{{ t('Nominal') }}</th><th>{{ t('Limits') }}</th><th>{{ t('Basis') }}</th><th>{{ t('Criticality') }}</th><th>{{ t('Made in') }}</th></tr></thead>
         <tbody><tr v-for="c in lst.doc.characteristics" :key="c.no" :class="unknownNos.has(c.no) ? 'bg-surface-amber-1' : ''">
           <td class="font-mono">{{ c.no }}</td><td>{{ t(c.kind) }}</td><td>{{ c.description }}</td>
           <td class="font-mono">{{ c.nominal ?? '' }}{{ c.fit ? ' ' + c.fit : '' }}</td>
           <td class="font-mono">{{ limitText(c) }} <span class="text-ink-gray-5">{{ c.unit }}</span></td>
           <td class="text-ink-gray-6">{{ basisText(c.limits) }}</td>
-          <td>{{ c.criticality ? t(c.criticality) : '' }}</td></tr></tbody></table>
+          <td>{{ c.criticality ? t(c.criticality) : '' }}</td>
+          <td class="text-ink-gray-7">{{ madeIn(c.no) }}</td></tr></tbody></table>
     </section>
     <section v-if="lst.earlier.length" data-help="chars-compare" class="wq-panel mt-5 p-5">
       <label class="wq-field mb-3">{{ t('Compare with an earlier revision') }}

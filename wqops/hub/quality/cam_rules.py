@@ -37,3 +37,48 @@ def check(approved_sha256: str | None, read_sha256: str | None) -> tuple[str, st
     if read_sha256 == approved_sha256:
         return "pass", "same"
     return "fail", "differs"
+
+
+# ---------------------------------------------------------------- 43b: characteristics to operations and tools
+# 问渠 CAM knows which step (operation, tool) machines which features; the characteristic list says which features each
+# characteristic is on. A characteristic is made by every step that machines one of its features; the last operation
+# among them finishes it, and that operation's tools on those features are the ones a drift points to. A
+# characteristic with no features, or whose features no step machines, is not tied to any operation: said so, never
+# guessed.
+
+OPS_FORMAT = "wqo-cam-operations/1"
+
+
+def _op_key(op: str) -> tuple:
+    return (0, int(op), op) if op.isdigit() else (1, 0, op)
+
+
+def map_chars(operations: list[dict], characteristics: list[dict]) -> list[dict]:
+    """``operations``: [{operation, steps: [{step, tool, features}]}] in any order; ``characteristics``:
+    [{no, features}]. Per characteristic: the steps that machine it, the finishing operation and its tools, a status:
+    ``mapped``, ``no_features`` or ``no_step``."""
+    ops = sorted(operations, key=lambda o: _op_key(o["operation"]))
+    out = []
+    for c in characteristics:
+        feats = list(dict.fromkeys(c.get("features") or []))
+        touches = [{"operation": o["operation"], "step": s.get("step", ""), "tool": s.get("tool", "")}
+                   for o in ops for s in o.get("steps", []) if set(feats) & set(s.get("features") or [])]
+        row = {"no": c["no"], "features": feats, "touches": touches, "finish": None}
+        if not feats:
+            row["status"] = "no_features"
+        elif not touches:
+            row["status"] = "no_step"
+        else:
+            last = touches[-1]["operation"]
+            row["status"] = "mapped"
+            row["finish"] = {"operation": last, "tools": list(dict.fromkeys(
+                t["tool"] for t in touches if t["operation"] == last and t["tool"]))}
+        out.append(row)
+    return out
+
+
+def unused_features(operations: list[dict], characteristics: list[dict]) -> list[str]:
+    """Features some step machines that no characteristic is on (fine for roughing; listed for the reader)."""
+    used = {f for c in characteristics for f in c.get("features") or []}
+    made = [f for o in operations for s in o.get("steps", []) for f in s.get("features") or []]
+    return [f for f in dict.fromkeys(made) if f not in used]

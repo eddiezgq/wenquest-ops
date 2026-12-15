@@ -1,0 +1,251 @@
+{
+ "format": "wqo-cam-operations/1",
+ "item_code": "HSG-LS-U",
+ "drawing_no": "WQLS-HSG-U",
+ "drawing_rev": "G5",
+ "note": "Fictional demo part (WQ-LS sewing-machine housing, upper part). Built from freecad-ai-parts e5db0326 examples/process/wqls_hsg_plan.json (workpiece u, machining operations) and examples/partreq/wqls_hsg_u.json (balloons and features).",
+ "operations": [
+  {
+   "operation": "1010",
+   "name": "铣结合面 Face milling",
+   "machine": "立式加工中心 VMC-01",
+   "steps": [
+    {
+     "step": "S1/W1",
+     "tool": "T01",
+     "content": "粗铣接合面 C（余量 3 → 1.0），三行",
+     "features": [
+      "joint"
+     ]
+    },
+    {
+     "step": "S1/W2",
+     "tool": "T01",
+     "content": "半精铣接合面 C（留精铣余量 0.5，平面度 0.05）",
+     "features": [
+      "joint"
+     ]
+    },
+    {
+     "step": "S1/W3",
+     "tool": "T12",
+     "content": "定心两个工艺孔、4 个 M10 孔",
+     "features": []
+    },
+    {
+     "step": "S1/W4",
+     "tool": "T08",
+     "content": "钻两个工艺孔 Ø8.5 深 12（x 315.8 / y 7.0 与 x 380.2 / y 66.0）",
+     "features": [
+      "proc9"
+     ]
+    },
+    {
+     "step": "S1/W5",
+     "tool": "T08",
+     "content": "扩工艺孔 Ø8.5 → Ø8.85、铰 Ø9 H7",
+     "features": [
+      "proc9"
+     ]
+    },
+    {
+     "step": "S1/W6",
+     "tool": "T09",
+     "content": "钻 4 × Ø8.5 深 22",
+     "features": [
+      "m10"
+     ]
+    },
+    {
+     "step": "S1/W7",
+     "tool": "T09",
+     "content": "攻 4 × M10-6H 深 18（刚性攻丝）：工序 20 卧加夹具的液压拉杆拧进这 4 个孔，合箱时也用它们",
+     "features": [
+      "m10"
+     ]
+    }
+   ]
+  },
+  {
+   "operation": "1020",
+   "name": "镗轴承孔 Bearing-bore boring",
+   "machine": "卧式加工中心 HMC-01",
+   "steps": [
+    {
+     "step": "S1/W1",
+     "tool": "T14",
+     "content": "B 180°（电机端）：粗镗轴过孔 Ø16（铸出）→ Ø18，深 40",
+     "features": []
+    },
+    {
+     "step": "S1/W2",
+     "tool": "T02",
+     "content": "B 180°：粗铣电机座端面（余量 3 → 0.5）",
+     "features": []
+    },
+    {
+     "step": "S1/W3",
+     "tool": "T05",
+     "content": "B 180°：圆弧插补粗铣电机止口外圆 Ø57 → Ø53.0（0/−0.1），两圈",
+     "features": []
+    },
+    {
+     "step": "S1/W4",
+     "tool": "T02",
+     "content": "B 0°（机头端）：粗铣面板口端面（余量 3 → 0.5）。走刀方向选得使切削合力把机头压向底面和后侧的支承",
+     "features": []
+    },
+    {
+     "step": "S1/W5",
+     "tool": "T03",
+     "content": "B 0°：翻上导向套支架；同轴粗镗杆从机头端伸入，前、后轴承孔两孔一刀粗镗到 Ø39.0、Ø31.0（+0.1/0）；换中孔粗镗杆粗镗中间轴套孔 Ø34.0；镗完支架翻下",
+     "features": []
+    },
+    {
+     "step": "S1/W6",
+     "tool": "T06",
+     "content": "装直角铣头，从机头下方钻针杆孔 Ø9.5，一次钻通上、下两个导套座；再用 Ø11.5 把下导套座钻到 z 76（G8.0：上导套孔改 Ø10）（往上的轴向力约 0.9 kN 由顶面支承承受）",
+     "features": [
+      "needle_up",
+      "needle_lo"
+     ]
+    },
+    {
+     "step": "S1/W7",
+     "tool": "T06",
+     "content": "直角铣头：锪针杆孔下端沉孔 Ø20 深 4（上止点时针夹连紧针螺钉头、线钩进去 3.5；G8.0 第 7 步由 Ø14 改）",
+     "features": []
+    },
+    {
+     "step": "S1/W8",
+     "tool": "T06",
+     "content": "直角铣头：钻压脚杆孔 Ø11.5（x −16、y 6），一次钻通上、下两个导套座（G4.7）",
+     "features": [
+      "presser"
+     ]
+    }
+   ]
+  },
+  {
+   "operation": "1050",
+   "name": "铣结合面 Face milling",
+   "machine": "立式加工中心 VMC-01",
+   "steps": [
+    {
+     "step": "S1/W1",
+     "tool": "T01",
+     "content": "精铣接合面 C（0.5），平面度 0.02、Ra 1.6（修光刃刀片）",
+     "features": [
+      "joint"
+     ]
+    },
+    {
+     "step": "S1/W2",
+     "tool": "T42",
+     "content": "扩针杆孔 Ø9.5 → Ø9.85、铰 Ø10 H7，从下面穿过下导套座一次铰到上导套座顶 z 182（G8.0）",
+     "features": [
+      "needle_up"
+     ]
+    },
+    {
+     "step": "S1/W3",
+     "tool": "T15",
+     "content": "扩下导套孔 Ø11.5 → Ø11.85、铰 Ø12 H7（z 46…76）；与上孔同一次装夹，同轴由机床保证",
+     "features": [
+      "needle_lo"
+     ]
+    },
+    {
+     "step": "S1/W4",
+     "tool": "T15",
+     "content": "扩压脚杆孔 Ø11.5 → Ø11.85（同一把刀，两孔一次扩通）（G4.7）",
+     "features": [
+      "presser"
+     ]
+    },
+    {
+     "step": "S1/W5",
+     "tool": "T15",
+     "content": "铰压脚杆孔 Ø12 H7，上下两孔一次铰通；和针杆孔同一次装夹，平行度 0.03/100 由机床保证",
+     "features": [
+      "presser"
+     ]
+    }
+   ]
+  }
+ ],
+ "characteristics": [
+  {
+   "no": "1",
+   "features": [
+    "joint"
+   ]
+  },
+  {
+   "no": "2",
+   "features": [
+    "joint"
+   ]
+  },
+  {
+   "no": "3",
+   "features": [
+    "needle_lo"
+   ]
+  },
+  {
+   "no": "4",
+   "features": [
+    "needle_up"
+   ]
+  },
+  {
+   "no": "5",
+   "features": [
+    "needle_lo",
+    "needle_up"
+   ]
+  },
+  {
+   "no": "6",
+   "features": [
+    "needle_lo",
+    "needle_up"
+   ]
+  },
+  {
+   "no": "7",
+   "features": []
+  },
+  {
+   "no": "8",
+   "features": []
+  },
+  {
+   "no": "9",
+   "features": [
+    "presser"
+   ]
+  },
+  {
+   "no": "10",
+   "features": [
+    "presser"
+   ]
+  },
+  {
+   "no": "11",
+   "features": [
+    "presser"
+   ]
+  },
+  {
+   "no": "12",
+   "features": []
+  },
+  {
+   "no": "13",
+   "features": []
+  }
+ ]
+}

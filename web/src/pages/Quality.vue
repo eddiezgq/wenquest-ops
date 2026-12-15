@@ -60,7 +60,8 @@ async function spcNcr() {                       // a broken rule is a reason to 
   error.value = ''
   const p = pick.value
   const body = { title: t('{parameter} of {item} out of statistical control', { parameter: p.parameter, item: p.item_code }), item_code: p.item_code, severity: 'minor',
-    description: t('Control chart of {parameter} ({source}): ', { parameter: p.parameter, source: t(SOURCES[p.source]) }) + spc.value.signals.map((s) => t('rule {rule}, {text}', { rule: s.rule, text: s.text })).join('; ') }
+    description: t('Control chart of {parameter} ({source}): ', { parameter: p.parameter, source: t(SOURCES[p.source]) }) + spc.value.signals.map((s) => t('rule {rule}, {text}', { rule: s.rule, text: s.text })).join('; ')
+      + (spc.value.made_by ? t('. Made in operation {op} with {tools}.', { op: spc.value.made_by.operation, tools: spc.value.made_by.tools.join(', ') }) : '') }
   try { const n = await api('/api/quality/ncrs', { method: 'POST', body }); router.push(`/quality/ncr/${n.id}`) } catch (e) { error.value = e.message }
 }
 async function newNcr() {
@@ -170,6 +171,7 @@ const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
       <p v-if="!spc.enough_data" class="wq-muted">{{ spc.note }}</p>
       <template v-else>
         <ControlChart data-help="spc-chart" :data="spc" />
+        <p v-if="spc.made_by" class="mt-2 text-sm text-ink-gray-7">{{ t('Finished in operation {op} ({name}, {machine}) with {tools}: a drift points there first.', { op: spc.made_by.operation, name: spc.made_by.operation_name, machine: spc.made_by.machine, tools: spc.made_by.tools.join(', ') }) }}</p>
         <div class="mt-4 grid gap-4 md:grid-cols-2">
           <section data-help="spc-signals" class="wq-panel p-4"><h3 class="mb-2 text-base font-semibold text-ink-gray-9">{{ t('Signals') }}</h3>
             <p v-if="!spc.signals.length" class="wq-muted">{{ t('No rule broken.') }}</p>

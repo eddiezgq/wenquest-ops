@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { api } from '../api'
-import { fmt } from '../format'
+import { ago, fmt } from '../format'
 import { t } from '../i18n'
 
 const home = ref(null)
@@ -23,7 +23,18 @@ async function act(fn) {
   error.value = ''; busy.value = true
   try { await fn() } catch (e) { error.value = e.message } finally { busy.value = false }
 }
-const load = () => act(async () => { home.value = await api('/api/quality/programs') })
+const load = () => act(async () => {
+  home.value = await api('/api/quality/programs')
+  opsItems.value = (await api('/api/quality/cam-operations')).items
+  if (opsItems.value.length && !opsItem.value) { opsItem.value = opsItems.value[0].item_code; await loadOps() }
+})
+// ADR-0043 43b: which operation and tool make each characteristic, from 问渠 CAM
+const opsItems = ref([])
+const opsItem = ref('')
+const ops = ref(null)
+async function loadOps() { ops.value = opsItem.value ? await api(`/api/quality/cam-operations?item=${encodeURIComponent(opsItem.value)}`) : null }
+const tieWord = (m) => m.status === 'mapped' ? t('Op {op} · {tools}', { op: m.finish.operation, tools: m.finish.tools.join(', ') })
+  : m.status === 'no_features' ? t('not tied: no features given') : t('not tied: no step machines its features')
 load()
 const check = () => act(async () => {
   res.value = await api('/api/quality/programs/check', { method: 'POST', body: ck.value })
@@ -126,6 +137,24 @@ const statusWord = (s) => ({ pending: t('Waiting'), approved: t('Approved'), rej
     <label class="wq-field">{{ t('Program text') }}<textarea v-model="up.text" rows="6" class="wq-input font-mono text-sm" required /></label>
     <Button type="submit" :label="t('Add for approval')" :disabled="busy" />
   </form>
+
+  <section data-help="cam-operations" class="mb-5 max-w-3xl">
+    <h2 class="wq-h2">{{ t('Operations and tools per characteristic') }}</h2>
+    <p v-if="!opsItems.length" class="wq-muted">{{ t('问渠 CAM has not sent an operations table yet.') }}</p>
+    <div v-else class="wq-panel grid gap-3 p-4 text-sm">
+      <label class="wq-field max-w-xs">{{ t('Item') }}<select v-model="opsItem" class="wq-select" @change="act(loadOps)"><option v-for="i in opsItems" :key="i.item_code" :value="i.item_code">{{ i.item_code }} {{ i.drawing_rev }}</option></select></label>
+      <template v-if="ops">
+        <p class="text-ink-gray-6">{{ t('{a} tied, {b} not tied · received {at} from {source}', { a: ops.counts.mapped, b: ops.counts.no_features + ops.counts.no_step, at: ago(ops.received_at), source: ops.source }) }}</p>
+        <p v-if="!ops.list_check" class="text-ink-amber-7">{{ t('No accepted characteristic list for this item: the numbers are not checked.') }}</p>
+        <p v-else-if="ops.list_check.not_in_list.length || ops.list_check.not_covered.length" class="text-ink-amber-7">
+          {{ t('Against the accepted list: not on the list {a}; on the list but not sent {b}', { a: ops.list_check.not_in_list.join(', ') || '—', b: ops.list_check.not_covered.join(', ') || '—' }) }}</p>
+        <table class="wq-table"><thead><tr><th>{{ t('No.') }}</th><th>{{ t('Features') }}</th><th>{{ t('Made in') }}</th><th>{{ t('All steps') }}</th></tr></thead>
+          <tbody><tr v-for="m in ops.characteristics" :key="m.no" :class="m.status === 'mapped' ? '' : 'bg-surface-amber-1'">
+            <td class="font-mono">{{ m.no }}</td><td class="font-mono">{{ m.features.join(', ') || '—' }}</td><td>{{ tieWord(m) }}</td>
+            <td class="font-mono text-ink-gray-6">{{ m.touches.map((x) => x.operation + ' ' + x.tool).join(' → ') }}</td></tr></tbody></table>
+      </template>
+    </div>
+  </section>
 
   <h2 class="wq-h2">{{ t('Latest checks') }}</h2>
   <ul class="wq-panel max-w-3xl divide-y divide-outline-gray-1 text-sm">

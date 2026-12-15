@@ -197,6 +197,25 @@ UTF-8, line breaks `\n`, trailing blanks of each line removed, empty lines at th
 A work report may name the program a lot ran with (`program`: a program number or a hash); only an approved program
 of the item is taken, kept as its hash. Without it, which program the lot ran with is unknown.
 
+### 问渠 CAM: operations, tools and the characteristics they make (ADR-0043 43b)
+
+`POST /api/integration/v1/operations` (scope `cam:send`) with
+
+```json
+{"format": "wqo-cam-operations/1", "item_code": "HSG-LS-U", "drawing_no": "WQLS-HSG-U", "drawing_rev": "G5",
+ "cam_version": "929fd1e2",
+ "operations": [{"operation": "1050", "name": "铣结合面", "machine": "VMC-01", "program_no": "O1050",
+                 "steps": [{"step": "S1/W3", "tool": "T15", "content": "铰 Ø12 H7", "features": ["needle_lo"]}]}],
+ "characteristics": [{"no": "3", "features": ["needle_lo"]}]}
+```
+
+Feature names are the item's own (the same names in `operations` and `characteristics`); `no` is the balloon number
+on the characteristic list. The hub works out, per characteristic, every step that machines one of its features and
+the operation that finishes it (the last by number) with its tools on those features. A characteristic with no
+features, or whose features no step machines, stays *not tied* — never guessed. The numbers are compared with the
+item's accepted characteristic list. Answer (201): `table_id`, `duplicate`, the tie per characteristic, `counts`,
+`list_check`. The latest table of an item is the one used (characteristic list page, SPC charts); every table is kept.
+
 ## Chapter 5. Curves and process parameters (ADR-0042 42e)
 
 ### POST /api/integration/v1/process-data (`process:send`)
