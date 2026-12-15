@@ -10,15 +10,15 @@ try:
   to: /quality/iqc
   expect: 每个数值经人核对后才与检验计划的上下限比较。
   tour:
-  - target: '[data-help="iqc-coa"]'
-    text: AI 读取；人核对；代码比较。
+  - target: '[data-help="iqc-tabs"]'
+    text: 从这里打开一次检验；出厂报告在检验页上。AI 读取，人核对，代码比较。
 - id: skip
   text: 在来料检验设置里设定隔批规则（连续多少批合格才有资格，之后每 N 批检一批）。
   to: /quality/iqc
   expect: 在检验页上由代码建议切换，由人确认。
   tour:
-  - target: '[data-help="iqc-skip-rule"]'
-    text: 企业设定之前不启用；只适用于计划里标为隔批的特性。
+  - target: '[data-help="iqc-tabs"]'
+    text: 隔批规则在设置页签里：企业设定之前不启用，只适用于计划里标为隔批的特性。
 blocks:
 - text: 供应商物料是否挣得或失去隔批资格由代码算。
   test: tests/test_coa_skiplot.py::test_skip_lot_rules_by_hand

@@ -9,17 +9,15 @@ try:
   to: /forms
   expect: the form type enabled, version 1, fixed from now on.
   tour:
-  - target: '[data-help="forms-templates"]'
-    text: 'Ready-made types: add one, change it if you like, then someone else enables it.'
   - target: '[data-help="forms-types"]'
-    text: Every form type with its version. A change is a new version.
+    text: Every form type with its version; the ready-made ones are added from here. A change is a new version.
 - id: start
   text: Start a purchase request, or type what you need under *Draft with AI* and check the draft before you submit it.
   to: /forms
   expect: the form under approval, waiting at its first step; nothing was submitted for you.
   tour:
-  - target: '[data-help="forms-ai-draft"]'
-    text: AI fills in a draft; you check every field and submit it yourself.
+  - target: '[data-help="forms-start"]'
+    text: 'Start any enabled form here. With AI on, *Draft with AI* appears here too: it fills in a draft; you check every field and submit it yourself.'
 - id: decide
   text: Sign in as the approver, open *To do*, open the form and approve it with your password, send it back, hand it over or add an approver.
   to: /todo
@@ -34,8 +32,8 @@ try:
   to: /forms
   expect: counts per form type and the steps where forms wait longest.
   tour:
-  - target: '[data-help="forms-monitor"]'
-    text: Counts are worked out by code from the forms themselves.
+  - target: '[data-help="forms-mine"]'
+    text: Your forms by tab. Once forms are running, *Process monitoring* appears below; its counts are worked out by code.
 blocks:
 - text: A form type is checked before it can be enabled, enabled by someone who did not edit it, and fixed after that.
   test: tests/test_forms.py::test_configuration_is_checked

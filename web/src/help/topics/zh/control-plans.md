@@ -10,8 +10,8 @@ try:
   to: /quality/control-plans
   expect: 按工序列出的行；来源里没有的留给您填。
   tour:
-  - target: '[data-help="cp-new"]'
-    text: 选来源；行是起草的，由您补全。
+  - target: '[data-help="control-plans"]'
+    text: 所有控制计划及其版本；点 *新建控制计划* 选择起草来源。
 - id: approve
   text: 每行填好方法、频次和反应计划，再由没改过这份计划的人用密码批准。
   expect: 计划带指纹固定；修改就出新版本。

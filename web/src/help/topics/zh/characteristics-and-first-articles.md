@@ -20,9 +20,6 @@ try:
   text: 从检验规程发起首件检验报告，录入实测值并签字。
   to: /quality/characteristics
   expect: 表 3 由代码判合格、不合格或未知；不合格的报告会提议开不合格品报告。
-  tour:
-  - target: '[data-help="chars-compare"]'
-    text: 新版图纸与旧版比对；只有改动的特性要重做首件。
 blocks:
 - text: 上下限由代码按 ISO 286、ISO 2768 算；算不出的标未知并写明原因。
   test: tests/test_characteristics.py::test_limits_each_way_and_unknown_with_the_reason

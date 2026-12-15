@@ -20,9 +20,6 @@ try:
   text: Start a first article report from the specification, enter the measured values and sign it.
   to: /quality/characteristics
   expect: form 3 judged pass, fail or unknown by code; a failed report proposes a nonconformance.
-  tour:
-  - target: '[data-help="chars-compare"]'
-    text: A new drawing revision is compared with the old one; only what changed needs a new first article.
 blocks:
 - text: Limits are worked out by code from ISO 286 and ISO 2768; one that cannot be worked out is unknown and says why.
   test: tests/test_characteristics.py::test_limits_each_way_and_unknown_with_the_reason

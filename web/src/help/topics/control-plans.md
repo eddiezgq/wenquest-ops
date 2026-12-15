@@ -10,8 +10,8 @@ try:
   to: /quality/control-plans
   expect: rows per operation; what the sources do not say is left for you.
   tour:
-  - target: '[data-help="cp-new"]'
-    text: Choose the sources; rows are drafted, you complete them.
+  - target: '[data-help="control-plans"]'
+    text: Every plan with its version; *New control plan* opens the form where you choose the sources.
 - id: approve
   text: Fill method, frequency and reaction plan on every row, then have someone who did not edit the plan approve it with their password.
   expect: the plan fixed with a fingerprint; a change is a new version.

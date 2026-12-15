@@ -9,17 +9,15 @@ try:
   to: /forms
   expect: 表单类型已启用，版本 1，从此固定。
   tour:
-  - target: '[data-help="forms-templates"]'
-    text: 现成的模板：添加一个，按需修改，再由另一个人启用。
   - target: '[data-help="forms-types"]'
-    text: 所有表单类型及其版本。修改就是出新版本。
+    text: 所有表单类型及其版本；现成模板也从这里添加。修改就是出新版本。
 - id: start
   text: 发起一张采购申请，或者在 *用 AI 起草* 里写下需要什么，核对 AI 起草的内容后再提交。
   to: /forms
   expect: 表单进入审批，停在第一步；AI 没有替您提交任何东西。
   tour:
-  - target: '[data-help="forms-ai-draft"]'
-    text: AI 只起草；每个字段由您核对，由您提交。
+  - target: '[data-help="forms-start"]'
+    text: 在这里发起任一已启用的表单。开了 AI 时，这里还有 *用 AI 起草*：它只起草，每个字段由您核对、由您提交。
 - id: decide
   text: 以审批人的身份登录，打开 *待办*，打开这张表单，用密码批准，或者退回、转交、加签。
   to: /todo
@@ -34,8 +32,8 @@ try:
   to: /forms
   expect: 按表单类型的统计，以及等得最久的步骤。
   tour:
-  - target: '[data-help="forms-monitor"]'
-    text: 统计由代码从表单本身算出。
+  - target: '[data-help="forms-mine"]'
+    text: 按页签列出您的表单。有表单在走流程后，下方出现 *流程监控*，统计由代码算出。
 blocks:
 - text: 表单类型启用前先检查，由没改过它的人启用，启用后固定。
   test: tests/test_forms.py::test_configuration_is_checked

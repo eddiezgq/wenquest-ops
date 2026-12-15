@@ -10,15 +10,15 @@ try:
   to: /quality/iqc
   expect: each value compared with the plan's limits only after a person checked it.
   tour:
-  - target: '[data-help="iqc-coa"]'
-    text: AI reads; a person checks; code compares.
+  - target: '[data-help="iqc-tabs"]'
+    text: Open an inspection from here; certificates are on its page. AI reads, a person checks, code compares.
 - id: skip
   text: Set the skip-lot rule (lots in a row to qualify, then one lot in N) under incoming inspection settings.
   to: /quality/iqc
   expect: on an inspection, code suggests the switch and a person confirms it.
   tour:
-  - target: '[data-help="iqc-skip-rule"]'
-    text: Off until the company sets it; only characteristics marked skip-lot in a plan.
+  - target: '[data-help="iqc-tabs"]'
+    text: 'The skip-lot rule is under the settings tab: off until the company sets it, and only for characteristics a plan marks skip-lot.'
 blocks:
 - text: Whether a supplier's item has earned skip-lot, and loses it, is worked out by code.
   test: tests/test_coa_skiplot.py::test_skip_lot_rules_by_hand
