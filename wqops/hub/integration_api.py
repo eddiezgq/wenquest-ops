@@ -270,6 +270,67 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                 raise IG.IntegrationError(str(exc)) from exc
         return await machine(request, "cam:send", c, go, ok=201)
 
+    @app.post("/api/integration/v1/offsets", status_code=201)
+    async def send_offset(request: Request, c=Depends(conn_dep)):
+        """An offset proposal from 问渠 CAM with its six checks (ADR-0043 43c); it counts only once approved."""
+        from wqops.hub.quality import cam_offsets as CF  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CF.receive(c, tok["created_by"], f"token {tok['name']}", await body(request))
+            except CF.OffsetError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=201)
+
+    @app.get("/api/integration/v1/offsets")
+    async def approved_offsets(request: Request, machine_id: str = "", c=Depends(conn_dep)):
+        """What 问渠 CAM may put on a machine: approved, not yet applied (ADR-0043 43c)."""
+        from wqops.hub.quality import cam_offsets as CF  # noqa: PLC0415
+
+        async def go(tok):
+            if not machine_id.strip():
+                raise IG.IntegrationError(say("give {what}", what=say("the machine")))
+            return {"offsets": CF.approved_for(c, machine_id)}
+        return await machine(request, "cam:send", c, go)
+
+    @app.post("/api/integration/v1/offsets/{oid}/applied")
+    async def offset_applied(oid: int, request: Request, c=Depends(conn_dep)):
+        """问渠 CAM put an approved offset on the machine and names the machining record it wrote."""
+        from wqops.hub.quality import cam_offsets as CF  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CF.applied(c, oid, str((await body(request)).get("record_id") or ""))
+            except KeyError as exc:
+                raise HTTPException(404, say("not found")) from exc
+            except CF.OffsetError as exc:
+                raise HTTPException(409, str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=200)
+
+    @app.get("/api/integration/v1/measurements")
+    async def cam_measured(request: Request, item: str = "", characteristic: str = "", c=Depends(conn_dep)):
+        """Recorded production measurements of a characteristic, for 问渠 CAM's offset proposals (ADR-0043 43c)."""
+        from wqops.hub.quality import cam_offsets as CF  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CF.measured(c, item, characteristic)
+            except CF.OffsetError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go)
+
+    @app.post("/api/integration/v1/first-piece", status_code=201)
+    async def first_piece(request: Request, c=Depends(conn_dep)):
+        """A tool, program or fixture change: a first piece to check before more good parts (ADR-0043 43c)."""
+        from wqops.hub.quality import first_piece as FP  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return FP.raise_trigger(c, f"token {tok['name']}", await body(request))
+            except FP.FirstPieceError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=201)
+
     @app.post("/api/integration/v1/process-data", status_code=201)
     async def send_process(request: Request, c=Depends(conn_dep)):
         """Curves (sample points, judged against the windows set for them) and process parameters (checked with the

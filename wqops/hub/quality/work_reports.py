@@ -12,6 +12,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from wqops.hub.quality import cam_programs as CP
+from wqops.hub.quality import first_piece as FP
 from wqops.i18n import say
 
 FIELDS = ("item_code", "lot_no", "operation", "work_order", "machine", "shift", "note")
@@ -58,12 +59,19 @@ def record(conn, email: str, d: dict) -> dict:
         program = CP.for_report(conn, f["item_code"], str(d.get("program") or ""))
     except CP.ProgramError as exc:
         raise WorkError(str(exc)) from exc
-    return conn.execute(
-        "insert into work_reports (item_code, lot_no, operation, work_order, qty_good, qty_scrap, minutes, machine, "
-        "shift, scanned, note, email, program_sha256) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
-        "returning *",
-        (f["item_code"], f["lot_no"], f["operation"], f["work_order"], good, scrap, minutes, f["machine"], f["shift"],
-         bool(d.get("scanned", True)), f["note"], email, program)).fetchone()
+    try:                                  # a first piece waiting after a change stops good parts (ADR-0043 43c)
+        FP.block(conn, f["item_code"], f["operation"], f["machine"], good)
+    except FP.FirstPieceError as exc:
+        raise WorkError(str(exc)) from exc
+    with conn.transaction():
+        row = conn.execute(
+            "insert into work_reports (item_code, lot_no, operation, work_order, qty_good, qty_scrap, minutes, "
+            "machine, shift, scanned, note, email, program_sha256) values "
+            "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
+            (f["item_code"], f["lot_no"], f["operation"], f["work_order"], good, scrap, minutes, f["machine"],
+             f["shift"], bool(d.get("scanned", True)), f["note"], email, program)).fetchone()
+        FP.after_report(conn, row)            # a different program than last time opens a first piece
+    return row
 
 
 def void(conn, report_id: int, email: str, reason: str) -> dict:

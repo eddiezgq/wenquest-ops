@@ -9,13 +9,15 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from wqops import i18n as I18N
 from wqops.hub import permissions as P
+from wqops.hub.quality import cam_offsets as CF
 from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import cam_programs as CP
+from wqops.hub.quality import first_piece as FP
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
 
-def mount(app: FastAPI, conn_dep, user_dep, company) -> None:
+def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
     def need(u: dict, *perms: str) -> None:
         if not any(P.allows(u["roles"], p) for p in perms):
             raise HTTPException(403, say("your role does not allow: {PERMISSIONS}",
@@ -24,7 +26,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:
     def run(fn):
         try:
             return fn()
-        except (CP.ProgramError, CO.OpsError, Q.SignatureError) as exc:
+        except (CP.ProgramError, CO.OpsError, CF.OffsetError, FP.FirstPieceError, Q.SignatureError) as exc:
             raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, say("not found")) from exc
@@ -86,5 +88,47 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:
         need(u, "quality:edit")
         d = await body(request)
         return run(lambda: CO.add(c, u["email"], u["email"], d))
+
+    @app.get("/api/quality/offsets")
+    def offsets(status: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return {"offsets": CF.listing(c, status or None), "can_edit": P.allows(u["roles"], "quality:edit")}
+
+    @app.get("/api/quality/offsets/{oid}")
+    def offset(oid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return run(lambda: CF.get(c, oid))
+
+    @app.post("/api/quality/offsets/{oid}/approve")
+    async def approve_offset(oid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CF.approve(c, u, oid, str(d.get("password") or ""), str(d.get("note") or "")))
+
+    @app.post("/api/quality/offsets/{oid}/reject")
+    async def reject_offset(oid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CF.reject(c, u["email"], oid, str(d.get("note") or "")))
+
+    @app.get("/api/quality/first-piece")
+    def first_pieces(status: str = "open", u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return {"first_pieces": FP.listing(c, status if status in ("open", "released") else None),
+                "can_edit": P.allows(u["roles"], "quality:edit"),
+                "can_report": P.allows(u["roles"], "quality:report") or P.allows(u["roles"], "quality:edit")}
+
+    @app.post("/api/quality/first-piece", status_code=201)
+    async def open_first_piece(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """A change entered by hand (tool, program or fixture)."""
+        need(u, "quality:report", "quality:edit")
+        d = await body(request)
+        return run(lambda: FP.raise_trigger(c, u["email"], d))
+
+    @app.post("/api/quality/first-piece/{tid}/result")
+    async def first_piece_result(tid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: FP.record(c, u["email"], tid, str(d.get("result") or ""), str(d.get("note") or "")))
 
     _ = company
