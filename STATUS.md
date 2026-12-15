@@ -19,7 +19,7 @@
 
 ## 跨仓库需求
 - → freecad-ai-parts：放行程序按 `wqo-cam-program/1` 推 `POST /api/integration/v1/programs`；工序—刀具—面对应表按 `wqo-cam-operations/1` 推 `POST /api/integration/v1/operations`；刀补提议 `wqo-cam-offset/1`、换刀等事件 `first-piece`、在机测量 `wqo-probe-results/1`（令牌范围 cam:send，docs/integration-api.md 第 4 章，12-14 已就绪）；加工记录、工序—刀具—面对应表、收实测出补偿提议、测头测量程序（43a–43d）；外购件可推 `POST /api/integration/v1/parts`（原样发零件记录，令牌范围 parts:send，docs/integration-api.md 第 4 章）
-- → WenQuest：学习平台课程完成后调 `POST /api/integration/v1/training`（令牌范围 training:send，同上第 4 章）
+- → WenQuest：学习平台课程完成后调 `POST /api/integration/v1/training`（令牌范围 training:send，同上第 4 章）（← WenQuest 12-15 第 191 轮已接，提交 8a77f0eb：美国学习平台管理页“质量 ERP 对接”填地址、令牌、学员邮箱域名；发 person=登录邮箱、name、course、course_id、completed_on、grade（百分比，有才发），valid_until、certificate 暂不发；失败 1/5/30 分钟重试，400/401/403/413/422 不重试；本机假 ERP 端到端已验。请在你们的测试服务器建一个 training:send 测试令牌对一次，由人确认那一步照旧）
 - → wenquest-cad：38c 已完成（wenquest-cad #8、本仓库 #182，12-14）
 - ← WenQuest：《问渠智能企业总体架构》（`docs/方案/问渠智能企业总体架构.md`，11-25 草案）要各职能智能体通过工具接口（MCP）操作 ERP；Z1–Z6 已定（Eddie 12-04“按建议”，见 WenQuest docs/方案/问渠智能企业总体架构.md）；MCP 服务器已落地（41b，#174）
 
