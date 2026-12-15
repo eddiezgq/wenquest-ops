@@ -7,7 +7,8 @@ template - either
 - a link to the issued new version: a PFMEA or control plan version that revises an earlier one and was approved after
   the nonconformance was raised; for inspection frequency, such a control plan version or an incoming inspection plan
   version enabled after it; for error proofing, the work instruction and the CAM template, a controlled document
-  revision that took effect on or after the day the nonconformance was raised; or
+  revision that took effect on or after the day the nonconformance was raised; for the CAM template also a CAM
+  program version approved after it that replaced an earlier approved one (ADR-0043 43e); or
 - the reason it is not changed, signed by someone other than the person who wrote the reason.
 
 Checked by code when the 8D is completed (``problems``): the link exists and is new; the new control plan checks
@@ -28,7 +29,7 @@ LABELS = {"pfmea": "PFMEA", "control_plan": "Control plan", "error_proofing": "E
           "cam_template": "CAM process template"}
 REF_TYPES = {"pfmea": ("pfmea",), "control_plan": ("control_plan",),
              "inspection_frequency": ("control_plan", "iqc_plan"), "error_proofing": ("document",),
-             "work_instruction": ("document",), "cam_template": ("document",)}
+             "work_instruction": ("document",), "cam_template": ("document", "cam_program")}
 
 
 class WritebackError(ValueError):
@@ -55,6 +56,17 @@ def _find(conn, ref_type: str, ref: str, version) -> tuple[int, str]:
     v = str(version or "").strip()
     if not ref or not v:
         raise WritebackError(say("give the document and its version"))
+    if ref_type == "cam_program":           # ADR-0043 43e: "ITEM/PROGRAM_NO" and the start of the new hash
+        item, _, no = ref.partition("/")
+        h = v.lower()
+        if not item.strip() or not no.strip() or len(h) < 8 or not all(ch in "0123456789abcdef" for ch in h):
+            raise WritebackError(say("a CAM program is item/program number, and at least 8 characters of its hash"))
+        rows = conn.execute("select id, program_sha256 from cam_programs where item_code = %s and program_no = %s "
+                            "and program_sha256 like %s", (item.strip(), no.strip(), h + "%")).fetchall()
+        label = f"{item.strip()}/{no.strip()} {h[:16]}"
+        if len(rows) != 1:
+            raise WritebackError(say("{label} is not found", label=label))
+        return rows[0]["id"], label
     if ref_type in ("pfmea", "control_plan", "iqc_plan"):
         try:
             n = int(v.lstrip("vV"))
@@ -201,7 +213,25 @@ def _doc_check(conn, rid: int, since) -> str:
     return ""
 
 
-CHECKS = {"control_plan": _cp_check, "pfmea": _fmea_check, "iqc_plan": _iqc_check, "document": _doc_check}
+def _cam_check(conn, rid: int, since) -> str:
+    """A CAM program version approved after the nonconformance was raised that replaced an earlier approved one."""
+    p = conn.execute("select * from cam_programs where id = %s", (rid,)).fetchone()
+    if p is None:
+        return say("the linked version is gone")
+    label = f"{p['item_code']}/{p['program_no']} {p['program_sha256'][:16]}"
+    if p["status"] not in ("approved", "superseded") or p["decided_at"] is None:
+        return say("{label} is not approved", label=label)
+    if p["decided_at"] < since:
+        return say("{label} was approved before the nonconformance was raised", label=label)
+    if conn.execute("select 1 from cam_programs where item_code = %s and program_no = %s and id <> %s and "
+                    "status in ('approved', 'superseded') and decided_at < %s",
+                    (p["item_code"], p["program_no"], rid, p["decided_at"])).fetchone() is None:
+        return say("{label} is a first version, not a revision", label=label)
+    return ""
+
+
+CHECKS = {"control_plan": _cp_check, "pfmea": _fmea_check, "iqc_plan": _iqc_check, "document": _doc_check,
+          "cam_program": _cam_check}
 
 
 def view(conn, ncr_id: int) -> list[dict]:

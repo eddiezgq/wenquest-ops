@@ -25,6 +25,7 @@ from psycopg.types.json import Jsonb
 
 from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import calibration as CAL
+from wqops.hub.quality import cam_programs as CP
 from wqops.hub.quality import char_lists as CL
 from wqops.hub.quality import char_rules as R
 from wqops.hub.quality import records as Q
@@ -241,7 +242,10 @@ def view(conn, fid: int, today: dt.date) -> dict:
                 "select id, name, status from ncr_records where id = %s", (r["ncr_id"],)).fetchone()),
             "ncr_proposal": ncr_proposal(conn, r, form3) if r["status"] == "signed" and r["outcome"] == "fail"
             and not r.get("ncr_id") else None,
-            "signatures": Q.signatures(conn, "fai", fid)}
+            "signatures": Q.signatures(conn, "fai", fid),
+            # ADR-0043 43e: approved CAM programs and their checks at the machine; frozen with the signature
+            "cam_evidence": (CP.evidence(conn, r["part_code"]) if r["status"] == "draft"
+                             else r.get("cam_evidence") or [])}
 
 
 def sign(conn, user: dict, fid: int, password: str, *, today: dt.date) -> dict:
@@ -257,17 +261,33 @@ def sign(conn, user: dict, fid: int, password: str, *, today: dt.date) -> dict:
     outcome = "fail" if v["counts"]["fail"] else "pass"
     results = {x["no"]: {**r["results"][x["no"]], "judged": x["judged"], "why": x["why"]} for x in v["form3"]}
     body = {"name": r["name"], "form1": v["form1"], "form2": r["form2"], "results": results, "outcome": outcome}
+    cam = CP.evidence(conn, r["part_code"])
+    if cam:                                 # only then: reports without CAM keep the fingerprint they always had
+        body["cam_evidence"] = cam
     fp = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
     with conn.transaction():
         row = conn.execute("update fai_reports set status = 'signed', outcome = %s, results = %s, fingerprint = %s, "
-                           "signed_by = %s, signed_at = now() where id = %s and status = 'draft' and updated_at = %s "
-                           "returning *", (outcome, Jsonb(results), fp, user["email"], fid, r["updated_at"])
+                           "signed_by = %s, signed_at = now(), cam_evidence = %s where id = %s and status = 'draft' "
+                           "and updated_at = %s returning *", (outcome, Jsonb(results), fp, user["email"],
+                                                               Jsonb(cam) if cam else None, fid, r["updated_at"])
                            ).fetchone()
         if row is None:
             raise FaiError(say("the report changed meanwhile: open it again"))
         Q._sign(conn, user, say("First article report signed"), "fai", fid, r["name"])
         CL.log(conn, "fai", fid, user["email"], "signed", outcome)
     return row
+
+
+CAM_COLS = ("Program / 程序", "Op / 工序", "SHA-256", "CAM", "Simulation / 仿真指纹", "Approved / 批准",
+            "Check at the machine / 上机核对")
+
+
+def _cam_rows(v: dict) -> list[list[str]]:
+    word = {"pass": "pass 一致", "fail": "fail 不一致", "unknown": "unknown 未知"}
+    return [[e["program_no"], e["operation"], e["program_sha256"][:16], e["cam_version"], e["fingerprint"][:16],
+             f"{e['approved_by']} {e['approved_at'][:10]}",
+             "none 未核对" if not e["check"] else f"{word[e['check']['result']]} {e['check']['machine']} "
+             f"{e['check']['at'][:10]}"] for e in v["cam_evidence"]]
 
 
 def ncr_proposal(conn, r: dict, form3: list[dict]) -> dict:
@@ -363,6 +383,12 @@ def to_excel(v: dict) -> bytes:
         for row in v["form2"].get(part, []):
             w2.append([row.get(f, "") for f in fields])
         w2.append([])
+    if v["cam_evidence"]:
+        w2.append(["CAM programs / 数控程序（ADR-0043）"])
+        w2.cell(w2.max_row, 1).font = Font(bold=True)
+        w2.append(list(CAM_COLS))
+        for row in _cam_rows(v):
+            w2.append(row)
     w3 = wb.create_sheet("Form 3 Characteristics")
     w3.append(["No / 编号", "Requirement / 要求", "CC/SC", "Result / 实测", "Equipment / 量具", "Judged / 判定",
                "Why / 说明"])
@@ -413,6 +439,9 @@ def to_pdf(v: dict) -> bytes:
         if len(rows) == 1:
             rows.append(["—"] * len(fields))
         story += [table(rows, [260 / len(fields)] * len(fields)), Spacer(1, 4 * mm)]
+    if v["cam_evidence"]:
+        story += [Paragraph("CAM programs / 数控程序", cell),
+                  table([list(CAM_COLS), *_cam_rows(v)], [22, 18, 52, 24, 40, 40, 64]), Spacer(1, 4 * mm)]
     story += [PageBreak(), Paragraph(f"{v['name']} — Form 3 Characteristics / 表 3 特性", title)]
     word = {"pass": "Pass 合格", "fail": "Fail 不合格", "unknown": "Unknown 未知"}
     rows = [["No 编号", "Requirement 要求", "CC/SC", "Result 实测", "Equipment 量具", "Judged 判定", "Why 说明"]]

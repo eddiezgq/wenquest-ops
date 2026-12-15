@@ -3059,5 +3059,14 @@
  "Note (why, if rejected)": "备注（不采用时写原因）",
  "Confirm results": "确认采用",
  "Reject results": "不采用",
- "on-machine probe": "在机测量"
+ "on-machine probe": "在机测量",
+ "hash (first 8+)": "哈希（前 8 位以上）",
+ "and from 问渠 CAM: operations, machines, tools": "再从问渠 CAM 取工序、设备、刀具",
+ "CAM programs (process verification)": "数控程序（工艺验证）",
+ "The approved programs now; kept as they are when the report is signed.": "当前批准的程序；签字时按当时的样子固定下来。",
+ "As they were when the report was signed.": "报告签字时的样子。",
+ "Simulation fingerprint": "仿真指纹",
+ "not checked yet": "尚未上机核对",
+ "CAM program": "数控程序",
+ "item/program no.": "零件号/程序号"
 }

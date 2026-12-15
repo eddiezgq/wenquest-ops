@@ -4147,5 +4147,13 @@
  "measured_at is a date and time (ISO 8601)": "measured_at 要写成日期时间（ISO 8601）",
  "these results were already decided": "这组结果已经处理过了",
  "probe {id}": "在机测量 {id}",
- "the source is incoming, production or machine": "来源须为来料、生产或在机测量"
+ "the source is incoming, production or machine": "来源须为来料、生产或在机测量",
+ "问渠 CAM has sent no operations table for {item}": "问渠 CAM 还没有发来 {item} 的工序对应表",
+ "{n} rows drafted from the flow chart, PFMEA, inspection spec and CAM operations": "从流程图、PFMEA、检验规程和问渠 CAM 工序表起草了 {n} 行",
+ "program {no} same as the approved version": "程序 {no} 与批准版一致",
+ "{label} is not approved": "{label} 未经批准",
+ "{label} was approved before the nonconformance was raised": "{label} 在不合格发生之前就已批准",
+ "{label} is a first version, not a revision": "{label} 是第一版，不是改版",
+ "a CAM program is item/program number, and at least 8 characters of its hash": "数控程序写成“零件号/程序号”，版本填哈希的前至少 8 位",
+ "CAM program": "数控程序"
 }

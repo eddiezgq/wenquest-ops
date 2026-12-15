@@ -13,7 +13,7 @@ const v = ref(null)
 const error = ref('')
 const status = ref('current')
 const show = ref(false)
-const f = ref({ title: '', item_code: '', phase: 'production', flow_chart: '', spec_id: '', owner: '' })
+const f = ref({ title: '', item_code: '', phase: 'production', flow_chart: '', spec_id: '', cam_operations: false, owner: '' })
 const ST = { draft: 'gray', approved: 'green', superseded: 'gray', withdrawn: 'gray' }
 const PHASE = { prototype: 'Prototype', pre_launch: 'Pre-launch', production: 'Mass production' }
 
@@ -37,6 +37,7 @@ async function create() {
     <label class="wq-field">{{ t('Draft rows from the flow chart') }}<select v-model="f.flow_chart" class="wq-select"><option value="" /><option v-for="c in v?.options.flow_charts" :key="c.name" :value="c.name">{{ c.name }} {{ c.title }}</option></select></label>
     <label class="wq-field">{{ t('and from the inspection spec') }}<select v-model="f.spec_id" class="wq-select"><option value="" /><option v-for="s in v?.options.specs" :key="s.id" :value="s.id">{{ s.part_code }} v{{ s.version }}</option></select></label>
     <label class="wq-field">{{ t('Item code') }}<input v-model="f.item_code" class="wq-input" :placeholder="t('taken from the spec if empty')"></label>
+    <label class="flex items-center gap-2 self-end text-base"><input v-model="f.cam_operations" type="checkbox">{{ t('and from 问渠 CAM: operations, machines, tools') }}</label>
     <label class="wq-field">{{ t('Owner') }}<select v-model="f.owner" class="wq-select"><option value="" /><option v-for="p in v?.people" :key="p">{{ p }}</option></select></label>
     <div class="self-end"><Button type="submit" variant="solid" :label="t('Start')" :disabled="!f.title.trim()" /></div>
   </form>

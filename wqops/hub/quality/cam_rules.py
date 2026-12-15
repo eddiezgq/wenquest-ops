@@ -49,7 +49,8 @@ def check(approved_sha256: str | None, read_sha256: str | None) -> tuple[str, st
 OPS_FORMAT = "wqo-cam-operations/1"
 
 
-def _op_key(op: str) -> tuple:
+def op_order(op: str) -> tuple:
+    """Operations by number: 20 before 100; names without a number after them."""
     return (0, int(op), op) if op.isdigit() else (1, 0, op)
 
 
@@ -57,7 +58,7 @@ def map_chars(operations: list[dict], characteristics: list[dict]) -> list[dict]
     """``operations``: [{operation, steps: [{step, tool, features}]}] in any order; ``characteristics``:
     [{no, features}]. Per characteristic: the steps that machine it, the finishing operation and its tools, a status:
     ``mapped``, ``no_features`` or ``no_step``."""
-    ops = sorted(operations, key=lambda o: _op_key(o["operation"]))
+    ops = sorted(operations, key=lambda o: op_order(o["operation"]))
     out = []
     for c in characteristics:
         feats = list(dict.fromkeys(c.get("features") or []))
