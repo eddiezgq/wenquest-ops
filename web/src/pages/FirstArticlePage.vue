@@ -128,6 +128,15 @@ const addRow = (part) => f2.value[part].push(Object.fromEntries(F2[part].map((k)
     </section>
 
     <!-- form 3 -->
+    <section v-if="v.cam_evidence?.length" data-help="fai-cam" class="wq-panel mb-5 overflow-x-auto p-5">
+      <h2 class="mb-1 text-lg font-semibold">{{ t('CAM programs (process verification)') }}</h2>
+      <p class="mb-3 text-sm text-ink-gray-6">{{ v.status === 'draft' ? t('The approved programs now; kept as they are when the report is signed.') : t('As they were when the report was signed.') }}</p>
+      <table class="wq-table text-sm"><thead><tr><th>{{ t('Program number') }}</th><th>{{ t('Shop operation') }}</th><th>SHA-256</th><th>{{ t('Simulation fingerprint') }}</th><th>{{ t('Approver') }}</th><th>{{ t('Check at the machine') }}</th></tr></thead>
+        <tbody><tr v-for="e in v.cam_evidence" :key="e.program_no">
+          <td class="font-mono">{{ e.program_no }}</td><td>{{ e.operation }}</td><td class="font-mono">{{ e.program_sha256.slice(0, 16) }}</td>
+          <td class="font-mono">{{ e.fingerprint ? e.fingerprint.slice(0, 16) : '—' }}</td><td>{{ e.approved_by }}</td>
+          <td>{{ !e.check ? t('not checked yet') : { pass: t('Run'), fail: t('Do not run'), unknown: t('Unknown') }[e.check.result] + ' · ' + e.check.machine }}</td></tr></tbody></table>
+    </section>
     <section data-help="fai-form3" class="wq-panel mb-5 overflow-x-auto p-5">
       <h2 class="mb-3 text-lg font-semibold">{{ t('Form 3: characteristics') }}</h2>
       <table class="wq-table text-sm"><thead><tr><th>{{ t('No.') }}</th><th>{{ t('Requirement') }}</th><th>{{ t('CC / SC') }}</th><th>{{ t('Method') }}</th><th>{{ t('Result') }}</th><th>{{ t('Equipment') }}</th><th>{{ t('Judged') }}</th></tr></thead>

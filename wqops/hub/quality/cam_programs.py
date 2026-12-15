@@ -259,3 +259,20 @@ def of_lot(conn, item: str, lot: str) -> list[dict]:
         "group by w.item_code, w.operation, w.program_sha256 order by min(w.id)", (item.strip(), lot.strip())
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def evidence(conn, item: str) -> list[dict]:
+    """CAM evidence for a first article report (ADR-0043 43e): each approved program of the item, its simulation
+    fingerprint and CAM version, who approved it, and the latest check at the machine (or none)."""
+    out = []
+    for p in conn.execute("select * from cam_programs where item_code = %s and status = 'approved' "
+                          "order by program_no", ((item or "").strip(),)).fetchall():
+        ck = conn.execute("select result, machine, at from cam_program_checks where program_id = %s "
+                          "order by id desc limit 1", (p["id"],)).fetchone()
+        out.append({"program_no": p["program_no"], "operation": p["operation"], "program_sha256": p["program_sha256"],
+                    "drawing_rev": p["drawing_rev"], "cam_version": p["cam_version"], "post": p["post"],
+                    "fingerprint": p["fingerprint"], "approved_by": p["decided_by"],
+                    "approved_at": p["decided_at"].isoformat(),
+                    "check": None if ck is None else {"result": ck["result"], "machine": ck["machine"],
+                                                      "at": ck["at"].isoformat()}})
+    return out

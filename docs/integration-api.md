@@ -216,6 +216,52 @@ features, or whose features no step machines, stays *not tied* — never guessed
 item's accepted characteristic list. Answer (201): `table_id`, `duplicate`, the tie per characteristic, `counts`,
 `list_check`. The latest table of an item is the one used (characteristic list page, SPC charts); every table is kept.
 
+### 问渠 CAM: offset proposals and first pieces after a change (ADR-0043 43c)
+
+All with the scope `cam:send`.
+
+- `GET /api/integration/v1/measurements?item=HSG-LS-U&characteristic=3` — the recorded production measurements
+  of a characteristic (`values`: record, date, value, min, max) for CAM to base a proposal on.
+- `POST /api/integration/v1/offsets` with
+
+  ```json
+  {"format": "wqo-cam-offset/1", "item_code": "HSG-LS-U", "operation": "1050", "machine": "VMC-01", "tool": "T15",
+   "register": "D15", "axis": "radius", "delta_mm": -0.004, "characteristic": "3",
+   "basis": ["vmc01-000231", "vmc01-000232"], "drafted_by": "rule", "reason": "...",
+   "checks": [{"no": 1, "result": "pass", "text": "..."}, ...]}
+  ```
+
+  `checks` are the six checks of freecad-ai-parts ADR-0163 §6, each `pass`, `fail` or `unknown`; a check not sent
+  is unknown. The proposal waits for a person: a failed check cannot be approved; with an unknown one the approver
+  says why. `drafted_by` is `rule`, `ai` or `person`.
+- `GET /api/integration/v1/offsets?machine_id=VMC-01` — approved proposals not yet put on the machine. A pending
+  proposal is never listed.
+- `POST /api/integration/v1/offsets/{id}/applied` with `{"record_id": "vmc01-000240"}` — CAM put it on the machine and
+  names the `cam-record/1` it wrote; only an approved proposal, once (409 otherwise).
+- `POST /api/integration/v1/first-piece` with `item_code`, `operation`, `machine`, `kind` (`tool_change`,
+  `program_change`, `fixture_change`), `detail`. Until quality records a passing first piece, work reports with good
+  parts for that item and operation on that machine (or with no machine given) are refused. A work report naming a
+  different approved program than the last one for the same item, operation and machine opens a `program_change` by
+  itself.
+
+### On-machine probe results (ADR-0043 43d)
+
+`POST /api/integration/v1/probe-results` (scope `cam:send`) with
+
+```json
+{"format": "wqo-probe-results/1", "item_code": "HSG-LS-U", "operation": "1050", "machine": "VMC-01", "lot_no": "P-8",
+ "part_serial": "", "program_sha256": "<optional>", "measured_at": "2026-12-14T10:00:00+00:00",
+ "results": [{"characteristic": "3", "value": 12.009, "unit": "mm", "U_mm": 0.002}],
+ "raw": "#100=12.0090\n"}
+```
+
+`characteristic` is the balloon number on the accepted characteristic list; values in mm; `U_mm` is the probe's
+expanded uncertainty (optional); `raw` is what the control wrote, kept as sent. Each value is judged by code: with
+`U_mm`, per ISO 14253-1 (pass only inside the limits by U, fail only outside by U, in between unknown); without it,
+on the limits (said so); not on the list or no limits → unknown. The results wait under *CAM programs → on-machine
+probe results to confirm*; only confirmed ones count — on SPC charts (source `machine`) and in the values
+`GET /api/integration/v1/measurements` gives CAM.
+
 ## Chapter 5. Curves and process parameters (ADR-0042 42e)
 
 ### POST /api/integration/v1/process-data (`process:send`)

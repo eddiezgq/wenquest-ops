@@ -195,7 +195,7 @@ def test_control_charts_of_the_hubs_readings(world):  # noqa: F811
     pr = ME.spc_for(w, "production", "WIDGET-A", "Shaft diameter")
     assert pr["chart"]["kind"] == "i_mr" and pr["values"] == 3 and pr["capability"] is None
     assert pr["capability_note"].startswith("unknown")                # three equal values: no spread
-    with pytest.raises(ME.MeasurementError, match="incoming or production"):
+    with pytest.raises(ME.MeasurementError, match="incoming, production or machine"):
         ME.spc_for(w, "erp", "BOLT-B", "Length")
 
 

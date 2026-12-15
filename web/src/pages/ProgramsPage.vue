@@ -27,7 +27,48 @@ const load = () => act(async () => {
   home.value = await api('/api/quality/programs')
   opsItems.value = (await api('/api/quality/cam-operations')).items
   if (opsItems.value.length && !opsItem.value) { opsItem.value = opsItems.value[0].item_code; await loadOps() }
+  await loadLoop()
 })
+// ADR-0043 43c: first pieces waiting after a change, and offset proposals from 问渠 CAM
+const fps = ref(null)
+const offs = ref(null)
+const fpNote = ref({})
+const fpNew = ref({ item_code: '', operation: '', machine: '', kind: 'tool_change', detail: '' })
+async function loadLoop() {
+  fps.value = await api('/api/quality/first-piece')
+  offs.value = await api('/api/quality/offsets')
+  probes.value = await api('/api/quality/probe')
+}
+// ADR-0043 43d: on-machine probe results wait for a person
+const probes = ref(null)
+const prNote = ref({})
+const prDecide = (r, confirm) => act(async () => {
+  await api(`/api/quality/probe/${r.id}/decide`, { method: 'POST', body: { confirm, note: prNote.value[r.id] || '' } })
+  await loadLoop()
+})
+const verdictWord = (v) => ({ pass: t('pass'), fail: t('fail'), unknown: t('unknown') })[v]
+const fpResult = (f, result) => act(async () => {
+  await api(`/api/quality/first-piece/${f.id}/result`, { method: 'POST', body: { result, note: fpNote.value[f.id] || '' } })
+  fpNote.value[f.id] = ''
+  await loadLoop()
+})
+const fpOpen = () => act(async () => {
+  await api('/api/quality/first-piece', { method: 'POST', body: fpNew.value })
+  fpNew.value = { item_code: '', operation: '', machine: '', kind: 'tool_change', detail: '' }
+  await loadLoop()
+})
+const offApprove = (o) => act(async () => {
+  await api(`/api/quality/offsets/${o.id}/approve`, { method: 'POST', body: { password: pw.value['o' + o.id] || '', note: note.value['o' + o.id] || '' } })
+  pw.value['o' + o.id] = ''
+  await loadLoop()
+})
+const offReject = (o) => act(async () => {
+  await api(`/api/quality/offsets/${o.id}/reject`, { method: 'POST', body: { note: note.value['o' + o.id] || '' } })
+  await loadLoop()
+})
+const kindWord = (k) => ({ tool_change: t('tool change'), program_change: t('program change'), fixture_change: t('fixture change') })[k]
+const offWord = (s) => ({ pending: t('Waiting'), approved: t('Approved, not yet on the machine'), applied: t('On the machine'), rejected: t('Sent back') })[s]
+const checkTheme = { pass: 'green', fail: 'red', unknown: 'amber' }
 // ADR-0043 43b: which operation and tool make each characteristic, from 问渠 CAM
 const opsItems = ref([])
 const opsItem = ref('')
@@ -137,6 +178,75 @@ const statusWord = (s) => ({ pending: t('Waiting'), approved: t('Approved'), rej
     <label class="wq-field">{{ t('Program text') }}<textarea v-model="up.text" rows="6" class="wq-input font-mono text-sm" required /></label>
     <Button type="submit" :label="t('Add for approval')" :disabled="busy" />
   </form>
+
+  <section data-help="first-pieces" class="mb-5 max-w-3xl">
+    <h2 class="wq-h2">{{ t('First pieces to check') }}</h2>
+    <p class="mb-2 text-sm text-ink-gray-6">{{ t('After a tool, program or fixture change, good parts for that operation and machine cannot be reported until a first piece passes.') }}</p>
+    <ul class="wq-panel divide-y divide-outline-gray-1 text-sm">
+      <li v-for="f in fps?.first_pieces || []" :key="f.id" class="grid gap-2 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2"><Badge theme="amber" :label="kindWord(f.kind)" />
+          <span class="font-mono">{{ f.item_code }}</span><span>{{ t('Op {op}', { op: f.operation || '—' }) }}</span><span>{{ f.machine || '—' }}</span>
+          <span class="text-ink-gray-6">{{ f.detail }}</span><span class="ms-auto text-ink-gray-5">{{ ago(f.at) }} · {{ f.source }}</span></div>
+        <div v-if="fps.can_edit" class="flex flex-wrap items-center gap-2">
+          <input v-model="fpNote[f.id]" class="wq-input h-7 w-64 text-sm" :placeholder="t('Measured, or what was wrong')">
+          <Button size="sm" variant="solid" :label="t('First piece passed')" :disabled="busy" @click="fpResult(f, 'pass')" />
+          <Button size="sm" :label="t('First piece failed')" :disabled="busy" @click="fpResult(f, 'fail')" /></div>
+      </li>
+      <li v-if="!(fps?.first_pieces || []).length" class="wq-muted px-4 py-3">{{ t('None waiting.') }}</li>
+    </ul>
+    <form v-if="fps?.can_report" class="mt-2 flex flex-wrap items-end gap-2 text-sm" @submit.prevent="fpOpen">
+      <label class="wq-field">{{ t('Item') }}<input v-model="fpNew.item_code" class="wq-input h-8 w-32 font-mono" required></label>
+      <label class="wq-field">{{ t('Shop operation') }}<input v-model="fpNew.operation" class="wq-input h-8 w-20"></label>
+      <label class="wq-field">{{ t('Machine') }}<input v-model="fpNew.machine" class="wq-input h-8 w-28"></label>
+      <label class="wq-field">{{ t('Change') }}<select v-model="fpNew.kind" class="wq-select h-8"><option value="tool_change">{{ t('tool change') }}</option><option value="program_change">{{ t('program change') }}</option><option value="fixture_change">{{ t('fixture change') }}</option></select></label>
+      <label class="wq-field">{{ t('Note') }}<input v-model="fpNew.detail" class="wq-input h-8 w-40"></label>
+      <Button type="submit" size="sm" :label="t('Ask for a first piece')" :disabled="busy" />
+    </form>
+  </section>
+
+  <section data-help="probe" class="mb-5 max-w-3xl">
+    <h2 class="wq-h2">{{ t('On-machine probe results to confirm') }}</h2>
+    <p class="mb-2 text-sm text-ink-gray-6">{{ t('Judged by code against the accepted characteristic list. They count (SPC, offsets) only once confirmed.') }}</p>
+    <ul class="wq-panel divide-y divide-outline-gray-1 text-sm">
+      <li v-for="r in probes?.results || []" :key="r.id" class="grid gap-2 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2"><span class="font-mono">{{ r.item_code }}</span><span>{{ t('Op {op}', { op: r.operation || '—' }) }}</span>
+          <span>{{ r.machine || '—' }}</span><span v-if="r.lot_no" class="font-mono">{{ r.lot_no }}</span>
+          <span class="ms-auto text-ink-gray-5">{{ ago(r.measured_at) }} · {{ r.source }}</span></div>
+        <table class="wq-table"><tbody><tr v-for="(x, i) in r.results" :key="i">
+          <td class="font-mono">#{{ x.characteristic }}</td><td>{{ x.description }}</td><td class="font-mono">{{ x.value }}{{ x.U_mm != null ? ' ± ' + x.U_mm : '' }}</td>
+          <td class="font-mono text-ink-gray-6">{{ x.lsl ?? '—' }} … {{ x.usl ?? '—' }}</td>
+          <td><Badge :theme="checkTheme[x.verdict]" :label="verdictWord(x.verdict)" :title="x.why_text" /></td></tr></tbody></table>
+        <div v-if="probes.can_edit" class="flex flex-wrap items-center gap-2">
+          <input v-model="prNote[r.id]" class="wq-input h-7 w-64 text-sm" :placeholder="t('Note (why, if rejected)')">
+          <Button size="sm" variant="solid" :label="t('Confirm results')" :disabled="busy" @click="prDecide(r, true)" />
+          <Button size="sm" :label="t('Reject results')" :disabled="busy" @click="prDecide(r, false)" /></div>
+      </li>
+      <li v-if="!(probes?.results || []).length" class="wq-muted px-4 py-3">{{ t('None waiting.') }}</li>
+    </ul>
+  </section>
+
+  <section data-help="offsets" class="mb-5 max-w-3xl">
+    <h2 class="wq-h2">{{ t('Offset proposals') }}</h2>
+    <p class="mb-2 text-sm text-ink-gray-6">{{ t('问渠 CAM proposes an offset from the measured values and runs six checks. It counts only once approved here; CAM then puts it on the machine and reports its record.') }}</p>
+    <ul class="wq-panel divide-y divide-outline-gray-1 text-sm">
+      <li v-for="o in offs?.offsets || []" :key="o.id" class="grid gap-2 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-mono">{{ o.machine }} {{ o.tool }} {{ o.register }} {{ o.axis }}</span>
+          <span class="font-mono font-semibold">{{ o.delta_mm > 0 ? '+' : '' }}{{ o.delta_mm }} mm</span>
+          <span class="text-ink-gray-6">{{ o.item_code }} {{ t('Op {op}', { op: o.operation || '—' }) }}{{ o.characteristic ? ' · #' + o.characteristic : '' }}</span>
+          <Badge :theme="{ pending: 'amber', approved: 'blue', applied: 'green', rejected: 'gray' }[o.status]" :label="offWord(o.status)" class="ms-auto" /></div>
+        <p v-if="o.reason" class="text-ink-gray-7">{{ o.reason }}<span v-if="o.drafted_by === 'ai' && o.status === 'pending'" class="ms-2 text-ink-amber-7">{{ t('(AI wrote this, not checked)') }}</span></p>
+        <div class="flex flex-wrap gap-1"><Badge v-for="c in o.checks" :key="c.no" :theme="checkTheme[c.result]" :label="t('Check {no}', { no: c.no })" :title="c.text" /></div>
+        <p v-if="o.decided_by" class="text-ink-gray-6">{{ o.decided_by }}{{ o.decision_note ? ': ' + o.decision_note : '' }}{{ o.applied_record ? ' · ' + t('machining record {id}', { id: o.applied_record }) : '' }}</p>
+        <div v-if="o.status === 'pending' && offs.can_edit" class="flex flex-wrap items-center gap-2">
+          <input v-model="note['o' + o.id]" class="wq-input h-7 w-56 text-sm" :placeholder="o.unknown.length ? t('Why approve with unknown checks') : t('Note')">
+          <input v-model="pw['o' + o.id]" type="password" class="wq-input h-7 w-36 text-sm" :placeholder="t('Your password')" autocomplete="current-password">
+          <Button size="sm" variant="solid" :label="t('Approve offset')" :disabled="busy || o.failed.length > 0" @click="offApprove(o)" />
+          <Button size="sm" :label="t('Send back')" :disabled="busy" @click="offReject(o)" /></div>
+      </li>
+      <li v-if="!(offs?.offsets || []).length" class="wq-muted px-4 py-3">{{ t('None.') }}</li>
+    </ul>
+  </section>
 
   <section data-help="cam-operations" class="mb-5 max-w-3xl">
     <h2 class="wq-h2">{{ t('Operations and tools per characteristic') }}</h2>

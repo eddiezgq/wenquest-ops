@@ -16,6 +16,8 @@ Plain code: no AI, no network (tests/test_isolation.py).
 
 from __future__ import annotations
 
+from wqops.hub.quality import cam_ops as CO
+from wqops.hub.quality import cam_rules as CAMR
 from wqops.hub.quality import char_lists as CL
 from wqops.hub.quality import char_rules as CR
 from wqops.hub.quality import control_plan_rules as R
@@ -131,6 +133,40 @@ def _spec_rows(conn, spec_id: int) -> tuple[list[dict], str]:
     return out, s["part_code"]
 
 
+def _cam_rows(conn, item: str) -> tuple[list[dict], int]:
+    """Rows from 问渠 CAM's operations table for the item (ADR-0043 43e): per machining operation, a process row for
+    its program when it has one, and a product row for each characteristic the operation finishes, with the machine
+    and the tools in the machine column; characteristics on the accepted list that are not tied come last, without
+    an operation, for a person to place. Method, frequency and reaction are left for a person."""
+    cur = CO.current(conn, item)
+    if cur is None:
+        raise PlanError(say("问渠 CAM has sent no operations table for {item}", item=item))
+    lst = conn.execute("select doc from char_lists where part_code = %s and status = 'accepted' "
+                       "order by accepted_at desc, id desc limit 1", (item,)).fetchone()
+    chars = {str(c["no"]): c for c in (lst["doc"].get("characteristics", []) if lst else [])}
+    general = ((lst["doc"].get("part") or {}).get("general_tolerance") if lst else None)
+    out = []
+    for op in sorted(cur["operations"], key=lambda o: CAMR.op_order(o["operation"])):
+        tied = [m for m in cur["characteristics"] if m["finish"] and m["finish"]["operation"] == op["operation"]]
+        base = {"op_code": op["operation"], "op_name": op["name"], "origin": "cam",
+                "machine": "; ".join(x for x in (op["machine"], ", ".join(op["tools"])) if x)}
+        if op["program_no"]:
+            out.append({**base, "char_kind": "process",
+                        "characteristic": say("program {no} same as the approved version", no=op["program_no"])})
+        for m in tied:
+            c = chars.get(m["no"])
+            out.append({**base, "char_no": m["no"], "char_kind": "product",
+                        "characteristic": (c or {}).get("description") or f"#{m['no']}",
+                        "spec": _spec_text(c, general) if c else ""})
+    placed = {r.get("char_no") for r in out}
+    for no, c in chars.items():
+        if no not in placed:
+            out.append({"char_no": no, "char_kind": "product", "origin": "cam",
+                        "characteristic": c.get("description") or _kind_word(c.get("kind")),
+                        "spec": _spec_text(c, general)})
+    return out, cur["table_id"]
+
+
 def _kind_word(kind) -> str:
     return str(kind or "").replace("_", " ")
 
@@ -151,10 +187,24 @@ def create(conn, email: str, data: dict) -> dict:
     if flow:
         got, fmea = _flow_rows(conn, flow)
         draft += got
+    spec_got: list[dict] = []
     if spec_id:
-        got, part = _spec_rows(conn, spec_id)
+        spec_got, part = _spec_rows(conn, spec_id)
         item = item or part
+    cam_table = None
+    if data.get("cam_operations"):
+        if not item:
+            raise PlanError(say("say which item the plan is for"))
+        got, cam_table = _cam_rows(conn, item)
+        by_no = {r["char_no"]: r for r in spec_got}       # the released spec fills what it knows into CAM's rows
+        for r in got:
+            sp = by_no.pop(r.get("char_no"), None) if r.get("char_no") else None
+            if sp:
+                r.update({k: sp[k] for k in ("special", "method", "gauge", "record") if sp.get(k)})
+                r["spec"] = r["spec"] or sp["spec"]
         draft += got
+        spec_got = list(by_no.values())
+    draft += spec_got
     if not item:
         raise PlanError(say("say which item the plan is for"))
     owner = _owner(conn, data.get("owner"))
@@ -162,13 +212,14 @@ def create(conn, email: str, data: dict) -> dict:
         conn.execute("select pg_advisory_xact_lock(hashtext('wqo-number:control_plans'))")
         n = conn.execute("select count(*) + 1 as n from control_plans where previous_id is null").fetchone()["n"]
         p = conn.execute("insert into control_plans (name, title, item_code, phase, flow_chart, fmea, spec_id, owner, "
-                         "editors, created_by) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
-                         (f"CP-{n:05d}", title[:300], item[:140], phase, flow, fmea, spec_id, owner, [email],
-                          email)).fetchone()
+                         "editors, created_by, cam_table_id) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                         "returning *", (f"CP-{n:05d}", title[:300], item[:140], phase, flow, fmea, spec_id, owner,
+                                         [email], email, cam_table)).fetchone()
         for i, r in enumerate(draft, 1):
             _insert(conn, p["id"], i, r)
         log(conn, p["id"], email, say("started"),
-            say("{n} rows drafted from the flow chart, PFMEA and inspection spec", n=len(draft)) if draft else title)
+            say("{n} rows drafted from the flow chart, PFMEA, inspection spec and CAM operations", n=len(draft))
+            if draft else title)
     return p
 
 

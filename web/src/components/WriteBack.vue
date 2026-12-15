@@ -12,8 +12,8 @@ const error = ref('')
 const f = ref({})
 const THEME = { ok: 'green', failed: 'red', missing: 'gray', to_confirm: 'amber' }
 const STATE = { ok: 'Done', failed: 'Check failed', missing: 'Not written', to_confirm: 'Waits for a signature' }
-const TYPE = { pfmea: 'PFMEA', control_plan: 'Control plan', iqc_plan: 'Incoming inspection plan', document: 'Controlled document' }
-const HINT = { pfmea: 'e.g. PFMEA-00001', control_plan: 'e.g. CP-00001', iqc_plan: 'item code', document: 'document number' }
+const TYPE = { pfmea: 'PFMEA', control_plan: 'Control plan', iqc_plan: 'Incoming inspection plan', document: 'Controlled document', cam_program: 'CAM program' }
+const HINT = { pfmea: 'e.g. PFMEA-00001', control_plan: 'e.g. CP-00001', iqc_plan: 'item code', document: 'document number', cam_program: 'item/program no.' }
 
 const form = (x) => (f.value[x.kind] ||= { mode: x.reason ? 'reason' : 'link', ref_type: x.ref_type || x.ref_types[0], ref: '', version: '', reason: x.reason || '', password: '' })
 async function act(fn) { error.value = ''; try { v.value = await fn() } catch (e) { error.value = e.message } }
@@ -48,7 +48,7 @@ const open = () => v.value && v.value.can_edit && !v.value.complete
           <template v-if="form(x).mode === 'link'">
             <select v-if="x.ref_types.length > 1" v-model="form(x).ref_type" class="wq-select w-48"><option v-for="rt in x.ref_types" :key="rt" :value="rt">{{ t(TYPE[rt]) }}</option></select>
             <input v-model="form(x).ref" class="wq-input w-40 font-mono" :placeholder="t(HINT[form(x).ref_type])">
-            <input v-model="form(x).version" class="wq-input w-24" :placeholder="form(x).ref_type === 'document' ? t('revision') : t('version')">
+            <input v-model="form(x).version" class="wq-input w-24" :placeholder="form(x).ref_type === 'document' ? t('revision') : form(x).ref_type === 'cam_program' ? t('hash (first 8+)') : t('version')">
           </template>
           <input v-else v-model="form(x).reason" class="wq-input w-80" :placeholder="t('why it is not changed')">
           <Button :label="t('Save')" @click="save(x)" />
