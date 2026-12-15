@@ -3053,5 +3053,11 @@
  "Check {no}": "检查 {no}",
  "machining record {id}": "加工记录 {id}",
  "Why approve with unknown checks": "有未知项仍批准的理由",
- "Approve offset": "批准刀补"
+ "Approve offset": "批准刀补",
+ "On-machine probe results to confirm": "待确认的在机测量结果",
+ "Judged by code against the accepted characteristic list. They count (SPC, offsets) only once confirmed.": "由代码按已接受的特性清单判定。确认后才计入（SPC、刀补）。",
+ "Note (why, if rejected)": "备注（不采用时写原因）",
+ "Confirm results": "确认采用",
+ "Reject results": "不采用",
+ "on-machine probe": "在机测量"
 }

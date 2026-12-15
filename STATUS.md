@@ -12,13 +12,13 @@
 组合软件施工（Eddie 12-12 09:57“这些都批准了。你来做”，由问渠 CAD 窗口做；0035–0037 一并接受）。第 1 项打包完成：#151 选模块、质量单独运行（自带主数据）；#152 Windows 检查与引导；#153 每晚备份、按日期恢复、升级失败自动回滚；#154 组合包清单与手动发布工作流（**没发包**，等 Eddie 说）。第 2 项 38a：特性清单格式与 QIF 对应表（`docs/characteristics.md`）、Excel / QIF 导入、检验规程签字发布、“特性清单”页；38b 首件检验报告三张表、代码判定、签字冻结、PDF / Excel 导出。开发阶段：试点企业暂停。
 
 ## 下一步
-第 2 期九项本仓库部分全部合并（#151–#182）。12-14：38c 问渠 CAD 收发特性清单 #182（CAD 一侧在 wenquest-cad 分支 38c-quality-chars）；43a 程序受控、批次记程序、上机核对 #183（手改一个 F 核对不过）；43b 特性对工序与刀、SPC 指向刀具 #184（机壳上件 9 项对上、4 项未对上，与手数一致）；43c 刀补提议人批才生效、换刀 / 换程序 / 换夹具触发首件（分支 p2/cam-offsets）。接着做 43d、43e 本仓库部分（在机测量结果回收、控制计划起底与首件证据）。QuickBooks 真实沙箱联调要企业的 Intuit 应用密钥。
+第 2 期九项本仓库部分全部合并（#151–#182）。12-14：38c 问渠 CAD 收发特性清单 #182（CAD 一侧在 wenquest-cad 分支 38c-quality-chars）；43a 程序受控、批次记程序、上机核对 #183（手改一个 F 核对不过）；43b 特性对工序与刀、SPC 指向刀具 #184（机壳上件 9 项对上、4 项未对上，与手数一致）；43c 刀补提议人批才生效、换刀 / 换程序 / 换夹具触发首件（分支 p2/cam-offsets）；43d 在机测量结果代码判定、人确认后计入 SPC（分支 p2/probe）。接着做 43e（控制计划起底、8D 回写到工艺、首件证据）。QuickBooks 真实沙箱联调要企业的 Intuit 应用密钥。
 
 ## 卡点
 - 无。（12-14 Eddie 定 NCR、CAPA 不迁到通用表单引擎，乙案，已记入 ADR-0040）
 
 ## 跨仓库需求
-- → freecad-ai-parts：放行程序按 `wqo-cam-program/1` 推 `POST /api/integration/v1/programs`；工序—刀具—面对应表按 `wqo-cam-operations/1` 推 `POST /api/integration/v1/operations`；刀补提议 `wqo-cam-offset/1`、换刀等事件 `first-piece`（令牌范围 cam:send，docs/integration-api.md 第 4 章，12-14 已就绪）；加工记录、工序—刀具—面对应表、收实测出补偿提议、测头测量程序（43a–43d）；外购件可推 `POST /api/integration/v1/parts`（原样发零件记录，令牌范围 parts:send，docs/integration-api.md 第 4 章）
+- → freecad-ai-parts：放行程序按 `wqo-cam-program/1` 推 `POST /api/integration/v1/programs`；工序—刀具—面对应表按 `wqo-cam-operations/1` 推 `POST /api/integration/v1/operations`；刀补提议 `wqo-cam-offset/1`、换刀等事件 `first-piece`、在机测量 `wqo-probe-results/1`（令牌范围 cam:send，docs/integration-api.md 第 4 章，12-14 已就绪）；加工记录、工序—刀具—面对应表、收实测出补偿提议、测头测量程序（43a–43d）；外购件可推 `POST /api/integration/v1/parts`（原样发零件记录，令牌范围 parts:send，docs/integration-api.md 第 4 章）
 - → WenQuest：学习平台课程完成后调 `POST /api/integration/v1/training`（令牌范围 training:send，同上第 4 章）
 - → wenquest-cad：38c 已做（12-14，分支 38c-quality-chars），本仓库收件与回取接口已合（#182）
 - ← WenQuest：《问渠智能企业总体架构》（`docs/方案/问渠智能企业总体架构.md`，11-25 草案）要各职能智能体通过工具接口（MCP）操作 ERP；Z1–Z6 已定（Eddie 12-04“按建议”，见 WenQuest docs/方案/问渠智能企业总体架构.md）；MCP 服务器已落地（41b，#174）

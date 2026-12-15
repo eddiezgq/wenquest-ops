@@ -37,7 +37,16 @@ const fpNew = ref({ item_code: '', operation: '', machine: '', kind: 'tool_chang
 async function loadLoop() {
   fps.value = await api('/api/quality/first-piece')
   offs.value = await api('/api/quality/offsets')
+  probes.value = await api('/api/quality/probe')
 }
+// ADR-0043 43d: on-machine probe results wait for a person
+const probes = ref(null)
+const prNote = ref({})
+const prDecide = (r, confirm) => act(async () => {
+  await api(`/api/quality/probe/${r.id}/decide`, { method: 'POST', body: { confirm, note: prNote.value[r.id] || '' } })
+  await loadLoop()
+})
+const verdictWord = (v) => ({ pass: t('pass'), fail: t('fail'), unknown: t('unknown') })[v]
 const fpResult = (f, result) => act(async () => {
   await api(`/api/quality/first-piece/${f.id}/result`, { method: 'POST', body: { result, note: fpNote.value[f.id] || '' } })
   fpNote.value[f.id] = ''
@@ -193,6 +202,27 @@ const statusWord = (s) => ({ pending: t('Waiting'), approved: t('Approved'), rej
       <label class="wq-field">{{ t('Note') }}<input v-model="fpNew.detail" class="wq-input h-8 w-40"></label>
       <Button type="submit" size="sm" :label="t('Ask for a first piece')" :disabled="busy" />
     </form>
+  </section>
+
+  <section data-help="probe" class="mb-5 max-w-3xl">
+    <h2 class="wq-h2">{{ t('On-machine probe results to confirm') }}</h2>
+    <p class="mb-2 text-sm text-ink-gray-6">{{ t('Judged by code against the accepted characteristic list. They count (SPC, offsets) only once confirmed.') }}</p>
+    <ul class="wq-panel divide-y divide-outline-gray-1 text-sm">
+      <li v-for="r in probes?.results || []" :key="r.id" class="grid gap-2 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-2"><span class="font-mono">{{ r.item_code }}</span><span>{{ t('Op {op}', { op: r.operation || '—' }) }}</span>
+          <span>{{ r.machine || '—' }}</span><span v-if="r.lot_no" class="font-mono">{{ r.lot_no }}</span>
+          <span class="ms-auto text-ink-gray-5">{{ ago(r.measured_at) }} · {{ r.source }}</span></div>
+        <table class="wq-table"><tbody><tr v-for="(x, i) in r.results" :key="i">
+          <td class="font-mono">#{{ x.characteristic }}</td><td>{{ x.description }}</td><td class="font-mono">{{ x.value }}{{ x.U_mm != null ? ' ± ' + x.U_mm : '' }}</td>
+          <td class="font-mono text-ink-gray-6">{{ x.lsl ?? '—' }} … {{ x.usl ?? '—' }}</td>
+          <td><Badge :theme="checkTheme[x.verdict]" :label="verdictWord(x.verdict)" :title="x.why_text" /></td></tr></tbody></table>
+        <div v-if="probes.can_edit" class="flex flex-wrap items-center gap-2">
+          <input v-model="prNote[r.id]" class="wq-input h-7 w-64 text-sm" :placeholder="t('Note (why, if rejected)')">
+          <Button size="sm" variant="solid" :label="t('Confirm results')" :disabled="busy" @click="prDecide(r, true)" />
+          <Button size="sm" :label="t('Reject results')" :disabled="busy" @click="prDecide(r, false)" /></div>
+      </li>
+      <li v-if="!(probes?.results || []).length" class="wq-muted px-4 py-3">{{ t('None waiting.') }}</li>
+    </ul>
   </section>
 
   <section data-help="offsets" class="mb-5 max-w-3xl">

@@ -331,6 +331,18 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                 raise IG.IntegrationError(str(exc)) from exc
         return await machine(request, "cam:send", c, go, ok=201)
 
+    @app.post("/api/integration/v1/probe-results", status_code=201)
+    async def probe_results(request: Request, c=Depends(conn_dep)):
+        """On-machine probe results (ADR-0043 43d): judged by code, waiting for a person to confirm them."""
+        from wqops.hub.quality import probe as PB  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return PB.receive(c, tok["created_by"], f"token {tok['name']}", await body(request))
+            except PB.ProbeError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=201)
+
     @app.post("/api/integration/v1/process-data", status_code=201)
     async def send_process(request: Request, c=Depends(conn_dep)):
         """Curves (sample points, judged against the windows set for them) and process parameters (checked with the

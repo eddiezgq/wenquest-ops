@@ -55,7 +55,7 @@ watch(pick, async (p) => {
     if (mine === asked) spc.value = out
   } catch (e) { if (mine === asked) { spc.value = null; error.value = e.message } }
 })
-const SOURCES = { incoming: 'incoming inspections', production: 'production lots', erpnext: 'ERPNext inspections' }
+const SOURCES = { incoming: 'incoming inspections', production: 'production lots', machine: 'on-machine probe', erpnext: 'ERPNext inspections' }
 async function spcNcr() {                       // a broken rule is a reason to look: someone opens the report
   error.value = ''
   const p = pick.value

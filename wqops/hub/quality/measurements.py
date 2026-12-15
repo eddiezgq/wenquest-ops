@@ -22,6 +22,7 @@ from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import iqc as I
 from wqops.hub.quality import meas_rules as MR
+from wqops.hub.quality import probe as PB
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import spc
 from wqops.i18n import say
@@ -193,7 +194,7 @@ def parameters(conn) -> list[dict]:
         "select p.item_code, s.name as parameter, count(*) as inspections from prod_steps s join prod_records p on "
         "p.id = s.record_id where s.kind = 'measure' and s.value is not null and s.verdict is not null and "
         "p.status <> 'cancelled' group by 1, 2 order by 1, 2")]
-    return out
+    return out + PB.parameters(conn)          # confirmed on-machine probe values (ADR-0043 43d)
 
 
 def subgroups(conn, source: str, item_code: str, parameter: str, limit: int = 100) -> list[dict]:
@@ -219,8 +220,10 @@ def subgroups(conn, source: str, item_code: str, parameter: str, limit: int = 10
         groups = [{"inspection": r["name"], "date": r["done_at"].date().isoformat(), "values": [float(r["value"])],
                    "min": float(r["low"]) if r["low"] is not None else None,
                    "max": float(r["high"]) if r["high"] is not None else None} for r in rows]
+    elif source == "machine":
+        groups = PB.subgroups(conn, item_code, parameter, limit)
     else:
-        raise MeasurementError(say("the source is incoming or production"))
+        raise MeasurementError(say("the source is incoming, production or machine"))
     for g in groups:
         g["min"] = float(g["min"]) if g["min"] is not None else None
         g["max"] = float(g["max"]) if g["max"] is not None else None

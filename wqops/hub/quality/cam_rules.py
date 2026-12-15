@@ -82,3 +82,18 @@ def unused_features(operations: list[dict], characteristics: list[dict]) -> list
     used = {f for c in characteristics for f in c.get("features") or []}
     made = [f for o in operations for s in o.get("steps", []) for f in s.get("features") or []]
     return [f for f in dict.fromkeys(made) if f not in used]
+
+
+# ---------------------------------------------------------------- 43d: judging an on-machine probe reading
+def judge_probe(value: float, lsl: float | None, usl: float | None, u_mm: float | None) -> tuple[str, str]:
+    """(verdict, why). With the expanded uncertainty U, ISO 14253-1: pass only inside the limits by U, fail only
+    outside by U, between → unknown. Without U, the plain limits (said so). A missing limit → unknown."""
+    if lsl is None or usl is None:
+        return "unknown", "no_limits"
+    if u_mm is None:
+        return ("pass" if lsl <= value <= usl else "fail"), "no_uncertainty"
+    if lsl + u_mm <= value <= usl - u_mm:
+        return "pass", "inside_by_u"
+    if value < lsl - u_mm or value > usl + u_mm:
+        return "fail", "outside_by_u"
+    return "unknown", "within_u_of_limit"

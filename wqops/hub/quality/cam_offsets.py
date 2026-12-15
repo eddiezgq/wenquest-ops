@@ -177,10 +177,15 @@ def applied(conn, oid: int, record_id: str) -> dict:
 
 
 def measured(conn, item: str, characteristic: str, limit: int = 50) -> dict:
-    """The recorded production measurements of a characteristic, for CAM to base a proposal on."""
+    """The recorded production measurements and confirmed on-machine probe values of a characteristic, for CAM to
+    base a proposal on."""
     if not (item or "").strip() or not (characteristic or "").strip():
         raise OffsetError(say("give the item and the characteristic"))
-    groups = ME.subgroups(conn, "production", item.strip(), characteristic.strip(), limit)
-    return {"item_code": item.strip(), "characteristic": characteristic.strip(),
-            "values": [{"record": g["inspection"], "date": g["date"], "value": g["values"][0], "min": g["min"],
-                        "max": g["max"]} for g in groups]}
+    item, characteristic = item.strip(), characteristic.strip()
+    values = []
+    for source in ("production", "machine"):
+        for g in ME.subgroups(conn, source, item, characteristic, limit):
+            values += [{"source": source, "record": g["inspection"], "date": g["date"], "value": v,
+                        "min": g["min"], "max": g["max"]} for v in g["values"]]
+    values.sort(key=lambda x: x["date"])
+    return {"item_code": item, "characteristic": characteristic, "values": values[-limit:]}

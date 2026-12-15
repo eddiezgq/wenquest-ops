@@ -13,6 +13,7 @@ from wqops.hub.quality import cam_offsets as CF
 from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import cam_programs as CP
 from wqops.hub.quality import first_piece as FP
+from wqops.hub.quality import probe as PB
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
@@ -26,7 +27,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
     def run(fn):
         try:
             return fn()
-        except (CP.ProgramError, CO.OpsError, CF.OffsetError, FP.FirstPieceError, Q.SignatureError) as exc:
+        except (CP.ProgramError, CO.OpsError, CF.OffsetError, FP.FirstPieceError, PB.ProbeError,
+                Q.SignatureError) as exc:
             raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, say("not found")) from exc
@@ -130,5 +132,22 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
         need(u, "quality:edit")
         d = await body(request)
         return run(lambda: FP.record(c, u["email"], tid, str(d.get("result") or ""), str(d.get("note") or "")))
+
+    @app.get("/api/quality/probe")
+    def probes(status: str = "pending", u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return {"results": PB.listing(c, status if status in ("pending", "confirmed", "rejected") else None),
+                "can_edit": P.allows(u["roles"], "quality:edit")}
+
+    @app.get("/api/quality/probe/{pid}")
+    def probe(pid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        return run(lambda: PB.get(c, pid))
+
+    @app.post("/api/quality/probe/{pid}/decide")
+    async def decide_probe(pid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: PB.decide(c, u["email"], pid, d.get("confirm") is True, str(d.get("note") or "")))
 
     _ = company

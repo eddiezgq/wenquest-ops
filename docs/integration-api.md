@@ -244,6 +244,24 @@ All with the scope `cam:send`.
   different approved program than the last one for the same item, operation and machine opens a `program_change` by
   itself.
 
+### On-machine probe results (ADR-0043 43d)
+
+`POST /api/integration/v1/probe-results` (scope `cam:send`) with
+
+```json
+{"format": "wqo-probe-results/1", "item_code": "HSG-LS-U", "operation": "1050", "machine": "VMC-01", "lot_no": "P-8",
+ "part_serial": "", "program_sha256": "<optional>", "measured_at": "2026-12-14T10:00:00+00:00",
+ "results": [{"characteristic": "3", "value": 12.009, "unit": "mm", "U_mm": 0.002}],
+ "raw": "#100=12.0090\n"}
+```
+
+`characteristic` is the balloon number on the accepted characteristic list; values in mm; `U_mm` is the probe's
+expanded uncertainty (optional); `raw` is what the control wrote, kept as sent. Each value is judged by code: with
+`U_mm`, per ISO 14253-1 (pass only inside the limits by U, fail only outside by U, in between unknown); without it,
+on the limits (said so); not on the list or no limits → unknown. The results wait under *CAM programs → on-machine
+probe results to confirm*; only confirmed ones count — on SPC charts (source `machine`) and in the values
+`GET /api/integration/v1/measurements` gives CAM.
+
 ## Chapter 5. Curves and process parameters (ADR-0042 42e)
 
 ### POST /api/integration/v1/process-data (`process:send`)
