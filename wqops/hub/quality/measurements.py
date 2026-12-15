@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 
 from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import calibration as CAL
+from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import iqc as I
 from wqops.hub.quality import meas_rules as MR
 from wqops.hub.quality import records as Q
@@ -247,4 +248,5 @@ def spc_for(conn, source: str, item_code: str, parameter: str, limit: int = 100)
         res["capability_note"] = "; ".join(x for x in (res.get("capability_note"), res["limits_note"]) if x)
     res["values"] = len(values)
     res["mean"] = stats.fmean(values)
+    res["made_by"] = CO.made_by(conn, item_code, parameter)    # where it is finished (ADR-0043 43b), or None
     return res

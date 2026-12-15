@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from wqops import i18n as I18N
 from wqops.hub import permissions as P
+from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import cam_programs as CP
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -23,7 +24,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:
     def run(fn):
         try:
             return fn()
-        except (CP.ProgramError, Q.SignatureError) as exc:
+        except (CP.ProgramError, CO.OpsError, Q.SignatureError) as exc:
             raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, say("not found")) from exc
@@ -68,5 +69,22 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:
         need(u, "quality:report", "quality:edit")
         d = await body(request)
         return run(lambda: CP.check(c, u["email"], d))
+
+    @app.get("/api/quality/cam-operations")
+    def operations(item: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Without an item: the items with a table; with one: its current table (ADR-0043 43b)."""
+        need(u, "quality:view")
+        if not item:
+            return {"items": CO.items(c), "can_edit": P.allows(u["roles"], "quality:edit")}
+        cur = CO.current(c, item)
+        if cur is None:
+            raise HTTPException(404, say("not found"))
+        return cur
+
+    @app.post("/api/quality/cam-operations", status_code=201)
+    async def add_operations(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        return run(lambda: CO.add(c, u["email"], u["email"], d))
 
     _ = company

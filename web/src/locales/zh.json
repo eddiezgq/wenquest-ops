@@ -3020,5 +3020,19 @@
  "or its SHA-256": "或它的 SHA-256",
  "program unknown": "程序未知",
  "{n} reports": "{n} 条报工",
- "问渠 CAM sends released programs by itself (Integration centre, permission cam:send).": "问渠 CAM 会自己发送放行程序（接口中心，权限 cam:send）。"
+ "问渠 CAM sends released programs by itself (Integration centre, permission cam:send).": "问渠 CAM 会自己发送放行程序（接口中心，权限 cam:send）。",
+ ". Made in operation {op} with {tools}.": "。加工于工序 {op}，刀具 {tools}。",
+ "Finished in operation {op} ({name}, {machine}) with {tools}: a drift points there first.": "最终加工于工序 {op}（{name}，{machine}），刀具 {tools}：出现漂移先查这里。",
+ "Op {op} · {tools}": "工序 {op} · {tools}",
+ "not tied: no features given": "未对上：没有给出加工面",
+ "not tied: no step machines its features": "未对上：没有工步加工它的面",
+ "Operations and tools per characteristic": "特性对工序与刀具",
+ "问渠 CAM has not sent an operations table yet.": "问渠 CAM 还没有发来工序对应表。",
+ "{a} tied, {b} not tied · received {at} from {source}": "对上 {a} 项，未对上 {b} 项 · {at} 收自 {source}",
+ "No accepted characteristic list for this item: the numbers are not checked.": "这个零件没有已接受的特性清单：编号没法核对。",
+ "Against the accepted list: not on the list {a}; on the list but not sent {b}": "与已接受的特性清单比对：清单里没有的 {a}；清单里有、对应表没发的 {b}",
+ "Features": "加工面",
+ "Made in": "加工工序",
+ "All steps": "全部工步",
+ "not tied": "未对上"
 }

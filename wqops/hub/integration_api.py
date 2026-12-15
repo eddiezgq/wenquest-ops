@@ -258,6 +258,18 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                 raise IG.IntegrationError(str(exc)) from exc
         return await machine(request, "cam:send", c, go, ok=200)
 
+    @app.post("/api/integration/v1/operations", status_code=201)
+    async def send_operations(request: Request, c=Depends(conn_dep)):
+        """Operations, tools and the features they machine, from 问渠 CAM (ADR-0043 43b)."""
+        from wqops.hub.quality import cam_ops as CO  # noqa: PLC0415
+
+        async def go(tok):
+            try:
+                return CO.receive(c, tok, await body(request))
+            except CO.OpsError as exc:
+                raise IG.IntegrationError(str(exc)) from exc
+        return await machine(request, "cam:send", c, go, ok=201)
+
     @app.post("/api/integration/v1/process-data", status_code=201)
     async def send_process(request: Request, c=Depends(conn_dep)):
         """Curves (sample points, judged against the windows set for them) and process parameters (checked with the

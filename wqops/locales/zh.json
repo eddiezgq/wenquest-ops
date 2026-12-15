@@ -4092,5 +4092,16 @@
  "the program is {status}": "程序状态为“{status}”",
  "the text does not give the hash sent ({sent}); computed {h}": "程序文本算出的哈希与发来的不符（发来 {sent}，算出 {h}）",
  "{p} is not an approved program of {item}: check the program at the machine": "{p} 不是 {item} 的批准程序：请先做上机核对",
- "问渠 CAM: send released programs for approval, check a program at the machine (ADR-0043)": "问渠 CAM：发送放行程序待批准，上机核对程序（ADR-0043）"
+ "问渠 CAM: send released programs for approval, check a program at the machine (ADR-0043)": "问渠 CAM：发送放行程序待批准，上机核对程序（ADR-0043）",
+ "{where}: features are a list of names": "{where}：加工面要写成名称列表",
+ "send the table in the {f} format": "请按 {f} 格式发送对应表",
+ "give the operations (1 to {n})": "请给出工序（1 到 {n} 道）",
+ "give the characteristics (up to {n})": "请给出特性（最多 {n} 项）",
+ "each operation has a number": "每道工序都要有工序号",
+ "operation {op} is given twice": "工序 {op} 重复了",
+ "operation {op}: steps are a list (up to {n})": "工序 {op}：工步要写成列表（最多 {n} 步）",
+ "each characteristic has its number": "每个特性都要有编号",
+ "characteristic {no} is given twice": "特性 {no} 重复了",
+ "characteristic {no}": "特性 {no}",
+ "operation {op}": "工序 {op}"
 }
