@@ -192,7 +192,7 @@ jobs:
           for t in $old; do
             d=$(digest "$t") || continue
             [ -n "$d" ] || continue
-            echo "$kept" | grep -qx "$d" && continue
+            echo "$kept" | grep >/dev/null -cx "$d" && continue
             curl -sf -X DELETE "$R/v2/$N/manifests/$d" >/dev/null && n=$((n+1))
           done
           printf '%s\n' $keep > "$L"

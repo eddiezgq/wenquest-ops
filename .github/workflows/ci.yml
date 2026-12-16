@@ -121,7 +121,7 @@ jobs:
           R=(--resolve ops.localtest.me:443:127.0.0.1 --resolve erp.ops.localtest.me:443:127.0.0.1)
           curl -fsk "${R[@]}" https://ops.localtest.me/api/health | tee health.json
           python3 -c "import json; h=json.load(open('health.json')); assert h['ok'] and set(h['checks'].values())=={'ok'}, h"
-          curl -fsk "${R[@]}" https://ops.localtest.me/login | grep -q "Harbor Lane Supply (Demo)"
+          curl -fsk "${R[@]}" https://ops.localtest.me/login | grep >/dev/null -c "Harbor Lane Supply (Demo)"
           code=$(curl -sk "${R[@]}" -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
                  -d '{"email":"dana@demo.example","password":"wrong pass 1"}' https://ops.localtest.me/api/login)
           [ "$code" = 401 ]
@@ -130,7 +130,7 @@ jobs:
           grep -q wqo_session jar
           curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/users | python3 -c "
           import json,sys; u=json.load(sys.stdin); assert len(u)==8, u; print([x['email'] for x in u])"
-          curl -fsk "${R[@]}" https://erp.ops.localtest.me/api/method/ping | grep -q pong
+          curl -fsk "${R[@]}" https://erp.ops.localtest.me/api/method/ping | grep >/dev/null -c pong
           erp() { docker compose -p wqo --env-file "$WQO_DIR/.env" -f "$WQO_DIR/docker-compose.yml" exec -T erp-backend \
                   bench --site frontend execute "$@" 2>/dev/null | tail -n 1; }
           [ "$(erp frappe.db.get_value --args "['Company', 'Harbor Lane Supply (Demo)', 'default_currency']")" = USD ]
@@ -141,9 +141,9 @@ jobs:
           [ -n "$(erp frappe.db.exists --args "['Address', {'address_title': 'Tampa Distribution Center'}]")" ]
           # Open ERPNext without signing in again (ADR-0005): ERPNext's login link -> WenQuest Ops -> back, signed in
           url=$(erp frappe.utils.oauth.get_oauth2_authorize_url --args "['wenquest_ops', '/app']")
-          echo "$url" | grep -q "^https://ops.localtest.me/api/oauth/authorize"
+          echo "$url" | grep >/dev/null -c "^https://ops.localtest.me/api/oauth/authorize"
           back=$(curl -sk "${R[@]}" -b jar -o /dev/null -w '%{redirect_url}' "$url")
-          echo "$back" | grep -q "^https://erp.ops.localtest.me/api/method/frappe.integrations.oauth2_logins.custom/wenquest_ops?code="
+          echo "$back" | grep >/dev/null -c "^https://erp.ops.localtest.me/api/method/frappe.integrations.oauth2_logins.custom/wenquest_ops?code="
           curl -sk "${R[@]}" -c erpjar -o /dev/null "$back"
           curl -fsk "${R[@]}" -b erpjar https://erp.ops.localtest.me/api/method/frappe.auth.get_logged_user | tee who.json
           grep -q dana@demo.example who.json
@@ -177,10 +177,10 @@ jobs:
             https://ops.localtest.me/api/ai/ask | python3 -c "import json,sys
           a=json.load(sys.stdin); assert a['engine'] == 'rules' and a['answer'].startswith('Inventory value'), a; print(a['answer'])"
           # the web workspace (ADR-0007): pages and their assets come from the hub
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/anomalies | tee index.html | grep -q 'id="app"'
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/anomalies | tee index.html | grep >/dev/null -c 'id="app"'
           asset=$(grep -o '/assets/[^"]*\.js' index.html | head -n 1)
           curl -fsk "${R[@]}" -o /dev/null "https://ops.localtest.me$asset"
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/workspace | grep -q '"company":"Harbor Lane Supply (Demo)"'
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/workspace | grep >/dev/null -c '"company":"Harbor Lane Supply (Demo)"'
           ls "$WQO_DIR"/backups/wqo-*.tar.gz
           b=$("$WQO_DIR/backup.sh" | tail -n 1)
           "$WQO_DIR/restore.sh" "$b" --yes
@@ -213,8 +213,8 @@ jobs:
           assert m['on_time_delivery'] is not None and m['inventory_value'] and m['supplier_on_time'] is not None, m"
           curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/brief | python3 -c "import json,sys
           b = json.load(sys.stdin); print(b['text']); assert 'No open problems' not in b['text'], b"   # made from the loaded data
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/incoming | grep -q CBL-12-50
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/spc/parameters | grep -q HX-BOLT-M8
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/incoming | grep >/dev/null -c CBL-12-50
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/spc/parameters | grep >/dev/null -c HX-BOLT-M8
           curl -fsk "${R[@]}" -b jar -H 'content-type: application/json' -d '{"question":"Which orders are late?"}' \
             https://ops.localtest.me/api/ai/ask | python3 -c "import json,sys; a=json.load(sys.stdin); print(a['answer'])
           assert '[SalesOrder:' in a['answer'], a"
@@ -256,7 +256,7 @@ jobs:
           python3 -c "import json; r=json.load(open('$RUNNER_TEMP/acme.json')); assert r['email']=='pat@acme.example' and r['url']=='https://acme-ci.ops.localtest.me', r"
           T="$RUNNER_TEMP/tenants/acme-ci"
           tc() { docker compose -p qms-acme-ci --env-file "$T/.env" -f "$T/docker-compose.yml" -f "$T/docker-compose.edge.yml" "$@"; }
-          docker ps --filter name=^qms-acme-ci-edge$ --format '{{.Names}}' | grep -q qms-acme-ci-edge
+          docker ps --filter name=^qms-acme-ci-edge$ --format '{{.Names}}' | grep >/dev/null -c qms-acme-ci-edge
           pw=$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/acme.json'))['password'])")
           tc exec -T -e PW="$pw" hub python - <<'PY'
           import http.cookiejar, json, os, urllib.request
@@ -281,14 +281,14 @@ jobs:
           # bench execute prints nothing for a falsy result; ERPNext's default is 1, so anything but 1 means it is off
           [ "$(erp frappe.db.get_single_value --args "['System Settings', 'enable_onboarding']")" != 1 ]
           # sign in once: ERPNext's login page goes on to WenQuest Ops by itself
-          erp frappe.db.get_single_value --args "['Website Script', 'javascript']" | grep -q 'wenquest-ops-sso'
+          erp frappe.db.get_single_value --args "['Website Script', 'javascript']" | grep >/dev/null -c 'wenquest-ops-sso'
           curl -fsk --resolve erp.acme-ci.ops.localtest.me:443:127.0.0.1 https://erp.acme-ci.ops.localtest.me/login >/dev/null || true
           # the demo is untouched: still its own company and people
           R=(--resolve ops.localtest.me:443:127.0.0.1)
-          curl -fsk "${R[@]}" https://ops.localtest.me/login | grep -q "Harbor Lane Supply (Demo)"
+          curl -fsk "${R[@]}" https://ops.localtest.me/login | grep >/dev/null -c "Harbor Lane Supply (Demo)"
           WQO_TENANTS_DIR="$RUNNER_TEMP/tenants" "$WQO_DIR/tenant.sh" list
           WQO_TENANTS_DIR="$RUNNER_TEMP/tenants" "$WQO_DIR/tenant.sh" stop acme-ci
-          WQO_TENANTS_DIR="$RUNNER_TEMP/tenants" "$WQO_DIR/tenant.sh" list | grep acme-ci | grep -q stopped
+          WQO_TENANTS_DIR="$RUNNER_TEMP/tenants" "$WQO_DIR/tenant.sh" list | grep acme-ci | grep >/dev/null -c stopped
       - name: Keep the help screenshots and videos
         if: always()
         uses: actions/upload-artifact@v4
@@ -375,15 +375,15 @@ jobs:
           running=$(docker ps --format '{{.Names}}' | sort | tr '\n' ' '); echo "$running"
           curl -fsk "${R[@]}" https://ops.localtest.me/api/health | tee health.json
           if [ "${{ matrix.modules }}" = quality ]; then
-            if echo "$running" | grep -q erp-; then echo "ERPNext is running"; exit 1; fi   # no ERPNext at all
+            if echo "$running" | grep >/dev/null -c erp-; then echo "ERPNext is running"; exit 1; fi   # no ERPNext at all
             python3 -c "import json; h=json.load(open('health.json')); assert h['ok'] and set(h['checks'])=={'database','company_manifest'}, h"
           else
-            echo "$running" | grep -q erp-backend
+            echo "$running" | grep >/dev/null -c erp-backend
             python3 -c "import json; h=json.load(open('health.json')); assert h['ok'] and h['checks']['erpnext']=='ok', h"
-            curl -fsk --resolve erp.ops.localtest.me:443:127.0.0.1 https://erp.ops.localtest.me/api/method/ping | grep -q pong
+            curl -fsk --resolve erp.ops.localtest.me:443:127.0.0.1 https://erp.ops.localtest.me/api/method/ping | grep >/dev/null -c pong
           fi
           b=$("$WQO_DIR/backup.sh" | tail -n 1)
-          if [ "${{ matrix.modules }}" = quality ] && tar -tzf "$WQO_DIR/$b" | grep -q erpnext.tar; then exit 1; fi
+          if [ "${{ matrix.modules }}" = quality ] && tar -tzf "$WQO_DIR/$b" | grep >/dev/null -c erpnext.tar; then exit 1; fi
           "$WQO_DIR/restore.sh" "$b" --yes
           for _ in $(seq 1 30); do curl -fsk "${R[@]}" https://ops.localtest.me/api/health >/dev/null && break; sleep 5; done
           "$WQO_DIR/install.sh" --no-pull 2>&1 | tail -n 5        # running again is safe and keeps the choice
@@ -538,7 +538,7 @@ jobs:
           cjk() { python3 -c "import sys; t=sys.stdin.read(); print(t[:400]); assert any('一' <= c <= '鿿' for c in t), 'no Chinese'"; }
           curl -fsk "${R[@]}" https://ops.localtest.me/api/health | python3 -c "
           import json,sys; h=json.load(sys.stdin); assert h['ok'], h"
-          curl -fsk "${R[@]}" https://ops.localtest.me/login | tee login.html | grep -q "海港五金供应（演示）"
+          curl -fsk "${R[@]}" https://ops.localtest.me/login | tee login.html | grep >/dev/null -c "海港五金供应（演示）"
           grep -q "lang='zh-CN'" login.html
           curl -sk "${R[@]}" -H 'content-type: application/json' -d '{"email":"wangdan@demo.example","password":"wrong pass 1"}' \
                https://ops.localtest.me/api/login | cjk
@@ -595,8 +595,8 @@ jobs:
           curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/dashboard | python3 -c "import json,sys
           m = {x['name']: x['value'] for x in json.load(sys.stdin)['metrics']}; print(m)
           assert m['on_time_delivery'] is not None and m['inventory_value'] and m['supplier_on_time'] is not None, m"
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/incoming | grep -q CBL-12-50
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/spc/parameters | grep -q HX-BOLT-M8
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/incoming | grep >/dev/null -c CBL-12-50
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/quality/spc/parameters | grep >/dev/null -c HX-BOLT-M8
           curl -fsk "${R[@]}" -b jar -H 'content-type: application/json' -d '{"question":"哪些订单迟交了？"}' \
             https://ops.localtest.me/api/ai/ask | python3 -c "import json,sys; a=json.load(sys.stdin); print(a['answer'])
           assert '[SalesOrder:' in a['answer'] and '按时交付率' in a['answer'], a"
@@ -689,7 +689,7 @@ jobs:
           R=(--resolve ops.localtest.me:443:127.0.0.1)
           curl -fsk "${R[@]}" -c jar -H 'content-type: application/json' \
                -d '{"email":"trial@ci.example","password":"Trial-pass-2026a"}' https://ops.localtest.me/api/login
-          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/plm/intake | grep -q 绕线器
+          curl -fsk "${R[@]}" -b jar https://ops.localtest.me/api/plm/intake | grep >/dev/null -c 绕线器
           docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | sort | tee "$RUNNER_TEMP/mem-demo.txt"
           echo "::notice title=memory after the sewing demo load::$(sed ':a;N;$!ba;s/\n/%0A/g' "$RUNNER_TEMP/mem-demo.txt")"
           if docker ps -a --filter status=exited --filter label=com.docker.compose.project=qms \
@@ -707,7 +707,7 @@ jobs:
           dc() { docker compose -p qms --env-file "$WQO_DIR/.env" -f "$WQO_DIR/docker-compose.yml" "$@"; }
           printf 'Owner-kept-2026b\n' | dc exec -T hub python -m wqops.hub.accounts set-owner-password
           "$WQO_DIR/demo-reinstall.sh" out
-          if docker volume ls --format '{{.Name}}' | grep -q '^qms_'; then echo "::error::the data is still there"; exit 1; fi
+          if docker volume ls --format '{{.Name}}' | grep >/dev/null -c '^qms_'; then echo "::error::the data is still there"; exit 1; fi
           time "$WQO_DIR/install.sh" --company companies/demo-sewing.yaml --domain ops.localtest.me --no-pull \
             --china --edge --small --project qms
           time dc exec -T hub python -m wqops.demo.load > /dev/null
