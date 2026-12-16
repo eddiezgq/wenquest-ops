@@ -50,7 +50,8 @@ jobs:
           echo "TAG=$tag" >> "$GITHUB_ENV"
           if gh release view "$tag" >/dev/null 2>&1; then echo "::error::$tag is released already"; exit 1; fi
           last=$(gh release list --limit 1 --json publishedAt --jq '.[0].publishedAt // ""')
-          python tools/bundles.py may-release "$last"
+          last_tag=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""')
+          python tools/bundles.py may-release "$last" "$last_tag" "$BUNDLE"
       - name: The WenQuest CAD version in the package is released
         run: |
           python - <<'PY' > cad.txt

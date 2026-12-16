@@ -3,7 +3,7 @@
     python tools/bundles.py check                       # bundles.yaml agrees with the code (CI)
     python tools/bundles.py notes quality-cad           # release notes, English and Chinese
     python tools/bundles.py pack quality-cad out/       # the server package: deploy/ pinned to this hub version
-    python tools/bundles.py may-release 2026-12-05      # at least the set days since that last release?
+    python tools/bundles.py may-release 2026-12-05 [LAST_TAG BUNDLE]   # 7 days since the last release, or same batch?
 
 Standard library and PyYAML only, so the release workflow runs it without installing the project.
 """
@@ -99,14 +99,18 @@ def notes(m: dict, bundle: str) -> str:
               "```", "", "Windows: `.\\install.ps1 -CheckOnly`, then / 然后 "
               f"`.\\install.ps1 -Modules {b['install']} -Company company.yaml`.", "",
               f"The package pins the hub image to {hub} (`install.sh --image` changes it). / "
-              f"安装包把中枢镜像固定在 {hub}（`install.sh --image` 可改）。"]
+              f"安装包把中枢镜像固定在 {hub}（`install.sh --image` 可改）。", "",
+              "Full steps (company file, backup, restore, upgrade): `MANUAL.md` in the package. / "
+              "完整步骤（企业清单、备份、恢复、升级）见包里的 `MANUAL.zh.md`。"]
     if "wqcad" in b["modules"]:
         c = mods["wqcad"]
         lines += ["", "## WenQuest CAD on each designer's PC / 每个设计人员的电脑装问渠 CAD", "",
                   f"Windows installer: https://github.com/{c['repo']}/releases/tag/v{c['version']}",
                   "Windows 安装包见上面的链接。", "",
-                  "Sending drawing characteristics and CAM programs to the quality server comes in a later version "
-                  "(ADR-0038, ADR-0043). / 图纸特性、CAM 程序推送到质量服务器在后续版本（ADR-0038、ADR-0043）。"]
+                  "Drawing characteristics go to the quality server from WenQuest CAD (Drawing > Annotation > "
+                  "Inspection characteristics; ADR-0038). Sending CAM programs, operations and probe results from "
+                  "WenQuest CAM comes in a later version (ADR-0043). / 图纸特性从问渠 CAD 推送到质量服务器"
+                  "（工程图 → 标注 → 检验特性；ADR-0038）；问渠 CAM 推送程序、工序与在机测量在后续版本（ADR-0043）。"]
     return "\n".join(lines) + "\n"
 
 
@@ -122,6 +126,8 @@ def pack(m: dict, bundle: str, out: Path, root: Path = ROOT) -> Path:
         for f in sorted((root / "deploy").rglob("*")):
             if f.is_file():
                 tar.add(f, arcname=f"{name}/{f.relative_to(root / 'deploy')}")
+        for f in ("README.md", "README.zh.md"):          # the install and operations manual, English and Chinese
+            tar.add(root / "docs" / "ops" / f, arcname=f"{name}/{f.replace('README', 'MANUAL')}")
         for arc, text in ((".release", release), ("RELEASE-NOTES.md", notes(m, bundle)),
                           ("bundles.yaml", (root / "bundles.yaml").read_text(encoding="utf-8"))):
             data = text.encode("utf-8")
@@ -131,9 +137,15 @@ def pack(m: dict, bundle: str, out: Path, root: Path = ROOT) -> Path:
     return path
 
 
-def may_release(m: dict, last: str | None, today: dt.date | None = None) -> tuple[bool, str]:
+def may_release(m: dict, last: str | None, today: dt.date | None = None,
+                last_tag: str | None = None, bundle: str | None = None) -> tuple[bool, str]:
     if not last:
         return True, "no earlier release"
+    # One release = one batch: another package of the same package version goes out with it (ADR-0039 §3 addendum).
+    # Re-releasing the same package is stopped separately (its tag exists).
+    if last_tag and bundle and last_tag != tag(m, bundle) and \
+            last_tag.endswith("-v" + m["bundles"][bundle]["version"]):
+        return True, f"same batch as {last_tag}"
     days = ((today or dt.datetime.now(dt.UTC).date()) - dt.date.fromisoformat(last[:10])).days
     need = m["min_days_between_releases"]
     if days < need:
@@ -159,7 +171,8 @@ def main(argv: list[str]) -> int:
         print(pack(m, argv[1], Path(argv[2])))
         return 0
     if cmd == "may-release":
-        ok, why = may_release(m, argv[1] if len(argv) > 1 and argv[1] else None)
+        ok, why = may_release(m, argv[1] if len(argv) > 1 and argv[1] else None, None,
+                              argv[2] if len(argv) > 2 and argv[2] else None, argv[3] if len(argv) > 3 else None)
         print(why)
         return 0 if ok else 1
     print(__doc__)

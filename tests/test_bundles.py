@@ -60,6 +60,7 @@ def test_the_package_pins_the_hub_version(tmp_path):
         rel = t.extractfile(f"{top}/.release").read().decode()
         assert f"WQO_RELEASE_TAG={M['modules']['quality']['version']}" in rel and "WQO_RELEASE_MODULES=quality" in rel
         assert t.getmember(f"{top}/install.sh").mode & 0o111                     # still runnable
+        assert t.getmember(f"{top}/MANUAL.md") and t.getmember(f"{top}/MANUAL.zh.md")   # the manual goes with it
     # install.sh reads the pin: the image tag and the package's modules
     t = (ROOT / "deploy" / "install.sh").read_text()
     assert "WQO_RELEASE_TAG" in t and "WQO_RELEASE_MODULES" in t
@@ -70,6 +71,16 @@ def test_releases_at_least_seven_days_apart():
     assert B.may_release(M, None, today)[0]
     assert not B.may_release(M, "2026-12-15T10:00:00Z", today)[0]
     assert B.may_release(M, "2026-12-13T10:00:00Z", today)[0]
+
+
+def test_packages_of_one_batch_go_out_together():
+    """ADR-0039 §3 addendum: the 7 days run from the batch; a different package version or the same package waits."""
+    today = dt.date(2026, 12, 16)
+    v = M["bundles"]["quality"]["version"]
+    assert B.may_release(M, "2026-12-16T10:00:00Z", today, f"quality-erp-v{v}", "quality")[0]
+    assert not B.may_release(M, "2026-12-16T10:00:00Z", today, "quality-erp-v1999.1.0", "quality")[0]
+    assert not B.may_release(M, "2026-12-16T10:00:00Z", today, f"quality-v{v}", "quality")[0]
+    assert not B.may_release(M, "2026-12-16T10:00:00Z", today, None, "quality")[0]
 
 
 def test_cli_check_runs_without_the_project_installed():

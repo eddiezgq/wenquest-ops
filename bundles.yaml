@@ -17,7 +17,7 @@ modules:
     erpnext: v16.34.1
   wqcad:
     name: {en: WenQuest CAD (with CAM), zh: 问渠 CAD（含 CAM）}
-    version: 0.19.0-beta
+    version: 0.20.0-beta
     repo: eddiezgq/wenquest-cad
 
 # Each package: its own version; which modules; how the server part is installed (install.sh --modules).
@@ -44,5 +44,6 @@ bundles:
     install: erp
 
 # Releases (wenquest-cad rule, ADR-0039 §3): only when the project lead asks, at least 7 days apart, as a GitHub
-# pre-release; the download page is updated only after he says “上线”.
+# pre-release; the download page is updated only after he says “上线”. Packages with the same package version released
+# together count as one release (ADR-0039 §3 addendum 2026-12-16): the 7 days run from the batch, not from each package.
 min_days_between_releases: 7
