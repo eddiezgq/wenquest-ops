@@ -3,7 +3,7 @@
     python tools/bundles.py check                       # bundles.yaml agrees with the code (CI)
     python tools/bundles.py notes quality-cad           # release notes, English and Chinese
     python tools/bundles.py pack quality-cad out/       # the server package: deploy/ pinned to this hub version
-    python tools/bundles.py may-release 2026-12-05      # at least the set days since that last release?
+    python tools/bundles.py may-release 2026-12-05 [LAST_TAG BUNDLE]   # 7 days since the last release, or same batch?
 
 Standard library and PyYAML only, so the release workflow runs it without installing the project.
 """
@@ -131,9 +131,15 @@ def pack(m: dict, bundle: str, out: Path, root: Path = ROOT) -> Path:
     return path
 
 
-def may_release(m: dict, last: str | None, today: dt.date | None = None) -> tuple[bool, str]:
+def may_release(m: dict, last: str | None, today: dt.date | None = None,
+                last_tag: str | None = None, bundle: str | None = None) -> tuple[bool, str]:
     if not last:
         return True, "no earlier release"
+    # One release = one batch: another package of the same package version goes out with it (ADR-0039 §3 addendum).
+    # Re-releasing the same package is stopped separately (its tag exists).
+    if last_tag and bundle and last_tag != tag(m, bundle) and \
+            last_tag.endswith("-v" + m["bundles"][bundle]["version"]):
+        return True, f"same batch as {last_tag}"
     days = ((today or dt.datetime.now(dt.UTC).date()) - dt.date.fromisoformat(last[:10])).days
     need = m["min_days_between_releases"]
     if days < need:
@@ -159,7 +165,8 @@ def main(argv: list[str]) -> int:
         print(pack(m, argv[1], Path(argv[2])))
         return 0
     if cmd == "may-release":
-        ok, why = may_release(m, argv[1] if len(argv) > 1 and argv[1] else None)
+        ok, why = may_release(m, argv[1] if len(argv) > 1 and argv[1] else None, None,
+                              argv[2] if len(argv) > 2 and argv[2] else None, argv[3] if len(argv) > 3 else None)
         print(why)
         return 0 if ok else 1
     print(__doc__)

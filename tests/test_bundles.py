@@ -72,6 +72,16 @@ def test_releases_at_least_seven_days_apart():
     assert B.may_release(M, "2026-12-13T10:00:00Z", today)[0]
 
 
+def test_packages_of_one_batch_go_out_together():
+    """ADR-0039 §3 addendum: the 7 days run from the batch; a different package version or the same package waits."""
+    today = dt.date(2026, 12, 16)
+    v = M["bundles"]["quality"]["version"]
+    assert B.may_release(M, "2026-12-16T10:00:00Z", today, f"quality-erp-v{v}", "quality")[0]
+    assert not B.may_release(M, "2026-12-16T10:00:00Z", today, "quality-erp-v1999.1.0", "quality")[0]
+    assert not B.may_release(M, "2026-12-16T10:00:00Z", today, f"quality-v{v}", "quality")[0]
+    assert not B.may_release(M, "2026-12-16T10:00:00Z", today, None, "quality")[0]
+
+
 def test_cli_check_runs_without_the_project_installed():
     r = subprocess.run(["python3", "-I", str(ROOT / "tools" / "bundles.py"), "check"], capture_output=True, text=True,
                        check=False, cwd=ROOT)
