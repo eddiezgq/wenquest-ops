@@ -60,6 +60,7 @@ def test_the_package_pins_the_hub_version(tmp_path):
         rel = t.extractfile(f"{top}/.release").read().decode()
         assert f"WQO_RELEASE_TAG={M['modules']['quality']['version']}" in rel and "WQO_RELEASE_MODULES=quality" in rel
         assert t.getmember(f"{top}/install.sh").mode & 0o111                     # still runnable
+        assert t.getmember(f"{top}/MANUAL.md") and t.getmember(f"{top}/MANUAL.zh.md")   # the manual goes with it
     # install.sh reads the pin: the image tag and the package's modules
     t = (ROOT / "deploy" / "install.sh").read_text()
     assert "WQO_RELEASE_TAG" in t and "WQO_RELEASE_MODULES" in t
