@@ -111,7 +111,7 @@ jobs:
           WQO_OWNER_PASSWORD: Ci-owner-pass-2026
         run: |
           set -o pipefail
-          mkdir -p "$WQO_DIR" && cp -r deploy/. "$WQO_DIR/"
+          mkdir -p "$WQO_DIR" && cp -R deploy/. "$WQO_DIR/"
           "$WQO_DIR/install.sh" --modules quality,erp --company companies/demo-harbor-lane.yaml --domain ops.localtest.me \
             --tls-internal --no-pull 2>&1 | tee "$RUNNER_TEMP/install.log"
       - name: Check health, the company in ERPNext, backup and restore
@@ -302,7 +302,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          d="$RUNNER_TEMP/media-branch"; mkdir -p "$d" && cp -r "$RUNNER_TEMP/help-media/." "$d/" && cd "$d"
+          d="$RUNNER_TEMP/media-branch"; mkdir -p "$d" && cp -R "$RUNNER_TEMP/help-media/." "$d/" && cd "$d"
           git init -q -b ci/help-media && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             commit -q -m "Help screenshots and videos from run $GITHUB_RUN_ID ($GITHUB_SHA)"
@@ -320,7 +320,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          d="$RUNNER_TEMP/rec-branch"; mkdir -p "$d" && cp -r "$RUNNER_TEMP/erp-recordings/." "$d/" && cd "$d"
+          d="$RUNNER_TEMP/rec-branch"; mkdir -p "$d" && cp -R "$RUNNER_TEMP/erp-recordings/." "$d/" && cd "$d"
           git init -q -b ci/erp-recordings && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             commit -q -m "ERPNext replies recorded by run $GITHUB_RUN_ID ($GITHUB_SHA)"
@@ -363,7 +363,7 @@ jobs:
           WQO_OWNER_PASSWORD: Ci-owner-pass-2026
         run: |
           set -o pipefail
-          mkdir -p "$WQO_DIR" && cp -r deploy/. "$WQO_DIR/"
+          mkdir -p "$WQO_DIR" && cp -R deploy/. "$WQO_DIR/"
           "$WQO_DIR/install.sh" --modules ${{ matrix.modules }} --company companies/demo-harbor-lane.yaml \
             --domain ops.localtest.me --tls-internal --no-pull 2>&1 | tee "$RUNNER_TEMP/install.log"
       - name: Check what runs, health, backup and restore
@@ -521,7 +521,7 @@ jobs:
           WQO_OWNER_PASSWORD: Ci-owner-pass-2026
         run: |
           set -o pipefail
-          mkdir -p "$WQO_DIR" && cp -r deploy/. "$WQO_DIR/"
+          mkdir -p "$WQO_DIR" && cp -R deploy/. "$WQO_DIR/"
           docker network create qms-edge
           printf 'ops.localtest.me, erp.ops.localtest.me {\n\ttls internal\n\treverse_proxy qms-demo-edge:80\n}\n' \
             > "$RUNNER_TEMP/outer.caddy"
@@ -627,7 +627,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          d="$RUNNER_TEMP/media-branch-zh"; mkdir -p "$d" && cp -r "$RUNNER_TEMP/help-media-zh/." "$d/" && cd "$d"
+          d="$RUNNER_TEMP/media-branch-zh"; mkdir -p "$d" && cp -R "$RUNNER_TEMP/help-media-zh/." "$d/" && cd "$d"
           git init -q -b ci/help-media-zh && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
             commit -q -m "Chinese help videos from run $GITHUB_RUN_ID ($GITHUB_SHA)"
@@ -668,7 +668,7 @@ jobs:
           WQO_OWNER_PASSWORD: Ci-owner-pass-2026
         run: |
           set -o pipefail
-          mkdir -p "$WQO_DIR" && cp -r deploy/. "$WQO_DIR/"
+          mkdir -p "$WQO_DIR" && cp -R deploy/. "$WQO_DIR/"
           docker network create qms-edge
           printf 'ops.localtest.me, erp.ops.localtest.me {\n\ttls internal\n\treverse_proxy qms-demo-edge:80\n}\n' \
             > "$RUNNER_TEMP/outer.caddy"
