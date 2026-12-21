@@ -3,6 +3,7 @@ title: Cause analysis
 group: Quality
 order: 8
 summary: Fishbone diagrams and 5 Why on a nonconformance report, a corrective action or a complaint, with AI suggestions that cite your records.
+video: cause-analysis
 needs: quality:view
 try:
   - id: fishbone

@@ -3,6 +3,7 @@ title: 特性清单与首件检验
 group: Quality
 order: 11
 summary: 每张图纸一份特性清单（Excel、QIF 或问渠 CAD 导入）；每个特性怎么检；首件检验报告由代码判定。
+video: characteristics-and-first-articles
 needs: quality:view
 try:
 - id: list

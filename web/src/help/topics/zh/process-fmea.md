@@ -3,6 +3,7 @@ title: 过程 FMEA
 group: Quality
 order: 9
 summary: 过程的失效模式，按您自己的评分标准给出严重度、发生度和探测度；RPN 自动计算；由他人批准并保存。
+video: process-fmea
 needs: quality:view
 try:
   - id: criteria

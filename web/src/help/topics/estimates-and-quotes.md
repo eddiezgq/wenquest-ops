@@ -3,6 +3,7 @@ title: Estimates and quotes
 group: Daily work
 order: 6
 summary: Cost a part from your own shop rates and history, let AI draft the lines, confirm, and draft the ERPNext quotation and work order.
+video: estimates-and-quotes
 needs: sales:quote
 try:
 - id: rates

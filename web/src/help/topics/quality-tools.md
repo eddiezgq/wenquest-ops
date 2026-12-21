@@ -3,6 +3,7 @@ title: Quality tools
 group: Quality
 order: 7
 summary: Pareto charts, histograms and scatter plots from your own records, and check sheets for counting defects.
+video: quality-tools
 needs: quality:view
 try:
   - id: pareto

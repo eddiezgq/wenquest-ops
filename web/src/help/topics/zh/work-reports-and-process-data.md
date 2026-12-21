@@ -3,6 +3,7 @@ title: 报工与过程数据
 group: Quality
 order: 13
 summary: 按批次、工序报工；设备发来的曲线和工艺参数，到达时由代码判定。
+video: work-reports-and-process-data
 needs: quality:view
 try:
 - id: report

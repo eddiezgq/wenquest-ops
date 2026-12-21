@@ -3,6 +3,7 @@ title: 质量工具
 group: Quality
 order: 7
 summary: 用您自己的记录生成帕累托图、直方图和散布图，并用检查表统计缺陷。
+video: quality-tools
 needs: quality:view
 try:
   - id: pareto

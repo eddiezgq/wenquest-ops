@@ -3,6 +3,7 @@ title: 排产看板
 group: Daily work
 order: 7
 summary: 按工作中心排列任务和工序；拖动调整，代码标出冲突和延期。
+video: scheduling
 needs: production:draft
 try:
 - id: job

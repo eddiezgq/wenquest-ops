@@ -3,6 +3,7 @@ title: QuickBooks 同步
 group: Documents
 order: 5
 summary: 连接 QuickBooks Online：导入客户、供应商和物料，由您决定何时发送发票和账单，并读回是否已付款。
+video: quickbooks
 needs: integrations:manage
 try:
 - id: connect

@@ -3,6 +3,7 @@ title: 估价与报价
 group: Daily work
 order: 6
 summary: 按本厂费率和历史给零件估价，AI 起草明细，人确认后生成 ERPNext 报价单和工单草稿。
+video: estimates-and-quotes
 needs: sales:quote
 try:
 - id: rates

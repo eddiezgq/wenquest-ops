@@ -3,6 +3,7 @@ title: Forms and approvals
 group: Daily work
 order: 5
 summary: 'Office forms with an approval route: purchase requests, leave, expenses and more; your to-do list, notices, and AI drafting a form you check.'
+video: forms-and-approvals
 try:
 - id: template
   text: Sign in as **Dana** (Owner). Open *Forms and approvals*, add the ready-made *Purchase request* under *Ready-made form types*, then have someone who did not edit it enable it with their password.

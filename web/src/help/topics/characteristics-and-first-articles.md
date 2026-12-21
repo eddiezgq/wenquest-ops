@@ -3,6 +3,7 @@ title: Characteristic lists and first articles
 group: Quality
 order: 11
 summary: One list of characteristics per drawing, from Excel, QIF or WenQuest CAD; how each is inspected; and first article reports judged by code.
+video: characteristics-and-first-articles
 needs: quality:view
 try:
 - id: list

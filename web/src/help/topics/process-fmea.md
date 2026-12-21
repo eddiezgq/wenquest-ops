@@ -3,6 +3,7 @@ title: Process FMEA
 group: Quality
 order: 9
 summary: Failure modes of a process with severity, occurrence and detection on your own scales; RPN computed; approved by someone else and kept.
+video: process-fmea
 needs: quality:view
 try:
   - id: criteria

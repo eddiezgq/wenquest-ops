@@ -3,6 +3,7 @@ title: 原因分析
 group: Quality
 order: 8
 summary: 在不合格品报告、纠正措施或投诉上做鱼骨图和 5 Why 分析，AI 给出的建议须引用您的记录。
+video: cause-analysis
 needs: quality:view
 try:
   - id: fishbone

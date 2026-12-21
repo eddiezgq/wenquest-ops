@@ -3,6 +3,7 @@ title: QuickBooks
 group: Documents
 order: 5
 summary: 'Connect QuickBooks Online: import customers, vendors and items, send invoices and bills when you choose, and read back whether they are paid.'
+video: quickbooks
 needs: integrations:manage
 try:
 - id: connect

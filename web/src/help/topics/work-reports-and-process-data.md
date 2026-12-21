@@ -3,6 +3,7 @@ title: Work reports and process data
 group: Quality
 order: 13
 summary: Report each batch of work by lot and operation; machines send curves and process parameters that code judges as they come in.
+video: work-reports-and-process-data
 needs: quality:view
 try:
 - id: report

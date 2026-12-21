@@ -3,6 +3,7 @@ title: Integration centre
 group: Quality
 order: 16
 summary: Tokens for machines and systems, event receivers (webhooks), email and chat-group notices, AI agents through MCP, and QuickBooks.
+video: integration-center
 needs: integrations:manage
 try:
 - id: webhook
