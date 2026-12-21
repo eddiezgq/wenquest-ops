@@ -3,6 +3,7 @@ title: 接口中心
 group: Quality
 order: 16
 summary: 设备与系统的令牌、事件接收端（webhook）、邮件和群机器人通知、通过 MCP 接入的 AI 智能体，以及 QuickBooks。
+video: integration-center
 needs: integrations:manage
 try:
 - id: webhook

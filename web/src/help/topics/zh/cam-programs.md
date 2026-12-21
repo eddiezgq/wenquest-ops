@@ -3,6 +3,7 @@ title: 数控程序与机床
 group: Quality
 order: 15
 summary: 问渠 CAM 的程序批准后才能用；上机核对；特性对到工序和刀具；刀补、首件和在机测量。
+video: cam-programs
 needs: quality:view
 try:
 - id: approve

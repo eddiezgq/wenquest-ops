@@ -3,6 +3,7 @@ title: 出厂报告（COA）与隔批检验
 group: Quality
 order: 14
 summary: 供应商的出厂报告变成数据，并对照检验计划核对；一般特性挣得资格后可以隔批检验。
+video: coa-and-skip-lot
 needs: quality:view
 try:
 - id: coa

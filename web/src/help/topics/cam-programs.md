@@ -3,6 +3,7 @@ title: CAM programs and the machine
 group: Quality
 order: 15
 summary: Programs from WenQuest CAM approved before they run; a check at the machine; characteristics tied to operations and tools; offsets, first pieces and probe results.
+video: cam-programs
 needs: quality:view
 try:
 - id: approve

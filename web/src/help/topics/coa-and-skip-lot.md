@@ -3,6 +3,7 @@ title: Certificates of analysis and skip-lot
 group: Quality
 order: 14
 summary: A supplier's certificate becomes data checked against the plan; general characteristics may be tested on one lot in N once earned.
+video: coa-and-skip-lot
 needs: quality:view
 try:
 - id: coa

@@ -3,6 +3,7 @@ title: 控制计划
 group: Quality
 order: 12
 summary: 逐道工序写明检什么、怎么检、多久检一次、不合格怎么办；可从流程图、PFMEA、检验规程或问渠 CAM 起草，由 8D 保持更新。
+video: control-plans
 needs: quality:view
 try:
 - id: draft

@@ -3,6 +3,7 @@ title: 表单与审批
 group: Daily work
 order: 5
 summary: 带审批流程的办公表单：采购申请、请假、报销等；待办、通知，以及由 AI 起草、您核对后提交的表单。
+video: forms-and-approvals
 try:
 - id: template
   text: 以 **王丹**（老板）的身份登录。打开 *表单与审批*，在 *现成的表单模板* 里添加 *采购申请*，再由没有改过它的人用密码启用。

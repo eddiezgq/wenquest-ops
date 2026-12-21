@@ -3,6 +3,7 @@ title: 流程图
 group: Quality
 order: 10
 summary: 一步一步画出生产过程（含返工回路），并把每一步关联到它的文件、PFMEA 行、检验计划、生产模板和量具。
+video: process-flow
 needs: quality:view
 try:
   - id: chart

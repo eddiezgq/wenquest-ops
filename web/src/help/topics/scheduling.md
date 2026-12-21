@@ -3,6 +3,7 @@ title: Scheduling board
 group: Daily work
 order: 7
 summary: Jobs and their steps on a board per work centre; drag to move, code flags overlaps and late jobs.
+video: scheduling
 needs: production:draft
 try:
 - id: job

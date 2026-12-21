@@ -3,6 +3,7 @@ title: Control plans
 group: Quality
 order: 12
 summary: Operation by operation, what is checked, how, how often and what to do when it fails; drafted from the flow chart, PFMEA, inspection spec or WenQuest CAM, and kept current by 8D.
+video: control-plans
 needs: quality:view
 try:
 - id: draft

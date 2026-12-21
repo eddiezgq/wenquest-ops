@@ -3,6 +3,7 @@ title: Process flow
 group: Quality
 order: 10
 summary: Draw a production process step by step, with rework loops, and link each step to its documents, PFMEA rows, plans, templates and gauges.
+video: process-flow
 needs: quality:view
 try:
   - id: chart
