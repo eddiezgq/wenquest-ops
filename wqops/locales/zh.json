@@ -4262,9 +4262,13 @@
  "each file comes with its path, size and fingerprint": "每个文件要带路径、大小和内容指纹",
  "this kind of file is not taken": "不接收这种文件",
  "the file is empty": "文件是空的",
- "then_do is classify or confirm": "then_do 只能是 classify 或 confirm",
+ "the browser could not open it": "浏览器打不开它",
+ "no room on the server for now": "服务器暂时放不下",
+ "then_do is classify, confirm or auto": "then_do 只能是 classify、confirm 或 auto",
  "send the names of the files in the folder": "请给出文件夹里的文件名",
  "{key} is a number": "{key} 必须是数字",
  "this import does not take more files": "这次导入不再接收文件",
- "doc log::confirmed with the import": "随导入确认"
+ "doc log::confirmed with the import": "随导入确认",
+ "the subfolders left out are a list of paths": "不传的子文件夹要给出路径列表",
+ "{n} files, {size} GB: with the nightly backups there is no room for them ({free} GB free). Leave out subfolders with photos, scans of records and old versions": "{n} 个文件，{size} GB：加上每晚的备份，服务器放不下（剩 {free} GB）。请去掉照片、记录扫描件和旧版本的子文件夹"
 }

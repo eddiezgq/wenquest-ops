@@ -16,6 +16,8 @@ from wqops.hub.docs import classify as K
 from wqops.hub.docs import library as LIB
 from wqops.i18n import say
 
+MAX_FAILED = 5
+
 
 def _field(desc: str, enum: list[str] | None = None) -> dict:
     v = {"type": "string", "description": desc} | ({"enum": enum} if enum else {})
@@ -105,12 +107,23 @@ def _copy(first: dict) -> dict | None:
     return prop | {"refs": first["refs"], "evidence": first["evidence"], "confidence": first["confidence"]}
 
 
-def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *,
-        today: dt.date, company: str = "the company", use_ai: bool = True) -> dict:
-    """Classify every unclassified file of an import: with the model when there is one, else by the rules."""
+def _waiting(conn, import_id: int, unsure: int) -> list[dict]:
+    if not unsure:
+        return conn.execute("select * from documents where import_id = %s and status = 'to_classify' order by id",
+                            (import_id,)).fetchall()
+    return conn.execute("select * from documents where import_id = %s and status = 'to_review' and engine = 'rules' "
+                        "and text_chars > 0 and duplicate_of is null order by id limit %s",
+                        (import_id, unsure)).fetchall()
+
+
+def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *,  # noqa: PLR0912 - one fallback per case
+        today: dt.date, company: str = "the company", use_ai: bool = True, unsure: int = 0) -> dict:
+    """Classify every unclassified file of an import: with the model when there is one, else by the rules.
+    ``unsure``: read again, with the model, up to so many files the rules had a proposal but no certainty for."""
     procs, formats = LIB.processes(conn), LIB.number_formats(conn)
-    docs = conn.execute("select * from documents where import_id = %s and status = 'to_classify' order by id",
-                        (import_id,)).fetchall()
+    docs = _waiting(conn, import_id, unsure)
+    if unsure and not docs:
+        return {"files": 0, "by_model": 0, "by_rules": 0, "failed": [], "run_id": None, "usage": {}}
     ai = use_ai and model is not None and model.configured()
     conn.execute("update doc_imports set status = 'classifying', engine = %s, error = null where id = %s",
                  ("ai" if ai else "rules", import_id))
@@ -126,7 +139,7 @@ def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *,
             engine, prop = "rules", None
             if doc["duplicate_of"]:
                 prop, engine = _copy(LIB.get(conn, doc["duplicate_of"])), "copy of an earlier identical file"
-            if prop is None and ai:
+            if prop is None and ai and (counts["ai"] or len(failed) < MAX_FAILED):     # a model that never answers
                 try:
                     prop, u = classify_one(model, sys_prompt, tool_def, doc, body)
                     for k in usage:

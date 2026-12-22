@@ -6,8 +6,9 @@ import hashlib
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.test_ai import Scripted
 from tests.test_doc_control import DANA, JORDAN, LEE, files_dir, world  # noqa: F401 - fixtures
-from tests.test_documents import DEMO, PW
+from tests.test_documents import DEMO, PW, classified
 from tests.test_documents_in_force import cover, take
 from wqops.hub.app import create_app
 from wqops.hub.docs import folders as FO
@@ -43,8 +44,8 @@ def test_formats_are_read_from_the_names(names, want):
     assert [(s["shape"], s["version"], s["doc_type"], s["sure"]) for s in FO.suggest(names)] == want
 
 
-def client(db_url, who=DANA):
-    c = TestClient(create_app({}, lambda: (DEMO, "ok"), db_url=db_url))
+def client(db_url, who=DANA, ai=None):
+    c = TestClient(create_app({}, lambda: (DEMO, "ok"), db_url=db_url, **({"ai": ai} if ai else {})))
     login(c, who)
     return c
 
@@ -81,6 +82,24 @@ def test_one_step_from_a_folder_to_the_list_to_sign(world, db_url):  # noqa: F81
     assert again["send"] == [] and again["same"] == 4
     f = c.get("/api/docs/folders").json()["folders"][0]
     assert (f["documents"], f["synced_by"], f["result"]["same"]) == (4, DANA, 4)
+
+
+def test_the_model_reads_what_the_rules_are_not_sure_of(world, db_url):  # noqa: F811
+    s = Scripted(classified("spec", "receiving", "Tubes", "Title: Tubes", conf="high"))
+    c, files = client(db_url, ai=s.model()), disk()
+    *_, imp = start(c, files, then_do="auto")
+    done = c.get(f"/api/docs/imports/{imp['id']}").json()
+    assert done["status"] == "done" and done["counts"] == {"draft": 3, "to_review": 1}   # its proposal waits
+    (d,) = c.get("/api/docs?status=to_review").json()
+    assert d["engine"] == "ai" and d["title"] == "Tubes" and len(s.requests) == 1        # the three sure ones: not sent
+    assert world.execute("select count(*) as n from ai_runs").fetchone()["n"] == 1
+
+
+def test_without_a_model_the_rules_do_it(world, db_url):  # noqa: F811
+    c = client(db_url)
+    *_, imp = start(c, disk(), then_do="auto")
+    assert c.get(f"/api/docs/imports/{imp['id']}").json()["counts"] == {"draft": 3, "to_review": 1}
+    assert world.execute("select count(*) as n from ai_runs").fetchone()["n"] == 0
 
 
 def test_what_changed_in_the_folder(world, db_url):  # noqa: F811
@@ -129,6 +148,36 @@ def test_sending_in_parts_and_breaking_off(world, db_url):  # noqa: F811
     last = send(c, fid, files, [SPEC], import_id=second["id"]).json()
     assert last["id"] == second["id"] and last["files"] == 2
     assert c.get(f"/api/docs/imports/{second['id']}").json()["counts"] == {"to_classify": 2}      # as before: a person
+
+
+def test_subfolders_left_out_are_remembered(world, db_url, monkeypatch):  # noqa: F811
+    c, files = client(db_url), disk()
+    fid, *_ = start(c, files)
+    url = f"/api/docs/folders/{fid}/compare"
+    rest = {p: b for p, b in files.items() if not p.startswith(f"{ROOT}/sub/")}
+    v = c.post(url, json={"files": seen(rest), "left_out": [f"{ROOT}/sub/"]}).json()
+    assert v["gone"] == [] and v["send"] == []                      # left out is not gone
+    assert c.get("/api/docs/folders").json()["folders"][0]["left_out"] == [f"{ROOT}/sub"]
+    assert c.post(url, json={"files": seen(rest)}).json()["gone"] == []          # the next synchronisation knows
+    assert len(c.post(url, json={"files": seen(rest), "left_out": []}).json()["gone"]) == 1
+    assert c.post(url, json={"files": [], "left_out": "sub"}).status_code == 409
+    monkeypatch.setattr(FO, "room", lambda: 1000)
+    rest[f"{ROOT}/0900.01 Photos.pdf"] = b"x" * 100                  # 16 copies with the nightly backups
+    rest[f"{ROOT}/0901.01 Small.txt"] = b"y" * 50                    # the small one goes, the other is named
+    v = c.post(url, json={"files": seen(rest)}).json()
+    assert v["send"] == [f"{ROOT}/0901.01 Small.txt"]
+    assert [x["path"] for x in v["skipped"] if "no room" in x["why"]] == [f"{ROOT}/0900.01 Photos.pdf"]
+
+
+def test_what_the_browser_could_not_open_is_named_and_not_gone(world, db_url):  # noqa: F811
+    c, files = client(db_url), disk()
+    fid, *_ = start(c, files)
+    url = f"/api/docs/folders/{fid}/compare"
+    rest = seen({p: b for p, b in files.items() if p not in (ONE, TWO)})
+    v = c.post(url, json={"files": rest, "unread": [ONE, f"{ROOT}/sub"]}).json()     # a file and a whole subfolder
+    assert v["gone"] == [] and [x["path"] for x in v["skipped"]][:2] == [ONE, f"{ROOT}/sub"]
+    assert len(c.post(url, json={"files": rest}).json()["gone"]) == 2
+    assert c.post(url, json={"files": [], "unread": "x"}).status_code == 409
 
 
 def test_bad_requests(world, db_url):  # noqa: F811
