@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import datetime as dt
 
+from wqops.hub import permissions as P
 from wqops.hub.docs import approvals as AP
+from wqops.hub.docs import requests as RQ
 from wqops.hub.forms import engine as E
 
 LOOK_AHEAD_DAYS = 30
@@ -32,7 +34,7 @@ def _item(source: str, ref: str, title: str, link: str, due, today: dt.date, **m
             "due": due.isoformat() if due else None, "overdue": bool(due and due < today), **more}
 
 
-def todo(conn, email: str, today: dt.date) -> list[dict]:
+def todo(conn, email: str, today: dt.date) -> list[dict]:  # noqa: PLR0912
     out = []
     for r in conn.execute(
             "select t.id, t.step_id, t.due_at, t.on_behalf_of, d.id as doc_id, d.name, d.route, "
@@ -74,6 +76,10 @@ def todo(conn, email: str, today: dt.date) -> list[dict]:
     for r in AP.waiting(conn, email):
         out.append(_item("signature", f"{r['number'] or ''} {r['revision'] or ''}".strip(), r["title"] or "",
                          f"/documents/{r['id']}", None, today))
+    who = [r["email"] for r in conn.execute("select email, roles from users where active")
+           if P.allows(r["roles"], "qms:configure")]
+    for r in RQ.waiting(conn, email, who, today):
+        out.append(_item("doc_request", r["name"], r["title"], f"/documents/requests/{r['id']}", None, today))
     for r in conn.execute("select id, code, name, next_due from gauges where owner = %s and status = 'in_service' "
                           "and next_due <= %s", (email, today + dt.timedelta(days=LOOK_AHEAD_DAYS))):
         out.append(_item("calibration", r["code"], r["name"], f"/quality/gauges/{r['id']}", r["next_due"], today))

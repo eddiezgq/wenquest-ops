@@ -220,6 +220,10 @@ def set_training(conn, email: str, doc_id: int, trainees, needs_training: bool, 
         raise ControlError(say("needs training is yes or no"))
     if doc["status"] in ("approved", "effective") and needs_training != doc["needs_training"]:
         raise ControlError(say("this revision is approved: whether it needs reading was set before approval"))
+    under = conn.execute("select r.name, i.training from doc_request_items i join doc_requests r on "
+                         "r.id = i.request_id where i.revision_id = %s", (doc_id,)).fetchone()
+    if under and needs_training != (under["training"] == "yes"):
+        raise ControlError(say("whether this revision needs reading was decided in {name}", name=under["name"]))
     with conn.transaction():
         row = conn.execute("update documents set trainees = %s, needs_training = %s, updated_at = now() where id = %s "
                            "returning *", (Jsonb(t), needs_training, doc_id)).fetchone()
