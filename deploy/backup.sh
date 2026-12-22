@@ -12,7 +12,22 @@ trap 'rm -rf "$work"' EXIT
 log "Backing up the hub database..."
 dc exec -T db pg_dump -U wqo -d wqo -Fc > "$work/wqo.dump"
 log "Backing up the document library files..."
-dc exec -T hub tar -cf - -C /data files > "$work/hub-files.tar"
+# each file once (ADR-0054): a file's name is its SHA-256 and it never changes, so backups/files gets the new ones and
+# the archive only the list; copy backups/files along with an archive you move elsewhere
+mkdir -p backups/files && chmod 700 backups/files
+dc exec -T hub sh -c 'cd /data/files 2>/dev/null && find . -type f ! -name "*.part" || true' | sort > "$work/hub-files.list"
+(cd backups/files && find . -type f) | sort > "$work/have"
+comm -23 "$work/hub-files.list" "$work/have" > "$work/new"
+if [ -s "$work/new" ]; then
+    dc exec -T hub tar -cf - -C /data/files -T - < "$work/new" | tar -xf - -C backups/files
+    (cd backups/files && while read -r f; do
+        n=$(basename "$f"); [[ "$n" =~ ^[0-9a-f]{64}$ ]] || continue
+        [ "$(sha256sum < "$f" | cut -c1-64)" = "$n" ] || { rm -f "$f"; echo "$f"; }
+    done < "$work/new") > "$work/bad"
+    [ ! -s "$work/bad" ] || die "these files did not copy whole; run the backup again: $(tr '\n' ' ' < "$work/bad")"
+    log "$(wc -l < "$work/new") new files copied"
+fi
+rm -f "$work/have" "$work/new" "$work/bad"
 if has_erp; then        # 问渠质量 on its own has no ERPNext (ADR-0039)
     log "Backing up ERPNext..."
     dc exec -T erp-backend bench --site frontend backup --with-files >/dev/null
@@ -22,9 +37,17 @@ cp .env "$work/env"
 tar -cf "$work/config.tar" company Caddyfile* docker-compose*.yml 2>/dev/null || true
 tar -czf "backups/wqo-$ts.tar.gz" -C "$work" .
 chmod 600 "backups/wqo-$ts.tar.gz"
+before=$(ls -1 backups/*.tar.gz | wc -l)
 days=${WQO_KEEP_DAYS:-$(envval WQO_KEEP_DAYS)}; days=${days:-14}
 find backups -maxdepth 1 -name 'wqo-*.tar.gz' -mtime +"$((days - 1))" ! -name "wqo-$ts.tar.gz" -delete
 [ -z "${WQO_KEEP:-}" ] || ls -1t backups/wqo-*.tar.gz | tail -n +"$(( WQO_KEEP + 1 ))" | xargs -r rm -f
-[ -z "${WQO_BACKUP_COPY_TO:-}" ] || cp "backups/wqo-$ts.tar.gz" "$WQO_BACKUP_COPY_TO/"
+if [ "$(ls -1 backups/*.tar.gz | wc -l)" != "$before" ]; then      # a backup went: files no remaining one lists go too
+    for a in backups/*.tar.gz; do tar -xzOf "$a" ./hub-files.list 2>/dev/null || true; done | sort -u > "$work/keep"
+    (cd backups/files && find . -type f) | sort | comm -23 - "$work/keep" | (cd backups/files && xargs -r -d '\n' rm -f)
+fi
+if [ -n "${WQO_BACKUP_COPY_TO:-}" ]; then
+    cp "backups/wqo-$ts.tar.gz" "$WQO_BACKUP_COPY_TO/"
+    mkdir -p "$WQO_BACKUP_COPY_TO/files" && cp -Rn backups/files/. "$WQO_BACKUP_COPY_TO/files/"
+fi
 log "Backup done: backups/wqo-$ts.tar.gz"
 echo "backups/wqo-$ts.tar.gz"

@@ -18,9 +18,9 @@ from wqops.i18n import say
 SHAPE = re.compile(r"[A-Z0-9#@*._/-]{2,60}")
 VERSION = re.compile(r"[.\-_ A-Z]{0,8}#{1,3}")
 _DASHES = dict.fromkeys(map(ord, "‐‑‒–—−"), "-")
-_FOOTER = re.compile(r"\bpage\s+\d+\s*(?:of|/)\s*\d+[ \t|]*([A-Za-z0-9][A-Za-z0-9._/-]{2,40})", re.IGNORECASE)
-_LABEL = re.compile(r"\bdoc(?:ument)?\.?\s*(?:no|number|#)\.?\s*[:#]?[ \t|]*([A-Za-z0-9][A-Za-z0-9._/-]{2,40})",
-                    re.IGNORECASE)
+_FOOTER = r"\bpage\s+\d+\s*(?:of|/)\s*\d+[ \t|]*"
+_LABEL = re.compile(r"\bdoc(?:ument)?\.?\s*(?:no|number|#)\.?\s*[:#]?[ \t|]*(?=[A-Za-z0-9])", re.IGNORECASE)
+_NUMBER = r"([A-Za-z0-9][A-Za-z0-9._/-]{2,40})((?:(?<=-) [A-Za-z0-9._/]+| ?- ?[A-Za-z0-9._/-]+){0,6})"
 _VERSION_LABEL = re.compile(r"\b(?:version(?:\s+(?:no|number)\b\.?)?|rev(?:ision)?\.?(?:\s+(?:no|number)\b\.?)?)"
                             r"\s*[:#]?[ \t|]*(\d{1,3})(?![\w.])", re.IGNORECASE)
 
@@ -58,7 +58,8 @@ def _ordered(formats: list[dict]) -> list[dict]:
 def read(name: str, formats: list[dict]) -> dict | None:
     """Number, version and type from the start of a file name, and the words after them: {number, revision, doc_type,
     rest}."""
-    raw = re.sub(r"\.[A-Za-z][A-Za-z0-9]{1,4}$", "", name.rsplit("/", 1)[-1]).translate(_DASHES)
+    plain = re.sub(r"\.[A-Za-z][A-Za-z0-9]{1,4}$", "", name.rsplit("/", 1)[-1]).translate(_DASHES)
+    raw = plain
     raw = re.sub(r"\s*-\s*", "-", re.sub(r"_(?=\d)", "-", raw)).strip()
     stem = raw.upper()
     for f in _ordered(formats):
@@ -67,10 +68,33 @@ def read(name: str, formats: list[dict]) -> dict | None:
         ver = re.sub(r"#+", lambda m: rf"(\d{{1,{len(m.group(0))}}})", ver)
         if v and (m := re.match(rf"({_rx(f['shape'])}){ver}(?![A-Z0-9])", stem)):
             return {"number": m.group(1), "revision": m.group(2), "doc_type": f["doc_type"],
-                    "rest": raw[m.end():]}
+                    "rest": _as_written(plain, raw[m.end():])}
         if m := re.match(rf"({_rx(f['shape'])})(?![A-Z0-9-])", stem):
-            return {"number": m.group(1), "revision": None, "doc_type": f["doc_type"], "rest": raw[m.end():]}
+            return {"number": m.group(1), "revision": None, "doc_type": f["doc_type"],
+                    "rest": _as_written(plain, raw[m.end():])}
     return None
+
+
+def _as_written(plain: str, rest: str) -> str:
+    """The words after the number as the file name has them: spaces around a dash are only taken out of the number."""
+    left = sum(c.isalnum() for c in rest)
+    for i in range(len(plain), -1, -1):
+        if not left:
+            return plain[i:]
+        left -= plain[i - 1].isalnum()
+    return rest
+
+
+def _said(rx: str, text: str, formats: list[dict]) -> list[str]:
+    """The numbers after a label or a page count; written with spaces around the dashes only where that is needed."""
+    out = []
+    for m in re.finditer(rx + _NUMBER, text, re.IGNORECASE):
+        n = clean(m.group(1)).rstrip(".")
+        if not kind(n, formats) and m.group(2):
+            n = clean(m.group(1) + m.group(2)).rstrip(".")
+        if kind(n, formats):
+            out.append(n)
+    return out
 
 
 def kind(number: str | None, formats: list[dict]) -> dict | None:
@@ -89,10 +113,9 @@ def marks(name: str, body: str, formats: list[dict]) -> dict:
         if v and (got["revision"] or "").isdigit() and int(v) != int(got["revision"]):
             out["versions"] = {"file": got["revision"], "cover": v}
     m = _LABEL.search(body[:6000].translate(_DASHES))
-    if m and kind(m.group(1), formats):
-        out["cover"] = clean(m.group(1))
-    feet = Counter(clean(m.group(1)).rstrip(".") for m in _FOOTER.finditer(body.translate(_DASHES)))
-    feet = {n: c for n, c in feet.items() if kind(n, formats)}
+    if m and (n := _said(_LABEL.pattern, body[m.start():m.start() + 200].translate(_DASHES), formats)):
+        out["cover"] = n[0]
+    feet = Counter(_said(_FOOTER, body.translate(_DASHES), formats))
     if feet:
         out["footer"] = dict(sorted(feet.items(), key=lambda x: (-x[1], x[0]))[:6])
     return out
@@ -112,6 +135,15 @@ def _same(other: str, number: str) -> bool:
     a smudge (RS-ET-CM for RS-ET-CMD-C04)."""
     a, b = other.translate(_ALIKE), number.translate(_ALIKE)
     return a == b or (a.count("-") < b.count("-") and a[:2] == b[:2]) or b.startswith(a)
+
+
+def agrees(number: str, seen: dict) -> bool:
+    """The title block names this number, a scan's look-alikes allowed; cut short there, the footers name it."""
+    cover, n = seen.get("cover") or "", number.translate(_ALIKE)
+    if cover.translate(_ALIKE) == n:
+        return True
+    feet = list(seen.get("footer") or {})
+    return bool(cover and n.startswith(cover.translate(_ALIKE) + "-") and feet and feet[0].translate(_ALIKE) == n)
 
 
 def _family(a: str, b: str) -> bool:

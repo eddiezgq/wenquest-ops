@@ -58,7 +58,10 @@ def test_document_files_are_kept_and_backed_up():
     """ADR-0014 item 1: the library's files live on a hub volume that backup and restore include."""
     c = yaml.safe_load((D / "docker-compose.yml").read_text(encoding="utf-8"))
     assert "hub-files:/data/files" in c["services"]["hub"]["volumes"] and "hub-files" in c["volumes"]
-    assert "hub-files.tar" in (D / "backup.sh").read_text() and "hub-files.tar" in (D / "restore.sh").read_text()
+    # each file once, and the list of the day in the archive (ADR-0054); older archives with the files are still read
+    back, rest = (D / "backup.sh").read_text(), (D / "restore.sh").read_text()
+    assert "hub-files.list" in back and "backups/files" in back
+    assert "hub-files.list" in rest and "hub-files.tar" in rest
     docker = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "tesseract-ocr" in docker and "WQO_FILES_DIR=/data/files" in docker
 

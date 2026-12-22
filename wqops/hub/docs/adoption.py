@@ -42,7 +42,8 @@ def _waiting(conn, ids: list[int] | None = None, lock: bool = False) -> list[dic
     a type the company has since put under control."""
     return conn.execute(
         "select * from documents where supersedes is null and not ai_drafted and generated_from is null and "  # noqa: S608
-        "(status = 'draft' or status = 'confirmed') and doc_type = any(%s) and (%s::bigint[] is null or id = any(%s)) "
+        "copy_for is null and (status = 'draft' or status = 'confirmed') and doc_type = any(%s) and "
+        "(%s::bigint[] is null or id = any(%s)) "
         "order by number nulls last, revision, id" + (" for update" if lock else ""),
         (sorted(LIB.controlled(conn)), ids, ids)).fetchall()
 

@@ -23,7 +23,8 @@ from wqops.hub.docs import store as F
 from wqops.i18n import say
 
 MAX_FILES = 5000
-COPIES = 16                          # the file itself, 14 nightly backups and the one before an upgrade
+COPIES = 2                           # the file itself and one in the backups, which keep each file once
+RESERVE = 2 * 10 ** 9                # left free for the database, ERPNext and their nightly backups
 HELD = ("draft", "in_review", "approved", "effective", "confirmed", "obsolete")
 
 # ---------------------------------------------------------------- the formats the names show
@@ -125,7 +126,7 @@ def room() -> int:
     root = F.root()
     while not root.exists():
         root = root.parent
-    return shutil.disk_usage(root).free
+    return max(0, shutil.disk_usage(root).free - RESERVE)
 
 
 def _clean_left_out(raw, most: int = 2000) -> list[str]:

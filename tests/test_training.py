@@ -123,7 +123,8 @@ def test_earlier_readings_come_in_as_recorded(world):  # noqa: F811
          [DANA, "QP-08", "maybe", "C", T], [DANA, "QP-08", "yes", "C", T + D(days=1)], [DANA, "QP-08", "yes", "", T]])
     p = TM.plan(world, TM.read_workbook(data), T)
     s = TM.summary(p)
-    assert (s["documents"], s["readings"]) == (1, 2) and [x["row"] for x in s["problems"]] == [3, 4, 5, 6, 7, 8]
+    assert (s["documents"], s["readings"]) == (1, 2)
+    assert [x["row"] for x in s["problems"]] == [3, 4, 5, 6, 7, 8] and s["rows_left"] == 6
     assert [(x["person"], x["read"], x["current"]) for x in s["other_revision"]] == [(JORDAN, "B", "C")]
     out = TM.apply(world, JORDAN, p, "matrix.xlsx", T)
     assert out["recorded"] == 2

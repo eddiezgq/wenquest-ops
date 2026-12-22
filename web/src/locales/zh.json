@@ -3338,5 +3338,7 @@
  "made from version {rev}: out of date": "来自第 {rev} 版：已过期",
  "How a chapter stands in the number (* the product, # the chapter)": "编号里章的写法（* 是产品，# 是章）",
  "A shortened copy for {who}. The original is the controlled document.": "给 {who} 的删减版。受控的是原文件。",
- "A shortened copy for a customer. The original is the controlled document.": "给客户的删减版。受控的是原文件。"
+ "A shortened copy for a customer. The original is the controlled document.": "给客户的删减版。受控的是原文件。",
+ "{n} rows from row {row}": "第 {row} 行起共 {n} 行",
+ "row {row}": "第 {row} 行"
 }
