@@ -30,6 +30,11 @@ on:
         description: "Only this pilot company (its id): back it up and upgrade it, nothing else on the server changes (ADR-0044)"
         type: string
         default: ""
+      ai:
+        description: "With tenant: on = this company uses our model key (secret PILOT_ANTHROPIC_API_KEY); off = no model (ADR-0044)"
+        type: choice
+        options: ["", "on", "off"]
+        default: ""
 
 concurrency:
   group: deploy-us
@@ -134,6 +139,8 @@ jobs:
         if: env.SKIP != '1' && inputs.tenant != ''
         env:
           TENANT: ${{ inputs.tenant }}
+          AI: ${{ inputs.ai }}
+          PILOT_AI_KEY: ${{ secrets.PILOT_ANTHROPIC_API_KEY }}
         run: |
           set -euo pipefail
           [[ "$TENANT" =~ ^[a-z][a-z0-9-]{2,19}$ ]] || { echo "::error::not a pilot company id"; exit 1; }
@@ -143,6 +150,15 @@ jobs:
           # its own copies of the scripts and compose files; the demo's stay as they are
           # shellcheck disable=SC2029
           tar czf - -C deploy --exclude='company*.yaml' . | ssh us "tar xzf - -C '$td' && chmod +x '$td'/*.sh"
+          # the key goes through standard input into the company's own .env, never into a command line or this log
+          if [ "$AI" = on ] && [ -z "$PILOT_AI_KEY" ]; then
+            echo "::error::the secret PILOT_ANTHROPIC_API_KEY is not set in this repository"; exit 1
+          fi
+          if [ -n "$AI" ]; then
+            [ "$AI" = on ] || PILOT_AI_KEY=""
+            # shellcheck disable=SC2029
+            printf '%s\n' "$PILOT_AI_KEY" | ssh us "cd '$td' && ./ai-key.sh --stdin"
+          fi
           # shellcheck disable=SC2029
           ssh us "TAG='$TAG' TD='$td' TENANT='$TENANT' bash -s" <<'EOF' 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           set -euo pipefail

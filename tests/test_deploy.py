@@ -268,3 +268,24 @@ def test_a_server_deploy_keeps_the_pilot_companies_backups():
             rx = re.escape(pattern) if fixed else pattern
             assert re.search(rx, demo), (name, pattern)
             assert not re.search(rx, pilot), (name, pattern)
+
+
+def test_a_pilot_companys_key_comes_through_standard_input(tmp_path):
+    """ADR-0044: deploy-us.yml writes our key for one pilot company and removes it again; it is never printed."""
+    for f in ("ai-key.sh", "lib.sh"):
+        shutil.copy(D / f, tmp_path)
+    (tmp_path / ".env").write_text("WQO_DEPLOYMENT=us\nWQO_TENANT=acme\n", encoding="utf-8")
+
+    def put(line):
+        return subprocess.run(["bash", str(tmp_path / "ai-key.sh"), "--stdin"], input=line, text=True, cwd=tmp_path,
+                              capture_output=True, check=False, env={**os.environ, "WQO_DIR": str(tmp_path)})
+
+    r = put("test-key-123\n")
+    assert r.returncode == 0 and "test-key-123" not in r.stdout + r.stderr
+    env = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "WQO_ANTHROPIC_API_KEY=test-key-123\n" in env and "WQO_TENANT=acme\n" in env
+    assert put("two words\n").returncode != 0
+    assert put("\n").returncode == 0
+    assert "WQO_ANTHROPIC_API_KEY=\n" in (tmp_path / ".env").read_text(encoding="utf-8")
+    wf = (D.parent / ".github" / "workflows" / "deploy-us.yml").read_text(encoding="utf-8")
+    assert "./ai-key.sh --stdin" in wf and "echo \"$PILOT_AI_KEY" not in wf
