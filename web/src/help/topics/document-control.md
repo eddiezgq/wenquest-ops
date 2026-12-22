@@ -72,6 +72,8 @@ try:
         text: How often each type of document is reviewed and how many days people have to read. Choose the Settings tab.
         elsewhere: Choose the Settings tab on My reading.
 blocks:
+  - text: A document only some people open stays closed to the others on every way to it, also in search and when AI reads procedures.
+    test: tests/test_doc_access.py::test_every_way_to_a_document_is_closed
   - text: A revision of a type that is read first does not take effect while readers are open; Quality can postpone it or sign it into effect with a reason.
     test: tests/test_training.py::test_a_revision_waits_until_it_is_read
   - text: Earlier readings brought in from Excel are kept as recorded, not as signed by the person.
@@ -146,6 +148,9 @@ starts without signatures.
 - **Training matrix.** *My reading → Training matrix* shows who must read what, when they last did, and when it is due
   again. A refresher opens 30 days before it is due. Earlier readings can be brought in from Excel: download the matrix to
   see the layout. You see what would change before anything is taken, and rows that do not fit are listed.
+- **Documents only some people open.** Under *My reading → Settings*, name a shape of numbers, such as `*-C05`, and the
+  roles and people who may open them. Others still see the number, title and version, but not the text, the file or search
+  hits. People named to sign a document or asked to read it can open that one.
 - **Periodic review.** Each document type can be reviewed every so many months (procedures, work instructions and
   forms start at 36; change it under *My reading → Settings*). The next review is due that long after the document
   took effect or after its last approved review. On the document's page, record a review: no change, a change (name

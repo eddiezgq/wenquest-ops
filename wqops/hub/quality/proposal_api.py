@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from wqops.hub import db as DB
 from wqops.hub import permissions as P
 from wqops.hub.ai import llm as L
+from wqops.hub.docs import access as ACC
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import workflow as W
 from wqops.hub.quality import workflow_admin as WA
@@ -55,6 +56,11 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
     def ai_ready() -> bool:
         return model is not None and model.configured()
 
+    def opens(c, u: dict, ids: list[int]) -> None:           # documents only some people open (ADR-0055)
+        for d in c.execute("select * from documents where id = any(%s)", (ids,)).fetchall():
+            if not ACC.may_open(c, u, d):
+                raise HTTPException(403, say("only some people open this document; ask Quality if you need it"))
+
     @app.get("/api/quality/workflows/{kind}/proposals")
     def proposals(kind: str, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:view")
@@ -80,6 +86,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         def work():
             with DB.connect(db_url) as c:
                 docs = run(lambda: WP.read(c, kind, raw))
+                opens(c, u, raw)
                 m = company()[0]
                 try:
                     p = WAI.propose(c, {"email": u["email"], "roles": u["roles"]}, kind, docs, model,
@@ -93,7 +100,9 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
     @app.get("/api/quality/workflows/proposals/{pid}")
     def one(pid: int, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:view", "documents:view")          # the page quotes the procedures
-        return {**WP.view(c, run(lambda: WP.get(c, ident(pid)))),
+        p = run(lambda: WP.get(c, ident(pid)))
+        opens(c, u, [d["id"] for d in p["documents"]])
+        return {**WP.view(c, p),
                 "can_decide": P.allows(u["roles"], "workflows:configure")}
 
     @app.post("/api/quality/workflows/proposal-items/{iid}/accept")

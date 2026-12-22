@@ -19,6 +19,7 @@ from starlette.datastructures import UploadFile
 from wqops import i18n as I18N
 from wqops.hub import db as DB
 from wqops.hub import permissions as P
+from wqops.hub.docs import access as ACC
 from wqops.hub.docs import adoption as AD
 from wqops.hub.docs import ai_classify as AIC
 from wqops.hub.docs import approvals as AP
@@ -358,7 +359,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                   import_id: int | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:view")
         rows = LIB.listing(c, status=status, process=process, doc_type=type, q=q, import_id=import_id)
-        return [_iso(r) | {"batch_ok": K.batch_ok(r)} for r in rows]
+        return [_iso(r) | {"batch_ok": K.batch_ok(r)} for r in ACC.shown(c, u, rows, q)]
 
     @app.post("/api/docs/confirm-batch")
     async def confirm_batch(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -397,13 +398,19 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "roles": sorted(P.ROLE_PERMISSIONS), "people": [r["email"] for r in c.execute(
                 "select email from users where active order by email")]}
 
+    def opener(doc_id: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The person, once it is clear that they may open this document (ADR-0055)."""
+        if not ACC.may_open(c, u, run(lambda: LIB.get(c, doc_id))):
+            raise HTTPException(403, say("only some people open this document; ask Quality if you need it"))
+        return u
+
     @app.get("/api/docs/{doc_id}")
-    def document(doc_id: int, u=Depends(user_dep), c=Depends(conn_dep)):
+    def document(doc_id: int, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:view")
         return run(lambda: doc_view(c, LIB.get(c, doc_id))) | {"may_release": P.allows(u["roles"], "qms:configure")}
 
     @app.get("/api/docs/{doc_id}/file")
-    def file(doc_id: int, inline: bool = False, standard: bool = False, u=Depends(user_dep), c=Depends(conn_dep)):
+    def file(doc_id: int, inline: bool = False, standard: bool = False, u=Depends(opener), c=Depends(conn_dep)):
         """The original file; ``standard=1`` names the download "<number> <title> Rev <rev>.<ext>"."""
         need(u, "documents:view")
         doc = run(lambda: LIB.get(c, doc_id))
@@ -417,25 +424,25 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                             headers={"x-content-type-options": "nosniff", "cache-control": "private, no-cache"})
 
     @app.post("/api/docs/{doc_id}/confirm")
-    async def confirm(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def confirm(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
         return doc_view(c, run(lambda: LIB.confirm(c, u["email"], doc_id, d.get("fields") or {})))
 
     @app.post("/api/docs/{doc_id}/reject")
-    async def reject(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def reject(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
         return doc_view(c, run(lambda: LIB.reject(c, u["email"], doc_id, str(d.get("reason", "")))))
 
     @app.post("/api/docs/{doc_id}/edit")
-    async def edit(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def edit(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
         return doc_view(c, run(lambda: LIB.edit(c, u["email"], doc_id, d.get("fields") or {})))
 
     @app.post("/api/docs/{doc_id}/submit")
-    async def submit(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def submit(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         """Send for approval; with several signatures (ADR-0047) the body names who signs."""
         need(u, "documents:edit")
         d = await body(request)
@@ -444,7 +451,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return doc_view(c, run(lambda: LIB.submit(c, u["email"], doc_id)))
 
     @app.post("/api/docs/{doc_id}/send-back")
-    async def send_back(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def send_back(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:view")
         d = await body(request)
         if not P.allows(u["roles"], "documents:edit"):               # someone only asked to sign
@@ -465,7 +472,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             raise HTTPException(400, say("{key} is a date like 2026-11-02", key=key)) from exc
 
     @app.post("/api/docs/{doc_id}/sign")
-    async def sign(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def sign(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         """One of the signatures a document needs (ADR-0047): open to the people named, whatever their role."""
         need(u, "documents:view")
         d = await body(request)
@@ -476,7 +483,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return doc_view(c, row)
 
     @app.post("/api/docs/{doc_id}/approve")
-    async def approve(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def approve(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
         today, on = OA.today(company()[0]), day(d, "effective_on")
@@ -485,7 +492,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return out
 
     @app.post("/api/docs/{doc_id}/release")
-    async def release(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def release(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         """A revision waiting for its readers: a later day, or signed in effect now (ADR-0052)."""
         need(u, "qms:configure")
         d = await body(request)
@@ -495,7 +502,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return doc_view(c, row) | {"may_release": True}
 
     @app.post("/api/docs/{doc_id}/archive")
-    async def archive(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def archive(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         """Keep an older revision found among the imported files as obsolete."""
         need(u, "documents:edit")
         d = await body(request)
@@ -504,7 +511,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return out
 
     @app.post("/api/docs/{doc_id}/obsolete")
-    async def make_obsolete(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def make_obsolete(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
         out = doc_view(c, run(lambda: LIB.obsolete(c, u["email"], doc_id, str(d.get("reason", "")))))
@@ -512,7 +519,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return out
 
     @app.post("/api/docs/{doc_id}/revision", status_code=201)
-    async def revision(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def revision(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         form = await request.form()
         up = form.get("file")
@@ -533,7 +540,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return v
 
     @app.put("/api/docs/{doc_id}/readers")
-    async def set_readers(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def set_readers(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         """Who must read the document, and whether this revision needs it."""
         need(u, "documents:edit")
         d = await body(request)
@@ -544,7 +551,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return doc_view(c, doc)
 
     @app.post("/api/docs/{doc_id}/reviews", status_code=201)
-    async def record_review(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def record_review(doc_id: int, request: Request, u=Depends(opener), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
         rev = d.get("revision_id")
@@ -707,6 +714,31 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             raise HTTPException(400, say("open is yes or no"))
         run(lambda: AD.set_door(c, u["email"], d["open"], str(d.get("reason") or "")))
         return in_force_view(c, u)
+
+    def access_view(c, u) -> dict:
+        return {"rules": [_iso(r) for r in ACC.rules(c, every=True)], "roles": sorted(P.ROLE_PERMISSIONS),
+                "people": [r["email"] for r in c.execute("select email from users where active order by email")],
+                "can_configure": P.allows(u["roles"], "qms:configure")}
+
+    @app.get("/api/doc-access")
+    def access(u=Depends(user_dep), c=Depends(conn_dep)):
+        """Which documents only some people open (ADR-0055)."""
+        need(u, "documents:view")
+        return access_view(c, u)
+
+    @app.post("/api/doc-access", status_code=201)
+    async def access_add(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        run(lambda: ACC.add(c, u["email"], d if isinstance(d, dict) else {}))
+        return access_view(c, u)
+
+    @app.post("/api/doc-access/{rid}/end")
+    async def access_end(rid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        run(lambda: ACC.end(c, u["email"], ident(rid), str(d.get("reason") or "")))
+        return access_view(c, u)
 
     @app.get("/api/doc-sets")
     def doc_sets(q: str = "", u=Depends(user_dep), c=Depends(conn_dep)):

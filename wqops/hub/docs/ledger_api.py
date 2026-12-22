@@ -15,6 +15,7 @@ from wqops import i18n as I18N
 from wqops.hub import db as DB
 from wqops.hub import drafts as D
 from wqops.hub import permissions as P
+from wqops.hub.docs import access as ACC
 from wqops.hub.docs import ledger as LG
 from wqops.hub.docs import ledger_ai as LAI
 from wqops.hub.docs import ledgers as LS
@@ -61,6 +62,15 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None, 
         raw = await request.body()
         return (await request.json()) if raw else {}
 
+    def may(c, u: dict, doc_id: int) -> None:
+        if not ACC.may_open(c, u, run(lambda: LIB.get(c, doc_id))):
+            raise HTTPException(403, say("only some people open this document; ask Quality if you need it"))
+
+    def opened(c, u: dict, imp: dict) -> dict:
+        if imp["document_id"]:
+            may(c, u, imp["document_id"])
+        return imp
+
     def view(c, imp: dict) -> dict:
         out = _iso(imp) | {"preview": run(lambda: LS.preview(c, imp)),
                            "signatures": Q.signatures(c, "ledger", imp["id"])}
@@ -71,6 +81,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None, 
     @app.get("/api/ledgers")
     def ledgers(document_id: int, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:view")
+        may(c, u, document_id)
         rows = c.execute("select * from ledger_imports where document_id = %s order by id desc",
                          (document_id,)).fetchall()
         return {"kinds": {t: LG.target_label(t) for t in allowed(u)}, "imports": [_iso(r) for r in rows]}
@@ -91,6 +102,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None, 
         def work():
             with DB.connect(db_url) as c:
                 doc = run(lambda: LIB.get(c, number(d.get("document_id"), "document_id")))
+                may(c, u, doc["id"])
                 hr = number(d.get("header_row"), "header_row")
                 t = run(lambda: LS.table_of(c, doc, str(d.get("sheet") or ""), hr))
                 targets = {k: LS.flds(c, k) for k in kinds}
@@ -105,7 +117,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None, 
     @app.get("/api/ledgers/{lid}")
     def one(lid: int, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:view")
-        imp = run(lambda: LS.get(c, lid))
+        imp = opened(c, u, run(lambda: LS.get(c, lid)))
         if imp["target"].startswith("erp_"):            # customers' and suppliers' contact details and tax ids
             need(u, LG.TARGETS[imp["target"]]["perm"])
         return view(c, imp)
@@ -113,7 +125,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None, 
     # plain functions: FastAPI runs them in its thread pool, so reading a large sheet does not hold up other requests
     @app.put("/api/ledgers/{lid}")
     def change(lid: int, d: dict, u=Depends(user_dep), c=Depends(conn_dep)):
-        imp = run(lambda: LS.get(c, lid))
+        imp = opened(c, u, run(lambda: LS.get(c, lid)))
         need(u, LG.TARGETS[imp["target"]]["perm"])
         hr = d.get("header_row")
         return view(c, run(lambda: LS.update(c, u["email"], lid, mapping=d.get("mapping") or {},
@@ -122,7 +134,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None, 
 
     @app.post("/api/ledgers/{lid}/import")
     def do_import(lid: int, d: dict, u=Depends(user_dep), c=Depends(conn_dep)):
-        imp = run(lambda: LS.get(c, lid))
+        imp = opened(c, u, run(lambda: LS.get(c, lid)))
         need(u, LG.TARGETS[imp["target"]]["perm"])
         if imp["target"].startswith("erp_"):            # another system's rows into ERPNext (ADR-0020, 20a)
             from wqops.hub import erp_import as EI  # noqa: PLC0415

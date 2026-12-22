@@ -370,7 +370,8 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
         <thead><tr><th>{{ t('Number') }}</th><th>{{ t('Title') }}</th><th>{{ t('Rev') }}</th><th>{{ t('Type') }}</th><th>{{ t('Process') }}</th><th>{{ t('Status') }}</th><th>{{ t('Effective') }}</th></tr></thead>
         <tbody><tr v-for="d in rows" :key="d.id">
           <td class="whitespace-nowrap">{{ d.number || '—' }}</td>
-          <td><RouterLink :to="`/documents/${d.id}`" class="font-medium text-ink-gray-9 hover:underline">{{ d.title || d.original_name }}</RouterLink>
+          <td><span v-if="d.closed" class="inline-flex items-center gap-1.5 text-ink-gray-6" :title="t('only some people open it')"><span class="lucide-lock size-3.5" />{{ d.title || d.original_name }}</span>
+            <RouterLink v-else :to="`/documents/${d.id}`" class="font-medium text-ink-gray-9 hover:underline">{{ d.title || d.original_name }}</RouterLink>
             <div v-if="d.snippet" class="snippet mt-0.5 text-sm text-ink-gray-5">…<template v-for="(p, n) in marks(d.snippet)" :key="n"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>…</div></td>
           <td>{{ d.revision || '—' }}</td>
           <td class="whitespace-nowrap">{{ typeName(d.doc_type) }}</td>
