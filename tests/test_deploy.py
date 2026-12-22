@@ -251,3 +251,20 @@ exit 0
             assert c.execute("select code from parts").fetchone()[0] == "WQ88-1401"
     finally:
         admin.execute(f"drop database if exists {name} with (force)")
+
+
+def test_a_server_deploy_keeps_the_pilot_companies_backups():
+    """The demo's folder is a prefix of the pilot companies' folder: cleaning the demo's own cron line must not match
+    theirs (it did until 2026-12-22: a pilot company had no backup for five weeks)."""
+    demo = "10 4 * * * cd /opt/wenquest/qms && WQO_KEEP=7 ./backup.sh >> /opt/wenquest/qms/backups/backup.log 2>&1"
+    pilot = ("16 4 * * * cd /opt/wenquest/qms-tenants/acme && WQO_KEEP=7 ./backup.sh >> "
+             "/opt/wenquest/qms-tenants/acme/backups/cron.log 2>&1")
+    root = Path(__file__).resolve().parents[1]
+    for name in ("deploy-us.yml", "deploy-cn.yml"):
+        text = (root / ".github" / "workflows" / name).read_text(encoding="utf-8").replace("$DIR", "/opt/wenquest/qms")
+        found = re.findall(r"grep -v(F?) (['\"])([^'\"]*backup\.sh)\2", text)
+        assert found, name
+        for fixed, _quote, pattern in found:
+            hit = (lambda line, f=fixed, p=pattern: p in line if f else re.search(p, line) is not None)
+            assert hit(demo), (name, pattern)
+            assert not hit(pilot), (name, pattern)
