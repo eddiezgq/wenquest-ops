@@ -81,6 +81,8 @@ import FlowPage from './pages/FlowPage.vue'
 import ComplaintPage from './pages/ComplaintPage.vue'
 import DocRequests from './pages/DocRequests.vue'
 import DocRequestPage from './pages/DocRequestPage.vue'
+import Environment from './pages/Environment.vue'
+import EnvironmentDay from './pages/EnvironmentDay.vue'
 import InForcePage from './pages/InForcePage.vue'
 import DocControlPage from './pages/DocControlPage.vue'
 import IqcPlan from './pages/IqcPlan.vue'
@@ -129,6 +131,8 @@ const router = createRouter({
     { path: '/quality/flow/:id', component: FlowPage, meta: { title: 'Flow chart' } },
     { path: '/quality/complaints', component: Complaints, meta: { title: 'Complaints' } },
     { path: '/quality/complaints/:id', component: ComplaintPage, meta: { title: 'Complaint' } },
+    { path: '/quality/environment', component: Environment, meta: { title: 'Temperature and humidity' } },
+    { path: '/quality/environment/:day', component: EnvironmentDay, meta: { title: 'Temperature and humidity' } },
     { path: '/quality/gauges', component: Gauges, meta: { title: 'Measuring equipment' } },
     { path: '/quality/gauges/:id', component: GaugePage, meta: { title: 'Equipment' } },
     { path: '/quality/changes', component: Changes, meta: { title: 'Changes' } },

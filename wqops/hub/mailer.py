@@ -17,7 +17,8 @@ from wqops import i18n as I18N
 from wqops.hub import notices as N
 
 SUBJECT = {"task": "To approve", "cc": "Copied to you", "approved": "Approved", "rejected": "Rejected",
-           "returned": "Sent back to you", "reminder": "Overdue: to approve", "escalated": "Overdue in your team"}
+           "returned": "Sent back to you", "reminder": "Overdue: to approve", "escalated": "Overdue in your team",
+           "alert": "Please look"}
 
 
 def settings(env=None) -> dict | None:
