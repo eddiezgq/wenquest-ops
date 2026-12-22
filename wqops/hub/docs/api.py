@@ -19,6 +19,7 @@ from starlette.datastructures import UploadFile
 from wqops import i18n as I18N
 from wqops.hub import db as DB
 from wqops.hub import permissions as P
+from wqops.hub.docs import adoption as AD
 from wqops.hub.docs import ai_classify as AIC
 from wqops.hub.docs import checks as CK
 from wqops.hub.docs import classify as K
@@ -146,7 +147,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
     @app.get("/api/docs/meta")
     def meta(u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:view")
-        return {"types": K.type_names(), "controlled": sorted(K.CONTROLLED), "processes": LIB.process_names(c),
+        return {"types": K.type_names(), "controlled": sorted(LIB.controlled(c)), "processes": LIB.process_names(c),
                 "ai": ai_on(), "model": model.model if ai_on() else None,
                 "can_edit": P.allows(u["roles"], "documents:edit"), "max_mb": F.MAX_BYTES // (1024 * 1024),
                 "batch_rule": say("high confidence and every quote found in the file")}
@@ -295,7 +296,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "text": body_[:TEXT_SHOWN], "text_more": max(0, len(body_) - TEXT_SHOWN),
             "history": LIB.history(c, doc["id"]), "signatures": Q.signatures(c, "document", doc["id"]),
             "revisions": [_iso(r) for r in family], "import": _iso(imp) if imp else None,
-            "same_file": same, "batch_ok": K.batch_ok(doc), "controlled": doc["doc_type"] in K.CONTROLLED,
+            "same_file": same, "batch_ok": K.batch_ok(doc), "controlled": doc["doc_type"] in LIB.controlled(c),
+            "adoption": AD.of(c, doc["adoption"]),
             "involved": sorted(LIB.involved(c, doc)),
             "process_name": LIB.process_names(c).get(doc["process"] or "", None),
             "suggest": LIB.suggestions(c, doc),
@@ -453,7 +455,41 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         LIB.take_effect_due(c, today_())
         return {"reviews": CTL.review_list(c, today_()), "training": CTL.training(c, today=today_()),
                 "mine": CTL.training(c, email=u["email"], today=today_()), "types": CTL.type_settings(c),
-                "doc_types": K.type_names(), "can_configure": P.allows(u["roles"], "qms:configure")}
+                "doc_types": K.type_names(), "controlled": sorted(LIB.controlled(c)),
+                "may_control": sorted(K.MAY_CONTROL), "can_configure": P.allows(u["roles"], "qms:configure")}
+
+    # ---------------------------------------------------------------- documents already in force (ADR-0046)
+
+    def in_force_view(c, u) -> dict:
+        s = AD.state(c, u["email"], today_())
+        return {"open": s["open"], "can_sign": P.allows(u["roles"], "qms:configure"),
+                **{k: [_iso(r) for r in s[k]] for k in ("rows", "past", "door")}}
+
+    @app.get("/api/docs-in-force")
+    def in_force(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return in_force_view(c, u)
+
+    @app.post("/api/docs-in-force", status_code=201)
+    async def take_in(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        ids = d.get("ids") if isinstance(d, dict) else None
+        if not isinstance(ids, list) or not all(type(i) is int and 0 < i < 2**63 for i in ids):
+            raise HTTPException(400, say("send the documents to take in"))
+        run(lambda: AD.adopt(c, u, ids, basis=str(d.get("basis") or ""), accepted=str(d.get("accepted") or ""),
+                             password=str(d.get("password") or ""), today=today_()))
+        rechecked(c, u)
+        return in_force_view(c, u)
+
+    @app.post("/api/docs-in-force/door")
+    async def door(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        if not isinstance(d, dict) or type(d.get("open")) is not bool:
+            raise HTTPException(400, say("open is yes or no"))
+        run(lambda: AD.set_door(c, u["email"], d["open"], str(d.get("reason") or "")))
+        return in_force_view(c, u)
 
     @app.get("/api/my-reading")
     def mine(u=Depends(user_dep), c=Depends(conn_dep)):
@@ -481,4 +517,4 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             raise HTTPException(404, say("no such document type"))
         d = await body(request)
         return run(lambda: CTL.set_type(c, u["email"], doc_type, d.get("review_months"),
-                                        d.get("training_days", 30)))
+                                        d.get("training_days", 30), d.get("controlled")))

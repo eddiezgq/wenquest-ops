@@ -26,7 +26,7 @@ async function load() {
   try {
     mine.value = await api('/api/my-reading')
     try { v.value = await api('/api/doc-control') } catch { v.value = null }     // needs documents:view
-    if (v.value) types.value = Object.fromEntries(Object.keys(v.value.doc_types).map((k) => [k, { review_months: v.value.types[k]?.review_months ?? '', training_days: v.value.types[k]?.training_days ?? 30 }]))
+    if (v.value) types.value = Object.fromEntries(Object.keys(v.value.doc_types).map((k) => [k, { review_months: v.value.types[k]?.review_months ?? '', training_days: v.value.types[k]?.training_days ?? 30, controlled: v.value.controlled.includes(k) }]))
   } catch (e) { error.value = e.message }
 }
 load()
@@ -39,7 +39,7 @@ async function saveType(k) {
   error.value = ''; done.value = ''
   const ty = types.value[k]
   try {
-    await api(`/api/doc-types/${k}`, { method: 'POST', body: { review_months: ty.review_months === '' ? null : Number(ty.review_months), training_days: Number(ty.training_days) } })
+    await api(`/api/doc-types/${k}`, { method: 'POST', body: { review_months: ty.review_months === '' ? null : Number(ty.review_months), training_days: Number(ty.training_days), ...(v.value.may_control.includes(k) ? { controlled: ty.controlled } : {}) } })
     done.value = t('Saved.'); await load()
   } catch (e) { error.value = e.message }
 }
@@ -91,10 +91,11 @@ async function saveType(k) {
 
   <section v-if="v && tab === 'types'" data-help="reading-settings" class="wq-panel p-5">
     <p class="wq-muted mb-3">{{ t('How often each type of document is reviewed (empty: not periodically) and how many days people have to read a new revision. The starting values are defaults: set them to what your procedure says.') }}</p>
-    <table class="wq-table text-sm"><thead><tr><th>{{ t('Type') }}</th><th>{{ t('Review every (months)') }}</th><th>{{ t('Days to read') }}</th><th /></tr></thead>
+    <table class="wq-table text-sm"><thead><tr><th>{{ t('Type') }}</th><th>{{ t('Review every (months)') }}</th><th>{{ t('Days to read') }}</th><th>{{ t('Needs approval') }}</th><th /></tr></thead>
       <tbody><tr v-for="(l, k) in v.doc_types" :key="k"><td>{{ l }}</td>
         <td><input v-model="types[k].review_months" type="number" min="1" max="120" class="wq-input w-24" :disabled="!v.can_configure"></td>
         <td><input v-model="types[k].training_days" type="number" min="1" max="365" class="wq-input w-24" :disabled="!v.can_configure"></td>
+        <td><input v-model="types[k].controlled" type="checkbox" class="form-checkbox" :aria-label="`${l}: ${t('Needs approval')}`" :disabled="!v.can_configure || !v.may_control.includes(k)"></td>
         <td><Button v-if="v.can_configure" size="sm" :label="t('Save')" @click="saveType(k)" /></td></tr></tbody></table>
   </section>
 </template>

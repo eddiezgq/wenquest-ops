@@ -61,6 +61,13 @@ def get(conn, doc_id: int) -> dict:
     return row
 
 
+def controlled(conn) -> set[str]:
+    """The types that need approval and have revisions: procedures, work instructions and forms, and the types this
+    company has added (ADR-0046)."""
+    return K.CONTROLLED | {r["doc_type"] for r in conn.execute(
+        "select doc_type from doc_type_settings where controlled")}
+
+
 def processes(conn) -> dict[str, str]:
     return {r["code"]: r["name"] for r in conn.execute("select code, name from doc_processes order by sort, code")}
 
@@ -246,7 +253,7 @@ def confirm(conn, email: str, doc_id: int, changes: dict | None = None) -> dict:
         corrected = [{"field": k, "from": str(doc[k]) if doc[k] is not None else None, "to": v}
                      for k, v in changes.items() if (str(doc[k]) if doc[k] is not None else None) != v]
         # a document the model drafted (ADR-0016, 16c) is approved by someone else whatever its type
-        kept = f["doc_type"] not in K.CONTROLLED and not doc.get("ai_drafted") and not doc.get("generated_from")
+        kept = f["doc_type"] not in controlled(conn) and not doc.get("ai_drafted") and not doc.get("generated_from")
         row = conn.execute(
             "update documents set doc_type = %s, process = %s, number = %s, title = %s, revision = %s, "
             "effective_date = %s, owner = %s, language = %s, summary = %s, corrected = %s, confirmed_by = %s, "
@@ -351,7 +358,7 @@ def edit(conn, email: str, doc_id: int, changes: dict) -> dict:
         if isinstance(f.get("effective_date"), dt.date):
             f["effective_date"] = f["effective_date"].isoformat()
         _check_fields(conn, f)
-        if f["doc_type"] not in K.CONTROLLED and not (doc.get("ai_drafted") or doc.get("generated_from")):
+        if f["doc_type"] not in controlled(conn) and not (doc.get("ai_drafted") or doc.get("generated_from")):
             raise DocError(say("a draft stays a procedure, work instruction or form; to keep it as a record, make it "
                                "obsolete after approval or ask for it to be imported again"))
         before = {k: (str(doc[k]) if doc[k] is not None else None) for k in EDITABLE}
@@ -373,7 +380,7 @@ def submit(conn, email: str, doc_id: int) -> dict:
                                status=status_word(doc["status"])))
         if not doc["number"] or not doc["revision"]:
             raise DocError(say("give the document a number and a revision before sending it for approval"))
-        wrong = NF.clashes(doc["number"], doc["number_marks"])
+        wrong = NF.clashes(doc["number"], doc["number_marks"], doc["revision"])
         if wrong:
             raise DocError(say("{number}: {where}. Correct the file before it goes for approval",
                                number=doc["number"], where="; ".join(wrong)))
@@ -494,8 +501,8 @@ def new_revision(conn, email: str, doc_id: int, *, name: str, data: bytes, revis
     revision = (revision or "").strip()
     with conn.transaction():
         old = _lock(conn, doc_id)
-        if old["status"] != "effective" or old["doc_type"] not in K.CONTROLLED:
-            raise DocError(say("a new revision starts from an effective procedure, work instruction or form"))
+        if old["status"] != "effective" or old["doc_type"] not in controlled(conn):
+            raise DocError(say("a new revision starts from a controlled document in effect"))
         if not revision or revision == old["revision"]:
             raise DocError(say("give the new revision a name different from the current one"))
         if conn.execute("select 1 from documents where supersedes = %s and status in ('draft', 'in_review', "
@@ -587,7 +594,8 @@ def overview(conn) -> dict:
 # ---------------------------------------------------------------- checks and numbering (14b)
 
 CHECK_COLS = ("id, sha256, status, doc_type, process, number, title, revision, effective_date, refs, original_name, "
-              "path, supersedes, number_marks")
+              "path, supersedes, number_marks, exists (select 1 from doc_reviews r where r.document_id = documents.id "
+              "and r.status = 'approved') as reviewed")
 
 
 def process_info(conn) -> dict[str, dict]:
@@ -641,7 +649,7 @@ def check(conn) -> dict:
     codes = CK.process_codes(docs, procs)
     convs = CK.conventions(docs, number_rules(conn))
     return {"docs": docs, "processes": procs, "codes": codes, "conventions": convs,
-            "issues": CK.issues(docs, procs, convs, codes, number_formats(conn))}
+            "issues": CK.issues(docs, procs, convs, codes, number_formats(conn), controlled(conn))}
 
 
 SINGLE = {   # issues listed for many documents at once, as they read on one document's page

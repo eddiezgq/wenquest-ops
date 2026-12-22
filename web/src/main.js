@@ -79,6 +79,7 @@ import FmeaPage from './pages/FmeaPage.vue'
 import Flow from './pages/Flow.vue'
 import FlowPage from './pages/FlowPage.vue'
 import ComplaintPage from './pages/ComplaintPage.vue'
+import InForcePage from './pages/InForcePage.vue'
 import DocControlPage from './pages/DocControlPage.vue'
 import IqcPlan from './pages/IqcPlan.vue'
 import IqcInspection from './pages/IqcInspection.vue'
@@ -174,6 +175,7 @@ const router = createRouter({
     { path: '/people', component: People, meta: { title: 'People' } },
     { path: '/documents', component: Documents, meta: { title: 'Documents' } },
     { path: '/documents/control', component: DocControlPage, meta: { title: 'Reading and review' } },
+    { path: '/documents/in-force', component: InForcePage, meta: { title: 'Documents already in force' } },
     { path: '/documents/ledger/:id', component: LedgerPage, meta: { title: 'Import a ledger' } },
     { path: '/documents/:id', component: DocumentPage, meta: { title: 'Document' } },
   ],

@@ -21,6 +21,8 @@ _DASHES = dict.fromkeys(map(ord, "‐‑‒–—−"), "-")
 _FOOTER = re.compile(r"\bpage\s+\d+\s*(?:of|/)\s*\d+[ \t|]*([A-Za-z0-9][A-Za-z0-9._/-]{2,40})", re.IGNORECASE)
 _LABEL = re.compile(r"\bdoc(?:ument)?\.?\s*(?:no|number|#)\.?\s*[:#]?[ \t|]*([A-Za-z0-9][A-Za-z0-9._/-]{2,40})",
                     re.IGNORECASE)
+_VERSION_LABEL = re.compile(r"\b(?:version(?:\s+(?:no|number)\b\.?)?|rev(?:ision)?\.?(?:\s+(?:no|number)\b\.?)?)"
+                            r"\s*[:#]?[ \t|]*(\d{1,3})(?![\w.])", re.IGNORECASE)
 
 
 def _rx(shape: str) -> str:
@@ -83,6 +85,9 @@ def marks(name: str, body: str, formats: list[dict]) -> dict:
     out: dict = {}
     if got := read(name, formats):
         out["file"] = got["number"]
+        v = version_said(body)                            # the version, only where the two places differ
+        if v and (got["revision"] or "").isdigit() and int(v) != int(got["revision"]):
+            out["versions"] = {"file": got["revision"], "cover": v}
     m = _LABEL.search(body[:6000].translate(_DASHES))
     if m and kind(m.group(1), formats):
         out["cover"] = clean(m.group(1))
@@ -91,6 +96,12 @@ def marks(name: str, body: str, formats: list[dict]) -> dict:
     if feet:
         out["footer"] = dict(sorted(feet.items(), key=lambda x: (-x[1], x[0]))[:6])
     return out
+
+
+def version_said(body: str) -> str | None:
+    """The version the title block states."""
+    v = _VERSION_LABEL.search(body[:3000])
+    return v.group(1) if v else None
 
 
 _ALIKE = str.maketrans("OQILSB", "001158")                 # letters a scan reads for digits, and back
@@ -108,8 +119,8 @@ def _family(a: str, b: str) -> bool:
     return a.startswith(b + "-") or b.startswith(a + "-")
 
 
-def clashes(number: str | None, seen: dict | None) -> list[str]:
-    """Where a file says another number than ``number``."""
+def clashes(number: str | None, seen: dict | None, revision: str | None = None) -> list[str]:
+    """Where a file says another number than ``number``, or another version than ``revision``."""
     n = clean(number or "")
     if not n or not seen:
         return []
@@ -122,4 +133,10 @@ def clashes(number: str | None, seen: dict | None) -> list[str]:
         if not _same(other, n) and not _family(other, n):
             out.append(say("the footer of {n} pages says {number}", n=pages, number=other) if pages > 1 else
                        say("the footer of one page says {number}", number=other))
+    versions = seen.get("versions") or {}
+    if versions and (revision or "").isdigit():
+        if int(versions["file"]) != int(revision):
+            out.append(say("the file name says version {v}", v=versions["file"]))
+        if int(versions["cover"]) != int(revision):
+            out.append(say("the title block says version {v}", v=versions["cover"]))
     return out
