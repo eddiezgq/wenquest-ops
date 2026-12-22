@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -11,6 +12,7 @@ from fastapi.responses import Response
 from starlette.datastructures import UploadFile
 
 from wqops import i18n as I18N
+from wqops.hub import integration as IG
 from wqops.hub import permissions as P
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import env_pdf as PDF
@@ -71,7 +73,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
         return _iso(r) | {"word": say(E.WORD[r["result"]])}
 
     def overview(c, u, days: int = 35) -> dict:
-        E.refresh(c, zone(), today())
+        E.refresh(c, zone(), E.over(c, dt.datetime.now(zone())))
         cfg = E.config(c)
         end = today()
         rows = [{k: v for k, v in words(r).items() if k != "content"} | {
@@ -89,6 +91,10 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
             "sensors": c.execute("select id, code, name, active, changed from env_sensors order by name").fetchall(),
             "imports": _iso(c.execute("select id, at, email, file_name, readings, new, refused from env_imports "
                                       "order by id desc limit 10").fetchall()),
+            "sender": _iso(c.execute("select id, name, created_at, last_used_at from integration_tokens where scopes = "
+                                     "'{readings:send}' and revoked_at is null order by id desc limit 1").fetchone()),
+            "last_reading": _iso(c.execute("select max(at) as at from env_readings").fetchone()["at"]),
+            "can_connect": P.allows(u["roles"], "integrations:manage"),
             "people": [r["email"] for r in c.execute("select email from users where active order by email")],
             "changes": _iso(c.execute("select at, email, reason from env_settings order by id desc "
                                       "limit 10").fetchall())}
@@ -112,6 +118,23 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
             raise HTTPException(413, say("too large"))
         r = run(lambda: E.take(c, u["email"], up.filename or "readings.csv", data, tz=zone(), today=today()))
         return _iso(r)
+
+    @app.post("/api/quality/environment/address", status_code=201)
+    def address(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The address the monitoring system sends its readings to. Shown once; a new one replaces the old."""
+        need(u, "integrations:manage")
+        name = "Temperature and humidity sensors"
+
+        def work():
+            with c.transaction():
+                for t in c.execute("select id from integration_tokens where scopes = '{readings:send}' and revoked_at "
+                                   "is null").fetchall():
+                    IG.revoke(c, u["email"], t["id"], "replaced")
+                return IG.new_token(c, u["email"], name, ["readings:send"])[1]
+
+        token = run(work)
+        base = os.environ.get("WQO_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+        return {"address": f"{base}/api/integration/v1/environment/monnit/{token}"}
 
     @app.put("/api/quality/environment/settings")
     async def settings(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):

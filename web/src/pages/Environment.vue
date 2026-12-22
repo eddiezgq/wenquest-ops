@@ -15,13 +15,13 @@ const v = ref(null), w = ref(null), error = ref(''), done = ref(''), busy = ref(
 const TABS = { days: 'Days', week: 'Week', settings: 'Settings' }
 const tab = computed({ get: () => route.query.tab || (v.value && !v.value.config ? 'settings' : 'days'), set: (x) => router.replace({ query: { ...route.query, tab: x } }) })
 const THEME = { pass: 'green', warning: 'amber', fail: 'red', incomplete: 'gray', unknown: 'gray' }
-const cfg = ref(null), reason = ref(''), why = ref({})
+const cfg = ref(null), reason = ref(''), why = ref({}), address = ref('')
 const blank = () => ({ name: '', match: '', unit: '', min: '', warn_low: '', warn_high: '', max: '', limit_fails: true })
 const NUM = ['min', 'warn_low', 'warn_high', 'max']
 function show(x) {
   v.value = x
-  const c = x.config || { kinds: [blank()], max_gap_minutes: 150, signers: [], alert: [] }
-  cfg.value = { ...c, kinds: c.kinds.map((k) => ({ ...k, ...Object.fromEntries(NUM.map((n) => [n, k[n] ?? ''])) })), signers: [...c.signers], alert: [...c.alert] }
+  const c = x.config || { kinds: [blank()], max_gap_minutes: 150, daily: false, report_hour: 7, signers: [], alert: [] }
+  cfg.value = { daily: false, report_hour: 7, ...c, kinds: c.kinds.map((k) => ({ ...k, ...Object.fromEntries(NUM.map((n) => [n, k[n] ?? ''])) })), signers: [...c.signers], alert: [...c.alert] }
 }
 async function guard(fn) { error.value = ''; done.value = ''; busy.value = true; try { await fn() } catch (e) { error.value = e.message } finally { busy.value = false } }
 const load = () => guard(async () => show(await api('/api/quality/environment')))
@@ -34,9 +34,10 @@ const upload = (e) => { const file = e.target.files[0]; e.target.value = ''; if 
 }) }
 const save = () => guard(async () => {
   const kinds = cfg.value.kinds.map((k) => ({ ...k, ...Object.fromEntries(NUM.map((n) => [n, k[n] === '' ? null : Number(k[n])])) }))
-  show(await api('/api/quality/environment/settings', { method: 'PUT', body: { config: { ...cfg.value, kinds, max_gap_minutes: Number(cfg.value.max_gap_minutes) }, reason: reason.value } }))
+  show(await api('/api/quality/environment/settings', { method: 'PUT', body: { config: { ...cfg.value, kinds, max_gap_minutes: Number(cfg.value.max_gap_minutes), report_hour: Number(cfg.value.report_hour) }, reason: reason.value } }))
   reason.value = ''; done.value = t('Saved. Days that are not signed yet were judged again.')
 })
+const connect = () => guard(async () => { address.value = (await api('/api/quality/environment/address', { method: 'POST' })).address; v.value = await api('/api/quality/environment') })
 const sensor = (s) => guard(async () => { show(await api(`/api/quality/environment/sensors/${s.id}`, { method: 'POST', body: { active: !s.active, reason: why.value[s.id] || '' } })); why.value[s.id] = '' })
 // the week people file: Sunday to Saturday
 const sunday = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10) }
@@ -90,12 +91,19 @@ const tone = (k, x) => { const c = v.value.config?.kinds.find((q) => q.name === 
           <td><Button size="sm" variant="ghost" :label="t('Remove')" @click="cfg.kinds.splice(n, 1)" /></td></tr></tbody></table></div>
       <Button class="mt-2" size="sm" :label="t('Add a kind')" @click="cfg.kinds.push(blank())" />
       <label class="wq-field mt-4 max-w-sm">{{ t('Longest time without a reading (minutes)') }}<input v-model="cfg.max_gap_minutes" type="number" min="5" max="1440" class="wq-input w-32"></label>
+      <label class="wq-field mt-3 max-w-sm">{{ t('Hour of the daily report (0 to 23)') }}<input v-model="cfg.report_hour" type="number" min="0" max="23" class="wq-input w-32"></label>
+      <label class="mt-3 flex max-w-3xl items-start gap-2 text-base"><input v-model="cfg.daily" type="checkbox" class="form-checkbox mt-0.5"><span>{{ t('Readings arrive by themselves every day. A day without any readings is then reported as incomplete.') }}</span></label>
       <div class="mt-4 grid max-w-4xl gap-4 md:grid-cols-2">
         <div v-for="[key, l] in [['signers', t('Who signs the daily report')], ['alert', t('Who else is told when a limit is passed')]]" :key="key"><h3 class="mb-1 text-sm text-ink-gray-6">{{ l }}</h3>
           <label v-for="p in v.people" :key="p" class="flex items-center gap-2 py-0.5 text-base"><input type="checkbox" class="form-checkbox" :checked="cfg[key].includes(p)" @change="flip(cfg[key], p)">{{ p }}</label></div></div>
       <div v-if="v.can_configure" class="mt-4 flex flex-wrap items-center gap-2"><input v-model="reason" class="wq-input w-80 max-w-full" :placeholder="t('Reason, e.g. the procedure that asks for it')" :aria-label="t('Reason')"><Button variant="solid" :loading="busy" :disabled="!reason.trim()" :label="t('Save')" @click="save" /></div>
       <p v-for="c in v.changes.slice(0, 3)" :key="c.at" class="wq-muted mt-1">{{ c.email }}, {{ ago(c.at) }}: {{ c.reason }}</p>
     </fieldset>
+    <section v-if="v.can_connect && v.config" data-help="environment-connect" class="wq-panel mb-5 max-w-4xl p-5"><h2 class="wq-h2">{{ t('Automatic readings') }}</h2>
+      <p class="text-base text-ink-gray-7">{{ v.sender ? (v.sender.last_used_at ? t('Connected. The last message came {when}.', { when: ago(v.sender.last_used_at) }) : t('An address was made {when}. Nothing has arrived yet.', { when: ago(v.sender.created_at) })) : t('The monitoring system can send each reading here the moment it has it. You are then told at once when a limit is passed.') }}</p>
+      <ol class="my-3 ms-5 list-decimal text-base text-ink-gray-8"><li>{{ t('Make the address below.') }}</li><li>{{ t('Give it to the administrator of the monitoring system. In iMonnit it is the address of a data webhook (HTTP POST, JSON).') }}</li><li>{{ t('When the first readings are here, tick “Readings arrive by themselves” above and save.') }}</li></ol>
+      <Button size="sm" :loading="busy" :label="v.sender ? t('Make a new address') : t('Make the address')" @click="connect" /><span v-if="v.sender" class="wq-muted ms-2">{{ t('A new address switches off the old one.') }}</span>
+      <div v-if="address" class="mt-3"><p class="wq-muted mb-1">{{ t('Shown only now. Whoever has it can send readings, nothing else.') }}</p><code class="block break-all rounded-3 bg-surface-gray-2 p-2 text-sm">{{ address }}</code><Button class="mt-2" size="sm" icon-left="lucide-copy" :label="t('Copy')" @click="copy(address)" /></div></section>
     <section v-if="v.sensors.length" class="mb-5"><h2 class="wq-h2">{{ t('Sensors') }}</h2>
       <div class="wq-panel max-w-4xl overflow-x-auto"><table class="wq-table text-sm"><tbody><tr v-for="s in v.sensors" :key="s.id" :class="s.active ? '' : 'text-ink-gray-5'"><td>{{ s.name }}</td><td>{{ s.active ? '' : t('not in use: {why}', { why: s.changed }) }}</td>
         <td v-if="v.can_configure"><form class="flex items-center gap-2" @submit.prevent="sensor(s)"><input v-model="why[s.id]" class="wq-input w-48" :placeholder="t('Reason')" :aria-label="t('Reason')"><Button type="submit" size="sm" :disabled="!why[s.id]?.trim()" :label="s.active ? t('Take out of use') : t('Use again')" /></form></td></tr></tbody></table></div></section>

@@ -202,6 +202,18 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                     "and (checked_at is null or checked_at < now() - interval '1 hour') limit 1").fetchone():
                 QS.payments(c, k, QBA.client(k))          # payment status back once an hour (read-only)
 
+    def environment_due() -> None:
+        """Yesterday's temperature and humidity report, once its hour has come (ADR-0050)."""
+        import datetime as _dt  # noqa: PLC0415
+        from zoneinfo import ZoneInfo  # noqa: PLC0415
+
+        from wqops.hub.quality import environment as ENV  # noqa: PLC0415
+
+        m, _src = company()
+        if m:
+            with DB.connect(db_url) as c:
+                ENV.sweep(c, ZoneInfo(m["company"]["timezone"]), _dt.datetime.now(_dt.UTC))
+
     async def sync_loop():
         await asyncio.sleep(min(15.0, sync_seconds))
         while True:
@@ -230,6 +242,10 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 await asyncio.to_thread(webhooks_due)
             except Exception:
                 log.exception("webhook delivery failed")
+            try:
+                await asyncio.to_thread(environment_due)
+            except Exception:
+                log.exception("temperature and humidity report failed")
             try:
                 await asyncio.to_thread(notices_due)
             except Exception:

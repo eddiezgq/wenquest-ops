@@ -4318,5 +4318,11 @@
  "the limits are not in order: lowest, low warning, high warning, highest": "限值顺序不对：应为最低、低警告、高警告、最高",
  "say whether a reading exactly at the limit fails": "请说明等于限值算不算不合格",
  "the longest time without a reading is 5 to 1440 minutes": "最长没有读数的时间为 5 到 1440 分钟",
- "Warning": "警告"
+ "Warning": "警告",
+ "say whether readings arrive every day by themselves": "请说明读数是不是每天自动进来",
+ "the hour of the daily report is 0 to 23": "日报时间为 0 到 23 点",
+ "this is not a message of the monitoring system: sensorMessages is missing": "这不是监控系统的消息：缺少 sensorMessages",
+ "{sensor}: {value} {unit} on {at}": "{sensor}：{at} 为 {value} {unit}",
+ "this address is not valid (any more)": "这个地址无效或已停用",
+ "Send temperature and humidity readings of the warehouse (ADR-0050)": "发送仓库温湿度读数（ADR-0050）"
 }

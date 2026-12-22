@@ -202,6 +202,49 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             return IG.receive_training(c, tok, await body(request))
         return await machine(request, "training:send", c, go)
 
+    @app.post("/api/integration/v1/environment/monnit")
+    async def send_readings(request: Request, c=Depends(conn_dep)):
+        """Warehouse readings pushed by the monitoring system (ADR-0050): iMonnit's webhook message as it is."""
+        return await readings(request, c)
+
+    @app.post("/api/integration/v1/environment/monnit/{token}")
+    async def send_readings_by_address(token: str, request: Request, c=Depends(conn_dep)):
+        """The same for a system that can only be given an address. The token in it can do nothing but send readings,
+        and it is not written to the call log."""
+        tok = IG.authenticate(c, token)
+        if tok and set(tok["scopes"]) != {"readings:send"}:
+            tok = None                                # a token that may do more does not belong into an address
+        path = "/api/integration/v1/environment/monnit/…"
+        if tok is None:
+            IG.called(c, None, "POST", path, 401)
+            return JSONResponse({"detail": say("this address is not valid (any more)")}, 401)
+        try:
+            out = await take_readings(request, c)
+        except (HTTPException, IG.IntegrationError) as exc:
+            status = exc.status_code if isinstance(exc, HTTPException) else 422
+            IG.called(c, tok["id"], "POST", path, status)
+            return JSONResponse({"detail": str(getattr(exc, "detail", exc))}, status)
+        IG.called(c, tok["id"], "POST", path, 200)
+        return JSONResponse(out)
+
+    async def take_readings(request: Request, c) -> dict:
+        import datetime as dt  # noqa: PLC0415
+        from zoneinfo import ZoneInfo  # noqa: PLC0415
+
+        from wqops.hub.quality import environment as ENV  # noqa: PLC0415
+
+        m = company()[0]
+        try:
+            return ENV.receive(c, await body(request), tz=ZoneInfo(m["company"]["timezone"] if m else "UTC"),
+                               now=dt.datetime.now(dt.UTC))
+        except ENV.EnvError as exc:
+            raise IG.IntegrationError(str(exc)) from exc
+
+    async def readings(request: Request, c):
+        async def go(_tok):
+            return await take_readings(request, c)
+        return await machine(request, "readings:send", c, go, ok=200)
+
     @app.post("/api/integration/v1/parts")
     async def send_part(request: Request, c=Depends(conn_dep)):
         """A purchased part from the parts library, as its component record (ADR-0041 41d); waits for a person."""

@@ -55,7 +55,8 @@ def set_config(conn, email: str, raw: dict, reason: str) -> dict:
         raise EnvError(say("name who signs the daily report"))
     kinds = [{x: (k[x].strip() if isinstance(k.get(x), str) else k.get(x)) for x in
               ("name", "match", "unit", *R.NUMBERS, "limit_fails")} for k in raw["kinds"]]
-    c = {"kinds": kinds, "max_gap_minutes": raw["max_gap_minutes"], **people}
+    c = {"kinds": kinds, "max_gap_minutes": raw["max_gap_minutes"], "daily": raw.get("daily", False),
+         "report_hour": raw.get("report_hour", 7), **people}
     conn.execute("insert into env_settings (email, reason, config) values (%s, %s, %s)",
                  (email, reason.strip()[:1000], Jsonb(c)))
     return c
@@ -105,29 +106,42 @@ def read_csv(data: bytes, tz: ZoneInfo) -> tuple[list[dict], list[dict]]:
     return out, bad
 
 
+def _base(name: str, code: str) -> str:
+    """A sensor's name without its number: the export writes "TEMP A (1)", a push may write "TEMP A"."""
+    return name.removesuffix(f"({code})").strip() or name
+
+
+def _store(conn, rows: list[dict], import_id: int | None) -> tuple[list[dict], dict[str, int]]:
+    """Each reading once, by the message number. Returns the new ones and the sensors' ids."""
+    ids: dict[str, int] = {}
+    for r in rows:
+        if r["code"] not in ids:
+            ids[r["code"]] = conn.execute(
+                "insert into env_sensors (code, name) values (%s, %s) on conflict (code) do update set name = "
+                "excluded.name returning id", (r["code"], _base(r["name"], r["code"]))).fetchone()["id"]
+    have = {x["message"] for x in conn.execute("select message from env_readings where message = any(%s)",
+                                               ([r["message"] for r in rows],))}
+    fresh = list({r["message"]: r for r in rows if r["message"] not in have}.values())
+    with conn.cursor() as cur:
+        cur.executemany("insert into env_readings (sensor_id, at, value, message, import_id) values "
+                        "(%s, %s, %s, %s, %s)",
+                        [(ids[r["code"]], r["at"], r["value"], r["message"], import_id) for r in fresh])
+    return fresh, ids
+
+
 def take(conn, email: str, name: str, data: bytes, *, tz: ZoneInfo, today: dt.date) -> dict:
     """Store the readings of one file, each once, and bring the reports of its days up to date."""
     rows, bad = read_csv(data, tz)
     with conn.transaction():
         conn.execute("select pg_advisory_xact_lock(hashtext('wqo-environment'))")
-        ids = {}
-        for r in rows:
-            if r["code"] not in ids:
-                ids[r["code"]] = conn.execute(
-                    "insert into env_sensors (code, name) values (%s, %s) on conflict (code) do update set name = "
-                    "excluded.name returning id", (r["code"], r["name"])).fetchone()["id"]
-        have = {x["message"] for x in conn.execute("select message from env_readings where message = any(%s)",
-                                                   ([r["message"] for r in rows],))}
-        fresh = {r["message"]: r for r in rows if r["message"] not in have}
+        new = {r["message"] for r in rows} - {x["message"] for x in conn.execute(
+            "select message from env_readings where message = any(%s)", ([r["message"] for r in rows],))}
         imp = conn.execute("insert into env_imports (email, file_name, sha256, readings, new, refused) values "
                            "(%s, %s, %s, %s, %s, %s) returning *",
-                           (email, name[:255], hashlib.sha256(data).hexdigest(), len(rows), len(fresh),
+                           (email, name[:255], hashlib.sha256(data).hexdigest(), len(rows), len(new),
                             Jsonb(bad[:200]))).fetchone()
-        with conn.cursor() as cur:
-            cur.executemany("insert into env_readings (sensor_id, at, value, message, import_id) values "
-                            "(%s, %s, %s, %s, %s)",
-                            [(ids[r["code"]], r["at"], r["value"], r["message"], imp["id"]) for r in fresh.values()])
-        report(conn, sorted({r["at"].astimezone(tz).date() for r in fresh.values()}), tz, today)
+        fresh, _ids = _store(conn, rows, imp["id"])
+        report(conn, sorted({r["at"].astimezone(tz).date() for r in fresh}), tz, today)
     return {"import": imp, "days": sorted({r["at"].astimezone(tz).date() for r in rows})}
 
 
@@ -142,7 +156,110 @@ def refresh(conn, tz: ZoneInfo, today: dt.date, everything: bool = False) -> Non
             "desc limit 1) d "
             "on true where x.day < %s and (d.id is null or (%s and d.signed_at is null)) order by x.day",
             (tz.key, today, everything)).fetchall()
-        report(conn, [r["day"] for r in rows], tz, today)
+        due = {r["day"] for r in rows}
+        cfg = config(conn)
+        if cfg and cfg.get("daily"):                 # readings come by themselves: a day without any is a finding too
+            due |= {r["day"] for r in conn.execute(
+                "select g::date as day from generate_series((select min(day) from env_days), %s::date - 1, '1 day') g "
+                "where not exists (select 1 from env_days d where d.day = g::date)", (today,))}
+        report(conn, sorted(due), tz, today)
+
+
+def over(conn, now: dt.datetime) -> dt.date:
+    """The first day that is not reported yet at this moment (``now`` in the company's zone): today, or yesterday until
+    the hour of the report has come, so that readings on their way still count."""
+    hour = (config(conn) or {}).get("report_hour", 7)
+    return now.date() if now.hour >= hour else now.date() - dt.timedelta(days=1)
+
+
+# ---------------------------------------------------------------- readings that arrive by themselves
+
+UNITS = {"fahrenheit": "°F", "celsius": "°C", "humidity": "%", "percentage": "%"}
+
+
+def pushed(d: dict) -> tuple[list[dict], int]:
+    """(readings, how many were left out) of one Monnit webhook message. Times are UTC. The first plotted value is the
+    reading, in the unit its label names; a value without a unit we know is left out, never guessed."""
+    out, left = [], 0
+    items = d.get("sensorMessages")
+    if not isinstance(items, list):
+        raise EnvError(say("this is not a message of the monitoring system: sensorMessages is missing"))
+    for m in items[:2000]:
+        try:
+            unit = UNITS[str(m["plotLabels"]).split("|")[0].split("_")[-1].strip().lower()]
+            v = float(str(m["plotValues"]).split("|")[0])
+            at = dt.datetime.fromisoformat(str(m["messageDate"])[:19].replace("T", " "))
+            r = {"message": str(m["dataMessageGUID"]).strip(), "code": str(m["sensorID"]).strip(),
+                 "name": str(m["sensorName"]).strip(), "value": v, "unit": unit, "at": at.replace(tzinfo=dt.UTC)}
+            if not math.isfinite(v) or not (r["message"] and r["code"] and r["name"]):
+                raise ValueError("empty")
+            out.append(r)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            left += 1
+    return out, left
+
+
+def _in_unit(r: dict, k: dict | None) -> bool:
+    """Bring the reading into the unit of its limits; False when that is not possible."""
+    if k is None:
+        return True                                   # kept; its day says that there are no limits for it
+    want = k["unit"].strip()
+    if r["unit"] == want:
+        return True
+    if (r["unit"], want) == ("°C", "°F"):
+        r["value"] = round(r["value"] * 9 / 5 + 32, 2)
+        return True
+    if (r["unit"], want) == ("°F", "°C"):
+        r["value"] = round((r["value"] - 32) * 5 / 9, 2)
+        return True
+    return False
+
+
+def receive(conn, d: dict, *, tz: ZoneInfo, now: dt.datetime) -> dict:
+    """One message pushed by the monitoring system: store it, tell people at once when a limit is passed."""
+    rows, left = pushed(d)
+    cfg = config(conn)
+    with conn.transaction():
+        conn.execute("select pg_advisory_xact_lock(hashtext('wqo-environment'))")
+        kinds = {r["code"]: R.kind_of(r["name"], cfg) if cfg else None for r in rows}
+        good = [r for r in rows if _in_unit(r, kinds[r["code"]])]
+        left += len(rows) - len(good)
+        fresh, ids = _store(conn, good, None)
+        for r in sorted(fresh, key=lambda x: x["at"]):
+            k = kinds[r["code"]]
+            if k and now - dt.timedelta(hours=24) <= r["at"] <= now + dt.timedelta(hours=1):
+                _alarm(conn, r, k, ids[r["code"]], tz=tz, cfg=cfg)
+        report(conn, sorted({r["at"].astimezone(tz).date() for r in fresh}), tz, over(conn, now.astimezone(tz)))
+    return {"received": len(fresh), "known": len(good) - len(fresh), "left_out": left}
+
+
+def _alarm(conn, r: dict, k: dict, sensor_id: int, *, tz: ZoneInfo, cfg: dict) -> None:
+    """The first reading of a sensor at a warning level, and the first out of limits, each day."""
+    level = R.judge(r["value"], k)
+    if level == "pass" or not conn.execute("select 1 from env_sensors where id = %s and active",
+                                           (sensor_id,)).fetchone():
+        return
+    at = r["at"].astimezone(tz)
+    if conn.execute("select 1 from env_alarms where day = %s and sensor_id = %s and level = %s",
+                    (at.date(), sensor_id, level)).fetchone():
+        return
+    fact = say("{sensor}: {value} {unit} on {at}", sensor=f"{_base(r['name'], r['code'])} ({r['code']})",
+               value=f"{r['value']:g}", unit=k["unit"], at=clock(at.isoformat()))
+    ncr = None
+    if level == "fail":
+        same = conn.execute("select ncr_id from env_alarms where day = %s and ncr_id is not null limit 1",
+                            (at.date(),)).fetchone()
+        ncr = same["ncr_id"] if same else _open(conn, at.date(), [fact], cfg)
+    conn.execute("insert into env_alarms (day, sensor_id, level, at, value, ncr_id) values (%s, %s, %s, %s, %s, %s)",
+                 (at.date(), sensor_id, level, r["at"], r["value"], ncr))
+    for p in sorted({*cfg["signers"], *cfg["alert"]}) if level == "fail" else cfg["signers"]:
+        N.notify(conn, p, "alert", fact, say(WORD[level]), f"/quality/ncr/{ncr}" if ncr else "/quality/environment")
+
+
+def sweep(conn, tz: ZoneInfo, now: dt.datetime) -> None:
+    """The regular job: once the hour of the report has come, yesterday's report is made and its signer is told."""
+    if config(conn):
+        refresh(conn, tz, over(conn, now.astimezone(tz)))
 
 
 # ---------------------------------------------------------------- the day's report
@@ -160,11 +277,19 @@ def compute(conn, day: dt.date, tz: ZoneInfo, cfg: dict | None) -> dict:
     start = dt.datetime.combine(day, dt.time(), tz)
     end = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), tz)
     readings: dict[str, list] = {}
-    for r in conn.execute("select s.name, r.at, r.value from env_readings r join env_sensors s on s.id = r.sensor_id "
+    for r in conn.execute("select s.name || ' (' || s.code || ')' as name, r.at, r.value from env_readings r "
+                          "join env_sensors s on s.id = r.sensor_id "
                           "where r.at >= %s and r.at < %s order by r.at, r.id", (start, end)):
         readings.setdefault(r["name"], []).append((r["at"].astimezone(tz), float(r["value"])))
-    sensors = [r["name"] for r in conn.execute("select name from env_sensors where active")]
+    sensors = [r["name"] for r in conn.execute("select name || ' (' || code || ')' as name from env_sensors where "
+                                               "active")]
     return _plain(R.day(sorted(set(sensors) | set(readings)), readings, start, end, cfg))
+
+
+def _essence(c: dict) -> list:
+    """What a signature stands for. One more ordinary reading that came late does not ask for a second signature."""
+    return [c["result"], c["events"], c["gaps"], c["unread"],
+            [[s["sensor"], s["low"], s["high"], s["result"]] for s in c["sensors"]]]
 
 
 def report(conn, days: list[dt.date], tz: ZoneInfo, today: dt.date) -> None:
@@ -176,7 +301,7 @@ def report(conn, days: list[dt.date], tz: ZoneInfo, today: dt.date) -> None:
             continue
         new = compute(conn, d, tz, cfg)
         old = conn.execute("select * from env_days where day = %s order by revision desc limit 1", (d,)).fetchone()
-        if old and old["content"] == new:
+        if old and (old["content"] == new or (old["signed_at"] and _essence(old["content"]) == _essence(new))):
             continue
         if old and old["signed_at"] is None:
             row = conn.execute("update env_days set result = %s, content = %s, made_at = now() where id = %s "
@@ -209,15 +334,24 @@ def _investigate(conn, row: dict, cfg: dict) -> None:
     """A reading out of limits: a nonconformance report with the facts filled in, and the people are told."""
     day = row["day"].isoformat()
     facts = [line(e) for e in row["content"]["events"] if e["result"] == "fail"]
+    early = conn.execute("select ncr_id from env_alarms where day = %s and ncr_id is not null limit 1",
+                         (row["day"],)).fetchone()
+    ncr = early["ncr_id"] if early else _open(conn, row["day"], facts, cfg)
+    conn.execute("update env_days set ncr_id = %s where id = %s", (ncr, row["id"]))
+    for p in sorted({*cfg["signers"], *cfg["alert"]}):
+        N.notify(conn, p, "alert", say("Temperature and humidity: {result}", result=say(WORD["fail"])), day,
+                 f"/quality/environment/{day}")
+
+
+def _open(conn, d: dt.date, facts: list[str], cfg: dict) -> int:
+    """The investigation of a day: a nonconformance report with the facts and what to do."""
+    day = d.isoformat()
     n = Q.create_ncr(conn, Q.SYSTEM, title=say("Temperature or humidity out of limits on {day}", day=day),
                      description="\n".join([*facts, "", say(
                          "To do: put product that may be affected on hold; ask the manufacturer about the impact; "
                          "record the root cause, the containment and the preventive action.")]),
                      severity="major", owner=cfg["signers"][0])
-    conn.execute("update env_days set ncr_id = %s where id = %s", (n["id"], row["id"]))
-    for p in sorted({*cfg["signers"], *cfg["alert"]}):
-        N.notify(conn, p, "alert", say("Temperature and humidity: {result}", result=say(WORD["fail"])), day,
-                 f"/quality/environment/{day}")
+    return n["id"]
 
 
 def latest(conn, day: dt.date) -> dict:

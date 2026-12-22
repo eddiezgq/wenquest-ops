@@ -38,6 +38,12 @@ harm. When a day is over, its report appears on the dashboard and in the to-do l
 - **Failed**: a reading is out of limits. The investigation is a nonconformance report with the sensor, times and readings
   filled in.
 
+## Readings that arrive by themselves
+
+Under *Settings*, make an address and give it to the administrator of your monitoring system. Each reading then arrives
+the moment it is taken. The signer is told the first time a sensor reaches a warning level that day; everyone you named
+is told the first time a reading is out of limits, and the investigation opens at once.
+
 ## The week
 
 The *Week* tab shows the highest and lowest reading of each sensor and day. You can download it as a PDF with the review of
