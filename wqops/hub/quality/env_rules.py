@@ -43,6 +43,11 @@ def check_config(c) -> str | None:  # noqa: PLR0911 - one reason after another
     gap = c.get("max_gap_minutes")
     if type(gap) is not int or not 5 <= gap <= 1440:
         return "the longest time without a reading is 5 to 1440 minutes"
+    if type(c.get("daily", False)) is not bool:
+        return "say whether readings arrive every day by themselves"
+    hour = c.get("report_hour", 7)
+    if type(hour) is not int or not 0 <= hour <= 23:
+        return "the hour of the daily report is 0 to 23"
     return None
 
 

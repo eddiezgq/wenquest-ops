@@ -226,3 +226,104 @@ def test_the_api(world, db_url):  # noqa: F811
     assert c.post(f"{base}/sensors/{sid}", json={"active": False, "reason": ""}).status_code == 409
     v = c.post(f"{base}/sensors/{sid}", json={"active": False, "reason": "Replaced"}).json()
     assert not v["sensors"][0]["active"]
+
+
+# ---------------------------------------------------------------- readings that arrive by themselves
+
+def message(*rows):
+    """A message like iMonnit's webhook: every value is text, times are UTC."""
+    return {"gatewayMessage": {"gatewayID": "9"}, "sensorMessages": [
+        {"sensorID": c, "sensorName": n, "dataMessageGUID": g, "messageDate": at, "state": "0", "rawData": "x",
+         "dataValue": "x", "plotValues": v, "plotLabels": lab} for c, n, g, at, v, lab in rows]}
+
+
+NOW = dt.datetime(2026, 5, 4, 18, 0, tzinfo=dt.UTC)                       # 2 PM in New York
+
+
+def test_a_pushed_message_is_read_in_the_unit_of_the_limits(ready):
+    m = message(("1", "TEMP A", "g1", "2026-05-04 16:05:00", "24", "Celsius"),
+                ("1", "TEMP A", "g2", "2026-05-04 16:35:00", "75.2", "Fahrenheit"),
+                ("2", "HUM A", "g3", "2026-05-04 16:35:00", "47.02|21.41", "Humidity|Celsius"),
+                ("2", "HUM A", "g4", "2026-05-04 17:35:00", "47", "Volts"),
+                ("1", "TEMP A", "g5", "not a time", "24", "Celsius"))
+    assert E.receive(ready, m, tz=TZ, now=NOW) == {"received": 3, "known": 0, "left_out": 2}
+    assert E.receive(ready, m, tz=TZ, now=NOW)["known"] == 3
+    got = ready.execute("select s.name, r.value, r.at from env_readings r join env_sensors s on s.id = r.sensor_id "
+                        "order by r.id").fetchall()
+    assert [(x["name"], float(x["value"])) for x in got] == [("TEMP A", 75.2), ("TEMP A", 75.2), ("HUM A", 47.02)]
+    assert got[0]["at"].astimezone(TZ).hour == 12
+    with pytest.raises(E.EnvError, match="sensorMessages"):
+        E.receive(ready, {"x": 1}, tz=TZ, now=NOW)
+
+
+def test_people_are_told_at_once_and_only_once(ready):
+    def push(n, hour, v):
+        m = message(("1", "TEMP A", f"p{n}", f"2026-05-04 {hour}:05:00", str(v), "Fahrenheit"))
+        E.receive(ready, m, tz=TZ, now=NOW)
+
+    push(1, 15, 84)
+    push(2, 16, 84.5)
+    told = ready.execute("select email, title from notices where kind = 'alert'").fetchall()
+    assert [t["email"] for t in told] == [SAM] and "TEMP A (1): 84 °F" in told[0]["title"]
+    push(3, 17, 88)
+    push(4, 18, 89)
+    assert ready.execute("select count(*) as n from notices where kind = 'alert'").fetchone()["n"] == 3
+    n = ready.execute("select id from ncr_records").fetchall()
+    assert len(n) == 1
+    E.sweep(ready, TZ, dt.datetime(2026, 5, 5, 12, 0, tzinfo=dt.UTC))      # 8 AM the next day: the report is made
+    assert E.latest(ready, dt.date(2026, 5, 4))["ncr_id"] == n[0]["id"]
+    assert ready.execute("select count(*) as n from ncr_records").fetchone()["n"] == 1
+    old = message(("1", "TEMP A", "old", "2026-05-01 10:00:00", "99", "Fahrenheit"))
+    E.receive(ready, old, tz=TZ, now=NOW)                                   # days old: no alarm, but its report fails
+    assert ready.execute("select count(*) as n from env_alarms").fetchone()["n"] == 2
+
+
+def test_the_report_waits_for_its_hour_and_a_silent_day_is_a_finding(world):  # noqa: F811
+    E.set_config(world, DANA, {**CFG, "daily": True, "report_hour": 7}, "Procedure")
+    take(world, export([4]), today=dt.date(2026, 5, 4))
+    E.sweep(world, TZ, dt.datetime(2026, 5, 5, 10, 30, tzinfo=dt.UTC))     # 6:30 AM
+    assert not E.waiting(world, SAM)
+    E.sweep(world, TZ, dt.datetime(2026, 5, 5, 11, 30, tzinfo=dt.UTC))     # 7:30 AM
+    assert [w["day"].day for w in E.waiting(world, SAM)] == [4]
+    E.sweep(world, TZ, dt.datetime(2026, 5, 7, 12, 0, tzinfo=dt.UTC))      # nothing came on the 5th and 6th
+    assert [(w["day"].day, w["result"]) for w in E.waiting(world, SAM)] == [(4, "pass"), (5, "incomplete"),
+                                                                           (6, "incomplete")]
+
+
+def test_one_more_ordinary_reading_needs_no_second_signature(ready):
+    day = dt.date(2026, 5, 4)
+    take(ready, export([4]))
+    E.sign(ready, u(ready, SAM), day, PW, "")
+    E.receive(ready, message(("1", "TEMP A", "late", "2026-05-04 16:20:00", "72", "Fahrenheit")), tz=TZ,
+              now=dt.datetime(2026, 5, 5, 14, 0, tzinfo=dt.UTC))
+    r = E.latest(ready, day)
+    assert (r["revision"], r["signed_by"]) == (1, SAM)
+
+
+def test_the_address_for_the_monitoring_system(world, db_url):  # noqa: F811
+    c = TestClient(create_app({}, lambda: (DEMO, "ok"), db_url=db_url))
+
+    def login(e):
+        assert c.post("/api/login", json={"email": e, "password": PW}).status_code == 200
+
+    login(SAM)
+    assert c.post("/api/quality/environment/address").status_code == 403
+    login(DANA)
+    c.put("/api/quality/environment/settings", json={"config": CFG, "reason": "Procedure"})
+    first = c.post("/api/quality/environment/address").json()["address"]
+    path = first[first.index("/api/"):]
+    msg = message(("1", "TEMP A", "g1", "2026-05-04 16:05:00", "24", "Celsius"))
+    other = TestClient(c.app)
+    assert other.post(path, json=msg).json() == {"received": 1, "known": 0, "left_out": 0}
+    assert other.post(path, json={"x": 1}).status_code == 422
+    second = c.post("/api/quality/environment/address").json()["address"]
+    assert other.post(path, json=msg).status_code == 401                    # the new address replaced it
+    assert other.post(second[second.index("/api/"):], json=msg).json()["known"] == 1
+    assert world.execute("select count(*) as n from integration_calls where path like '%%wqo_%%'").fetchone()["n"] == 0
+    v = c.get("/api/quality/environment").json()
+    assert v["sender"]["last_used_at"] and v["last_reading"].startswith("2026-05-04")
+    wide = {"name": "x", "scopes": ["readings:send", "events:read"]}
+    t = c.post("/api/integrations/tokens", json=wide).json()["token"]
+    assert other.post(f"/api/integration/v1/environment/monnit/{t}", json=msg).status_code == 401    # it may do more
+    r = other.post("/api/integration/v1/environment/monnit", json=msg, headers={"authorization": f"Bearer {t}"})
+    assert r.status_code == 200
