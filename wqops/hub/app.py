@@ -506,6 +506,15 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
         except A.AccountError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    @app.post("/api/users/manager")
+    async def set_manager(request: Request, u=Depends(require("users:manage")), c=Depends(conn)):
+        data = await request.json()
+        try:
+            A.set_manager(c, str(data.get("email", "")), str(data.get("reports_to") or ""), by=u)
+        except A.AccountError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True}
+
     @app.post("/api/users/remove")
     async def remove_user(request: Request, u=Depends(require("users:manage")), c=Depends(conn)):
         data = await request.json()

@@ -1,10 +1,11 @@
 <script setup>
 // Forms and approvals (ADR-0040 40a): my tasks, the forms I started, copies to me, and the forms I may start.
 // Each form goes along the route its type sets; no one approves their own form.
-import { ref, onMounted } from 'vue'
+import { computed, inject, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
+import FormSetup from '../components/FormSetup.vue'
 import { api } from '../api'
 import { t, lang } from '../i18n'
 
@@ -21,7 +22,10 @@ const STARTER = { code: 'new_form', label: 'New form', numbering: 'NF', fields: 
 const mon = ref(null)
 const ai = ref({ code: '', text: '', busy: false, dropped: [] })
 const tpl = ref(null)
-const showTpl = ref(false)
+const showTpl = ref(false), showSetup = ref(false), ready = ref(false)
+const ws = inject('workspace')
+const none = computed(() => v.value && !v.value.types.some((x) => x.status === 'enabled'))
+async function setUp() { showSetup.value = false; ready.value = true; await load() }
 async function load() {
   try { v.value = await api('/api/forms'); if (v.value.can_configure) { mon.value = (await api('/api/forms/monitor')).types; tpl.value = (await api(`/api/forms/templates?lang=${lang.value}`)).templates } } catch (e) { error.value = e.message }
 }
@@ -47,11 +51,14 @@ async function newType() {
 <template>
   <PageTop>
     <template #title>{{ t('Forms and approvals') }}</template>
+    <Button v-if="v?.can_configure && !none" icon-left="lucide-list-checks" :label="t('Set up')" @click="showSetup = !showSetup" />
     <Button v-if="v?.can_configure" icon-left="lucide-library" :label="t('Templates')" @click="showTpl = !showTpl" />
     <Button v-if="v?.can_configure" icon-left="lucide-plus" :label="t('New form type')" @click="newType" />
   </PageTop>
   <p v-if="error" class="wq-error mb-4">{{ error }}</p>
   <template v-if="v">
+    <p v-if="ready" class="mb-4 rounded-3 border border-outline-green-3 bg-surface-green-2 px-3 py-2 text-base text-ink-green-7" role="status">{{ t('The office forms are ready. Anyone can start one below.') }}</p>
+    <FormSetup v-if="v.can_configure && (none || showSetup)" :me="ws.user.email" @done="setUp" @error="error = $event" />
     <section v-if="showTpl && tpl" data-help="forms-templates" class="wq-panel mb-5 p-5">
       <h2 class="mb-1 text-lg font-semibold">{{ t('Ready-made form types') }}</h2>
       <p class="mb-3 max-w-3xl text-base text-ink-gray-6">{{ t('Adding one makes a draft you can change (fields, who approves, amounts). Someone who did not edit it then enables it. Amounts in the templates are examples.') }}</p>

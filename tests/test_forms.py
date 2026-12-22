@@ -224,3 +224,78 @@ def test_everyone_and_people_who_left():
     o["people"][DANA]["active"] = False
     with pytest.raises(E.RouteError, match="no one may approve"):
         E.route(note, {"text": "x"}, o, LEE)
+
+
+# ---------------------------------------------------------------- the office forms in one step (ADR-0051)
+
+def test_who_approves_when_nobody_is_set():
+    o = _org() | {"departments": {}, "fallback": [DANA, SAM]}
+    for p in o["people"].values():
+        p["reports_to"] = None
+    vals = {"what": "Tape", "amount": 5.0}
+    who = [s["approvers"] for st in E.route(PR, vals, o, LEE)["stages"] for br in st["branches"] for s in br]
+    assert who[0] == [DANA]                                           # no head, no manager: the first one named
+    o["people"][LEE]["reports_to"] = ALEX
+    assert E.route(PR, vals, o, LEE)["stages"][0]["branches"][0][0]["approvers"] == [ALEX]       # their manager first
+    assert E.route(PR, vals, o, DANA)["stages"][0]["branches"][0][0]["approvers"] == [SAM]       # not their own form
+    for p in o["people"].values():                                    # nobody buys either: Dana is asked once
+        p["roles"] = [r for r in p["roles"] if r != "purchasing"]
+    o["people"][LEE]["reports_to"] = None
+    r = E.route(PR, vals, o, LEE)
+    assert [[s["id"] for br in st["branches"] for s in br] for st in r["stages"]] == [["head"]]
+    named = {**PR, "steps": [{"id": "x", "approvers": [{"person": "gone@demo.example"}]}], "cc": []}
+    with pytest.raises(E.RouteError):                                 # a named person who left is put right by hand
+        E.route(named, vals, o, LEE)
+    with pytest.raises(E.RouteError):
+        E.route(PR, vals, o | {"fallback": []}, LEE)
+
+
+def test_office_forms_in_one_step(db_url):
+    from fastapi.testclient import TestClient
+
+    from wqops.hub import db as DB
+    from wqops.hub.app import create_app
+
+    m = {**C.load(C.DEMO_FILE), "departments": []}
+    m["people"] = [{k: v for k, v in p.items() if k not in ("department", "reports_to")} for p in m["people"]]
+    app = create_app(None, lambda: (m, "ok"), db_url=db_url)
+    cl = {}
+    for who in (JORDAN, LEE, DANA):
+        cl[who] = TestClient(app)
+        cl[who].__enter__()
+        if len(cl) == 1:
+            with DB.connect(db_url) as conn:
+                for p in (JORDAN, LEE, DANA, SAM):
+                    Acc.set_password(conn, p, PW)
+        assert cl[who].post("/api/login", json={"email": who, "password": PW}).status_code == 200
+    j = cl[JORDAN]
+    s = j.get("/api/forms/setup?lang=en").json()
+    assert not any(t["status"] for t in s["templates"]) and s["approvers"] == []
+    assert {t["code"] for t in s["templates"] if not t["usual"]} == {"seal_use", "cash_advance", "document_borrow"}
+    codes = [t["code"] for t in s["templates"] if t["usual"]]
+    ok = {"codes": codes, "approvers": [DANA, SAM], "password": PW}
+    assert cl[LEE].post("/api/forms/setup", json=ok).status_code == 403
+    assert j.post("/api/forms/setup", json=ok | {"password": "wrong"}).status_code == 403
+    for bad in ({"approvers": [DANA]}, {"approvers": [DANA, "x@y.example"]}, {"codes": ["nope"]}):
+        assert j.post("/api/forms/setup", json=ok | bad).status_code == 409
+    assert j.get("/api/forms").json()["types"] == []                  # all or nothing
+    assert j.post("/api/forms/setup", json=ok).json()["enabled"] == codes
+    assert j.post("/api/forms/setup", json=ok).json()["enabled"] == []          # again: nothing twice
+    with DB.connect(db_url) as conn:
+        n = conn.execute("select count(*) as n from signatures where kind = 'form_type' and email = %s",
+                         (JORDAN,)).fetchone()["n"]
+        assert n == len(codes)
+        o = S.org(conn, m)
+        for code in codes:                                            # each one finds its approvers in such a company
+            cfg = conn.execute("select config from form_types where code = %s", (code,)).fetchone()["config"]
+            vals = {f["key"]: LEE for f in cfg["fields"] if f["type"] == "person"} | {"amount": 10}
+            assert E.route(cfg, vals, o, SAM)["stages"], code
+    did = cl[LEE].post("/api/forms/docs", json={"code": "leave"}).json()["id"]
+    assert cl[LEE].get(f"/api/forms/docs/{did}").status_code == 200
+    assert cl[DANA].post("/api/users/manager", json={"email": LEE, "reports_to": JORDAN}).json() == {"ok": True}
+    assert cl[DANA].post("/api/users/manager", json={"email": LEE, "reports_to": LEE}).status_code == 400
+    assert cl[LEE].post("/api/users/manager", json={"email": LEE, "reports_to": DANA}).status_code == 403
+    assert next(u for u in cl[DANA].get("/api/users").json() if u["email"] == LEE)["reports_to"] == JORDAN
+    with DB.connect(db_url) as conn:
+        assert S.org(conn, m)["people"][LEE]["reports_to"] == JORDAN
+        assert S.org(conn, C.load(C.DEMO_FILE))["people"][LEE]["reports_to"] in (JORDAN, SAM, DANA)

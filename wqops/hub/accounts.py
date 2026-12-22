@@ -141,6 +141,19 @@ def remove_person(conn, email: str, *, by: dict) -> None:
     event(conn, u["email"], "user_deactivated", f"removed in the workspace by {by['email']}")
 
 
+def set_manager(conn, email: str, boss: str | None, *, by: dict) -> None:
+    """Who someone reports to, for approvals (ADR-0051). What the company file says goes first."""
+    email, boss = (email or "").strip().lower(), (boss or "").strip().lower() or None
+    for e in filter(None, (email or "-", boss)):
+        u = get(conn, e)
+        if u is None or not u["active"]:
+            raise AccountError(say("no active person with email {email}", email=e))
+    if boss == email:
+        raise AccountError(say("nobody reports to themself"))
+    conn.execute("update users set reports_to=%s, updated_at=now() where email=%s", (boss, email))
+    event(conn, email, "manager_set", f"{boss or 'nobody'}, by {by['email']}")
+
+
 def get(conn, email: str) -> dict | None:
     return conn.execute("select * from users where email=%s", (email.lower(),)).fetchone()
 
@@ -191,7 +204,7 @@ def people(conn, now: dt.datetime | None = None) -> list[dict]:
     now = now or dt.datetime.now(dt.UTC)
     rows = conn.execute("select u.*, (select max(at) from auth_events e where e.email = u.email and e.event = 'login')"
                         " as last_login from users u order by u.active desc, u.name").fetchall()
-    return [public(u) | {"locked": bool(u["locked_until"] and u["locked_until"] > now),
+    return [public(u) | {"reports_to": u["reports_to"], "locked": bool(u["locked_until"] and u["locked_until"] > now),
                          "last_login": u["last_login"].isoformat() if u["last_login"] else None} for u in rows]
 
 

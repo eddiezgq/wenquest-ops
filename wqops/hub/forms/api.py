@@ -16,6 +16,7 @@ from wqops.hub import permissions as P
 from wqops.hub.forms import center as CTR
 from wqops.hub.forms import engine as E
 from wqops.hub.forms import service as S
+from wqops.hub.forms import setup as SU
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -179,6 +180,24 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model=None) -> None:  # noq
     def from_template(code: str, lang: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "workflows:configure")
         return {"id": run(lambda: S.from_template(c, u["email"], code, language(lang)))["id"]}
+
+    @app.get("/api/forms/setup")
+    def setup_state(lang: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "workflows:configure")
+        return SU.state(c, language(lang), org(c))
+
+    @app.post("/api/forms/setup")
+    async def setup(request: Request, lang: str | None = None, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The ready-made forms in one step, signed once (ADR-0051)."""
+        need(u, "workflows:configure")
+        d = await body(request)
+        return run(lambda: SU.enable(c, u, d, lang=language(lang), org=org(c), roles=set(C.ROLES)))
+
+    @app.post("/api/forms/approvers")
+    async def approvers(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "workflows:configure")
+        d = await body(request)
+        return {"approvers": run(lambda: SU.set_approvers(c, u["email"], d.get("approvers"), org(c)))}
 
     @app.post("/api/forms/docs/{did}/after/{kind}")
     def follow(did: int, kind: str, u=Depends(user_dep), c=Depends(conn_dep)):

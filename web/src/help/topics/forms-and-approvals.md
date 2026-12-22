@@ -5,6 +5,10 @@ order: 5
 summary: 'Office forms with an approval route: purchase requests, leave, expenses and more; your to-do list, notices, and AI drafting a form you check.'
 video: forms-and-approvals
 try:
+- id: setup
+  text: 'In a company without forms yet, *Forms and approvals* opens with *Set up the office forms*: tick the forms, name who approves when no manager or role is set, and sign once.'
+  to: /forms
+  expect: the ticked forms under *Start a form*, ready for everyone.
 - id: template
   text: Sign in as **Dana** (Owner). Open *Forms and approvals*, add the ready-made *Purchase request* under *Ready-made form types*, then have someone who did not edit it enable it with their password.
   to: /forms
@@ -36,6 +40,10 @@ try:
   - target: '[data-help="forms-mine"]'
     text: Your forms by tab. Once forms are running, *Process monitoring* appears below; its counts are worked out by code.
 blocks:
+- text: The ready-made forms are enabled together with one signature, or not at all; a form someone changed still needs another person's signature.
+  test: tests/test_forms.py::test_office_forms_in_one_step
+- text: When no manager or role is set, the person named under *Set up* approves; nobody approves their own form.
+  test: tests/test_forms.py::test_who_approves_when_nobody_is_set
 - text: A form type is checked before it can be enabled, enabled by someone who did not edit it, and fixed after that.
   test: tests/test_forms.py::test_configuration_is_checked
 - text: Each approval step is signed with the approver's password and follows the route the form type sets; an approved purchase request becomes an ERPNext material request draft that a person confirms in Drafts.

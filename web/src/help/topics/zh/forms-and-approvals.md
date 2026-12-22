@@ -5,6 +5,10 @@ order: 5
 summary: 带审批流程的办公表单：采购申请、请假、报销等；待办、通知，以及由 AI 起草、您核对后提交的表单。
 video: forms-and-approvals
 try:
+- id: setup
+  text: '还没有表单的公司，打开“表单与审批”就是“开通办公表单（OA）”：勾选表单，指定没有设上级或角色时由谁批，签一次字。'
+  to: /forms
+  expect: 勾选的表单出现在“发起表单”下面，人人可用。
 - id: template
   text: 以 **王丹**（老板）的身份登录。打开 *表单与审批*，在 *现成的表单模板* 里添加 *采购申请*，再由没有改过它的人用密码启用。
   to: /forms
@@ -36,6 +40,10 @@ try:
   - target: '[data-help="forms-mine"]'
     text: 按页签列出您的表单。有表单在走流程后，下方出现 *流程监控*，统计由代码算出。
 blocks:
+- text: 现成表单签一次字一起启用，要么全成，要么一张也不动；有人改过的表单，仍要另一个人签字。
+  test: tests/test_forms.py::test_office_forms_in_one_step
+- text: 没有设上级或角色时，由“开通设置”里指定的人批；自己不能批自己的表单。
+  test: tests/test_forms.py::test_who_approves_when_nobody_is_set
 - text: 表单类型启用前先检查，由没改过它的人启用，启用后固定。
   test: tests/test_forms.py::test_configuration_is_checked
 - text: 每一步审批都要审批人输密码签字，按表单类型定的路线走；采购申请批完后生成 ERPNext 物料申请草稿，由人在草稿里确认。

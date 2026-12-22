@@ -330,12 +330,25 @@ def _named(spec: dict, values: dict, org: dict, applicant: str) -> list[list[str
     return levels
 
 
+def _instead(specs: list[dict], org: dict, applicant: str) -> list[str]:
+    kinds, people = {k for s in specs for k in s}, org["people"]
+    # only where the company named someone for it; a named person who left is put right by hand
+    if not org.get("fallback") or not kinds <= {"dept_head", "chain", "role"}:
+        return []
+    boss = people.get(applicant, {}).get("reports_to") if "dept_head" in kinds else None
+    return next(([e] for e in [boss, *org["fallback"]]
+                 if e and e != applicant and e in people and people[e].get("active", True)), [])
+
+
 def route(cfg: dict, values: dict, org: dict, applicant: str) -> dict:
     """The route of a submitted form: stages in order; each stage one or more branches; each branch steps with the
     people who approve them. Raises RouteError when a step has no one who may approve it.
 
-    ``org``: {"people": {email: {"roles", "department", "reports_to", "active"}}, "departments": {id: {"head"}}}"""
-    stages, missing = [], []
+    ``org``: {"people": {email: {"roles", "department", "reports_to", "active"}}, "departments": {id: {"head"}},
+    "fallback": [email]}. A step for a department head, manager or role nobody holds goes to the applicant's manager
+    (a head's step) or to the first of ``fallback`` who is not the applicant (ADR-0051); the same person is not asked
+    twice that way, unless the later step is signed."""
+    stages, missing, stood_in = [], [], {}
 
     def steps_of(seq) -> list[dict]:
         out = []
@@ -353,7 +366,13 @@ def route(cfg: dict, values: dict, org: dict, applicant: str) -> dict:
                 who = sorted({p for p in lv if p != applicant and org["people"].get(p, {}).get("active", True)})
                 label = s.get("label") or s["id"]
                 if not who:
-                    missing.append(label)
+                    who = _instead(s["approvers"], org, applicant)
+                    if not who:
+                        missing.append(label)
+                    elif stood_in.get(who[0], -1) >= bool(s.get("sign")):
+                        continue
+                    else:
+                        stood_in[who[0]] = bool(s.get("sign"))
                 out.append({"id": s["id"] if len(levels) == 1 else f"{s['id']}_{i + 1}", "step": s["id"],
                             "label": label if len(levels) == 1 else f"{label} ({i + 1})", "approvers": who,
                             "mode": s.get("mode", "any"), "sign": bool(s.get("sign")),
@@ -371,8 +390,8 @@ def route(cfg: dict, values: dict, org: dict, applicant: str) -> dict:
             if got:
                 stages.append({"branches": [got]})
     if missing:
-        raise RouteError(say("no one may approve: {steps} (set the department head, manager or role in the company "
-                             "file)", steps=", ".join(missing)))
+        raise RouteError(say("no one may approve: {steps} (set who approves when nobody else is set, under Forms and "
+                             "approvals, or give someone the role)", steps=", ".join(missing)))
     if not stages:
         raise RouteError(say("no step applies to this form"))
     cc = sorted({p for spec in cfg.get("cc") or [] for lv in _approvers(spec, values, org, applicant) for p in lv
