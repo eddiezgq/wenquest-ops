@@ -39,6 +39,11 @@ async function addPerson() {
     await load()
   } catch (e) { error.value = e.message }
 }
+async function setManager(u, to) {
+  error.value = ''; done.value = ''
+  try { await api('/api/users/manager', { method: 'POST', body: { email: u.email, reports_to: to } }); done.value = t('Saved.') } catch (e) { error.value = e.message }
+  await load()
+}
 async function removePerson(u) {
   if (!window.confirm(t('Stop the access of {name}? Their records stay.', { name: u.name }))) return
   error.value = ''; done.value = ''
@@ -71,12 +76,15 @@ onMounted(load)
   </form>
   <div data-help="people-list" class="wq-panel overflow-x-auto">
     <table class="wq-table">
-      <thead><tr><th>{{ t('Name') }}</th><th>{{ t('Roles') }}</th><th>{{ t('Department') }}</th><th>{{ t('Password') }}</th><th>{{ t('Last sign-in') }}</th><th v-if="canManage">{{ t('Set a password') }}</th></tr></thead>
+      <thead><tr><th>{{ t('Name') }}</th><th>{{ t('Roles') }}</th><th>{{ t('Department') }}</th><th>{{ t('Reports to') }}</th><th>{{ t('Password') }}</th><th>{{ t('Last sign-in') }}</th><th v-if="canManage">{{ t('Set a password') }}</th></tr></thead>
       <tbody><tr v-for="u in rows" :key="u.email" :class="{ 'opacity-60': !u.active }">
         <td><div class="flex items-center gap-2.5"><Avatar :label="u.name" size="md" />
           <div><div class="font-medium text-ink-gray-9">{{ u.name }}</div><div class="text-sm text-ink-gray-5">{{ u.email }}</div></div></div></td>
         <td><Badge v-for="r in u.roles" :key="r" :label="t(r.replace('_', ' '))" class="me-1 capitalize" /></td>
         <td class="text-sm capitalize text-ink-gray-6">{{ u.department || '—' }}</td>
+        <td class="text-sm"><select v-if="canManage && u.active" data-help="people-manager" class="wq-select w-40" :value="u.reports_to || ''" :aria-label="t('Reports to')" @change="setManager(u, $event.target.value)"><option value="">—</option>
+          <option v-for="p in rows.filter((x) => x.active && x.email !== u.email)" :key="p.email" :value="p.email">{{ p.name }}</option></select>
+          <template v-else>{{ rows.find((x) => x.email === u.reports_to)?.name || '—' }}</template></td>
         <td class="text-sm"><Badge v-if="!u.active" :label="t('no access')" />
           <template v-else><span :class="u.has_password ? 'text-ink-gray-8' : 'text-ink-gray-5'">{{ u.has_password ? t('set') : t('not set') }}</span>
             <Badge v-if="u.locked" theme="red" :label="t('locked')" class="ms-1" /></template></td>

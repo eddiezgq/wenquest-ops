@@ -3279,5 +3279,14 @@
  "Number formats taken from the names: {list}.": "从文件名认出的编号格式：{list}。",
  "Left out: {n} subfolders of old versions.": "没传：{n} 个旧版子文件夹。",
  "To change this: Choose subfolders.": "要改，点“选子文件夹”。",
- "What could not be opened is tried again by itself while this page is open.": "打不开的文件，页面开着时会自动再试。"
+ "What could not be opened is tried again by itself while this page is open.": "打不开的文件，页面开着时会自动再试。",
+ "Set up the office forms": "开通办公表单（OA）",
+ "Tick the forms you need, say who approves, and sign once. They can be used at once, by everyone with an account. Each form can be changed later as a new version.": "勾选要用的表单，指定审批人，签一次字。马上就能用，有账号的人都可以发起。以后每张表单都可以改成新版本。",
+ "Approves when no manager or role is set": "没有设上级或角色时由谁批",
+ "Approves that person's own forms": "这个人自己的表单由谁批",
+ "Enable {n} forms": "启用 {n} 张表单",
+ "Add a second person under People first: nobody approves their own form.": "请先在“人员”里再加一个人：自己不能批自己的表单。",
+ "Who someone reports to is set under People; that person then approves first.": "在“人员”里设上级；设了以后先由上级批。",
+ "The office forms are ready. Anyone can start one below.": "办公表单已开通，任何人都可以在下面发起。",
+ "Reports to": "上级"
 }

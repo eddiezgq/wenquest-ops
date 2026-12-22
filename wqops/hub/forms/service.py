@@ -42,18 +42,24 @@ def log(conn, email: str | None, action: str, note: str = "", *, doc_id: int | N
 
 # ---------------------------------------------------------------- who is who
 
+def fallback(conn) -> list[str]:
+    r = conn.execute("select approvers from form_settings").fetchone()
+    return list(r["approvers"]) if r else []
+
+
 def org(conn, manifest: dict) -> dict:
     """People (active accounts, their roles and department) and who heads a department and who reports to whom,
-    from the company file."""
+    from the company file or, where it says nothing, from the workspace; and who approves when nobody is set."""
     people = {r["email"]: {"roles": list(r["roles"] or []), "department": r["department"], "active": r["active"],
-                           "name": r["name"]}
-              for r in conn.execute("select email, name, roles, department, active from users")}
+                           "name": r["name"], "reports_to": r["reports_to"]}
+              for r in conn.execute("select email, name, roles, department, active, reports_to from users")}
     for p in manifest.get("people") or []:
         e = str(p.get("email") or "").lower()
         if e in people and p.get("reports_to"):
             people[e]["reports_to"] = str(p["reports_to"]).lower()
-    return {"people": people, "departments": {d["id"]: {"head": str(d["head"]).lower() if d.get("head") else None}
-                                               for d in manifest.get("departments") or []}}
+    return {"people": people, "fallback": fallback(conn),
+            "departments": {d["id"]: {"head": str(d["head"]).lower() if d.get("head") else None}
+                            for d in manifest.get("departments") or []}}
 
 
 # ---------------------------------------------------------------- form types
