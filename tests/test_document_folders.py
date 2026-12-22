@@ -131,6 +131,23 @@ def test_sending_in_parts_and_breaking_off(world, db_url):  # noqa: F811
     assert c.get(f"/api/docs/imports/{second['id']}").json()["counts"] == {"to_classify": 2}      # as before: a person
 
 
+def test_subfolders_left_out_are_remembered(world, db_url, monkeypatch):  # noqa: F811
+    c, files = client(db_url), disk()
+    fid, *_ = start(c, files)
+    url = f"/api/docs/folders/{fid}/compare"
+    rest = {p: b for p, b in files.items() if not p.startswith(f"{ROOT}/sub/")}
+    v = c.post(url, json={"files": seen(rest), "left_out": [f"{ROOT}/sub/"]}).json()
+    assert v["gone"] == [] and v["send"] == []                      # left out is not gone
+    assert c.get("/api/docs/folders").json()["folders"][0]["left_out"] == [f"{ROOT}/sub"]
+    assert c.post(url, json={"files": seen(rest)}).json()["gone"] == []          # the next synchronisation knows
+    assert len(c.post(url, json={"files": seen(rest), "left_out": []}).json()["gone"]) == 1
+    assert c.post(url, json={"files": [], "left_out": "sub"}).status_code == 409
+    monkeypatch.setattr(FO, "room", lambda: 1000)
+    rest[f"{ROOT}/0900.01 Photos.pdf"] = b"x" * 100                  # 16 copies with the nightly backups
+    r = c.post(url, json={"files": seen(rest)})
+    assert r.status_code == 409 and "no room" in r.json()["detail"]
+
+
 def test_bad_requests(world, db_url):  # noqa: F811
     c = client(db_url, LEE)
     assert c.post("/api/docs/folders", json={"name": ROOT, "names": []}).status_code == 403

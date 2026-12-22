@@ -39,6 +39,28 @@ export async function sha256(file) {
   const d = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
+const OLD = /(^|[\s_.-])(obsolete|archived?|superseded|old( versions?)?|作废|旧版(本)?|存档)([\s_.-]|$)/i
+export const inside = (path, dir) => path.startsWith(dir + '/')
+// the first two levels of subfolders with what is in them, and every folder that is named as holding old versions
+export function survey(files) {
+  const top = new Map(), old = new Set()
+  for (const x of files) {
+    const seg = x.path.split('/').slice(0, -1)
+    for (let n = 1; n < seg.length; n++) {
+      const dir = seg.slice(0, n + 1).join('/')
+      if (OLD.test(seg[n])) { old.add(dir); break }
+    }
+    for (const n of [2, 3]) {
+      if (seg.length < n) continue
+      const dir = seg.slice(0, n).join('/')
+      const level = n === 2 ? top : top.get(seg.slice(0, 2).join('/')).children
+      if (!level.has(dir)) level.set(dir, { dir, name: seg[n - 1], files: 0, bytes: 0, children: new Map() })
+      const e = level.get(dir); e.files++; e.bytes += x.file.size
+    }
+  }
+  const list = (m) => [...m.values()].map((e) => ({ ...e, children: list(e.children) })).sort((a, b) => a.name.localeCompare(b.name))
+  return { tree: list(top), old: [...old] }
+}
 // parts small enough for any proxy on the way
 export function parts(files, most = 40, bytes = 40 * 1048576) {
   const out = []

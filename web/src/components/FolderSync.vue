@@ -6,7 +6,7 @@ import { Button } from 'frappe-ui'
 import { api, apiForm } from '../api'
 import { ago } from '../format'
 import { t } from '../i18n'
-import { canRemember, parts, readHandle, readInput, recall, remember, sha256 } from '../folder'
+import { canRemember, inside, parts, readHandle, readInput, recall, remember, sha256, survey } from '../folder'
 
 const props = defineProps({ types: { type: Object, required: true }, maxMb: { type: Number, default: 50 } })
 const emit = defineEmits(['done'])
@@ -16,7 +16,24 @@ const folders = ref([]), input = ref(null)
 const plan = ref(null)                     // waiting for the person's agreement
 const step = ref(''), error = ref(''), result = ref(null)
 const sure = ref(true), specs = ref(true)
+const left = ref(new Set()), open = ref(new Set()), tree = ref([]), old = ref([]), skipOld = ref(true)
 let read = null
+const isOut = (path) => [...left.value].some((d) => path === d || inside(path, d))
+const chosen = computed(() => { void plan.value; return (read?.files || []).filter((x) => !isOut(x.path)) })
+const size = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
+const total = computed(() => chosen.value.reduce((s, x) => s + x.file.size, 0))
+function flip(set, k) { const s = new Set(set.value); s.has(k) ? s.delete(k) : s.add(k); set.value = s }
+function toggle(e) {                       // a whole subfolder: what was left out below it follows
+  const s = new Set([...left.value].filter((d) => !inside(d, e.dir)))
+  s.has(e.dir) ? s.delete(e.dir) : s.add(e.dir)
+  if (!s.has(e.dir) && skipOld.value) old.value.filter((d) => inside(d, e.dir)).forEach((d) => s.add(d))
+  left.value = s
+}
+function oldOnes() {
+  const s = new Set(left.value)
+  old.value.forEach((d) => (skipOld.value ? s.add(d) : s.delete(d)))
+  left.value = s
+}
 const load = async () => { folders.value = (await api('/api/docs/folders')).folders }
 onMounted(() => load().catch((e) => { error.value = e.message }))
 
@@ -32,7 +49,8 @@ const pick = () => guard(async () => {
   await look(await readHandle(h))
 })
 const picked = (e) => { const r = readInput(e.target.files); e.target.value = ''; if (r.files.length) guard(() => look(r)) }
-const sync = (f) => guard(async () => {
+const sync = (f, choose = false) => guard(async () => {
+  asked = choose
   const h = canRemember() && await recall(f.name)
   if (!h) return canRemember() ? pick() : input.value.click()
   if (await h.queryPermission({ mode: 'read' }) !== 'granted' && await h.requestPermission({ mode: 'read' }) !== 'granted') {
@@ -42,12 +60,19 @@ const sync = (f) => guard(async () => {
   step.value = t('Reading the folder…')
   await look(await readHandle(h))
 })
+let asked = false                          // the person wants to see the choice of subfolders again
 async function look(r) {
   read = r; result.value = null; plan.value = null
+  const seen = survey(r.files); tree.value = seen.tree; old.value = seen.old; open.value = new Set()
   const v = await api('/api/docs/folders', { method: 'POST', body: { name: r.name, names: r.files.map((x) => x.path) } })
   const rows = v.suggestions.map((s) => ({ ...s, take: s.sure }))
   const askSpecs = canConfigure.value && !v.controlled.includes('spec') && rows.some((s) => s.doc_type === 'spec')
-  if (!v.folder.synced_at || rows.some((s) => s.sure)) plan.value = { ...v, rows, askSpecs }
+  const first = !v.folder.synced_at
+  left.value = new Set(v.folder.left_out)
+  skipOld.value = first || old.value.some((d) => v.folder.left_out.includes(d))
+  if (first) oldOnes()
+  const ask = first || asked || rows.some((s) => s.sure); asked = false
+  if (ask) plan.value = { ...v, rows, askSpecs }
   else await run(v)
 }
 const agree = () => guard(async () => {
@@ -61,16 +86,25 @@ const agree = () => guard(async () => {
   plan.value = null
   await run(p)
 })
-async function run(p) {
-  const files = [], big = []
-  for (const [n, x] of read.files.entries()) {
-    step.value = t('Comparing {n} of {all} files…', { n: n + 1, all: read.files.length })
-    if (x.file.size > props.maxMb * 1048576) { big.push(x.path); continue }
-    files.push({ path: x.path, size: x.file.size, sha256: await sha256(x.file) })
+// a broken connection: compare again and go on with what is missing
+async function run(p, tries = 3) {
+  try { await once(p) } catch (e) {
+    if (!(e instanceof TypeError) || tries < 1) throw e
+    step.value = t('The connection broke; going on in a moment…')
+    await new Promise((ok) => setTimeout(ok, 5000))
+    await run(p, tries - 1)
   }
-  const v = await api(`/api/docs/folders/${p.folder.id}/compare`, { method: 'POST', body: { files } })
+}
+async function once(p) {
+  const files = [], big = [], mine = chosen.value
+  for (const [n, x] of mine.entries()) {
+    step.value = t('Comparing {n} of {all} files…', { n: n + 1, all: mine.length })
+    if (x.file.size > props.maxMb * 1048576) { big.push(x.path); continue }
+    files.push({ path: x.path, size: x.file.size, sha256: x.sha ||= await sha256(x.file) })
+  }
+  const v = await api(`/api/docs/folders/${p.folder.id}/compare`, { method: 'POST', body: { files, left_out: [...left.value] } })
   const want = new Set(v.send)
-  const all = parts(read.files.filter((x) => want.has(x.path)))
+  const all = parts(mine.filter((x) => want.has(x.path)))
   let imp = null, sent = 0
   for (const [n, group] of all.entries()) {
     step.value = t('Sending {n} of {all} files…', { n: sent + group.length, all: want.size })
@@ -79,8 +113,10 @@ async function run(p) {
     form.append('folder_id', p.folder.id); form.append('then_do', sure.value ? 'confirm' : 'classify')
     form.append('label', t('Folder {name}', { name: p.folder.name }))
     if (imp) form.append('import_id', imp.id)
-    if (n < all.length - 1) form.append('more', '1')
-    imp = await apiForm('/api/docs/imports', form); sent += group.length
+    const goesOn = n < all.length - 1 && (n + 1) % 30 !== 0        // an import holds about 1200 files at most
+    if (goesOn) form.append('more', '1')
+    const r = await apiForm('/api/docs/imports', form)
+    imp = goesOn ? r : null; sent += group.length
   }
   result.value = { ...v, sent, skipped: [...v.skipped, ...big.map((path) => ({ path, why: t('too large') }))] }
   await load()
@@ -101,6 +137,20 @@ const base = (p) => p.split('/').slice(1).join('/')
 
     <div v-if="plan" class="mt-4">
       <h2 class="wq-h2">{{ t('{name}: {n} files', { name: plan.folder.name, n: read.files.length }) }}</h2>
+      <div v-if="tree.length" class="mb-4" data-help="folder-parts">
+        <p class="wq-muted mb-2 max-w-3xl">{{ t('Tick what belongs in the library. Photos and scans of records take much room and are not needed here.') }}</p>
+        <div class="max-h-96 overflow-auto rounded-3 border border-outline-gray-2"><table class="wq-table text-sm"><tbody>
+          <template v-for="e in tree" :key="e.dir">
+            <tr><td class="w-8"><input type="checkbox" class="form-checkbox" :checked="!isOut(e.dir)" :aria-label="e.name" @change="toggle(e)"></td>
+              <td><button v-if="e.children.length" type="button" class="me-1 inline-flex align-middle" :aria-expanded="open.has(e.dir)" :aria-label="t('Subfolders of {name}', { name: e.name })" @click="flip(open, e.dir)"><span :class="open.has(e.dir) ? 'lucide-chevron-down' : 'lucide-chevron-right'" class="size-4" /></button>{{ e.name }}</td>
+              <td class="whitespace-nowrap text-right">{{ t('{n} files', { n: e.files }) }}</td><td class="whitespace-nowrap text-right">{{ size(e.bytes) }}</td></tr>
+            <template v-if="open.has(e.dir)"><tr v-for="c in e.children" :key="c.dir"><td></td>
+              <td class="ps-8"><label class="flex items-center gap-2"><input type="checkbox" class="form-checkbox" :checked="!isOut(c.dir)" :disabled="left.has(e.dir)" @change="toggle(c)">{{ c.name }}</label></td>
+              <td class="whitespace-nowrap text-right text-ink-gray-6">{{ t('{n} files', { n: c.files }) }}</td><td class="whitespace-nowrap text-right text-ink-gray-6">{{ size(c.bytes) }}</td></tr></template>
+          </template></tbody></table></div>
+        <label v-if="old.length" class="mt-2 flex items-start gap-2 text-base"><input v-model="skipOld" type="checkbox" class="form-checkbox mt-0.5" @change="oldOnes"><span>{{ t('Leave out the {n} subfolders named obsolete, archive or old.', { n: old.length }) }}</span></label>
+        <p class="mt-2 text-base font-medium" :class="total > 2e9 ? 'text-ink-amber-7' : 'text-ink-gray-9'">{{ t('Chosen: {n} files, {size}', { n: chosen.length, size: size(total) }) }}</p>
+      </div>
       <template v-if="plan.rows.length">
         <p class="wq-muted mb-2 max-w-3xl">{{ t('This is how the numbers in the file names look. Correct what is wrong: # is a digit, @ a letter, * the rest.') }}</p>
         <div class="overflow-x-auto"><table class="wq-table text-sm"><thead><tr><th></th><th>{{ t('Number') }}</th><th>{{ t('Version') }}</th><th>{{ t('Type') }}</th><th class="text-right">{{ t('Files') }}</th><th>{{ t('For example') }}</th></tr></thead>
@@ -114,7 +164,7 @@ const base = (p) => p.split('/').slice(1).join('/')
       <p v-else-if="!plan.formats.length" class="wq-muted mb-2">{{ t('The file names carry no numbers; they are read from the files as far as possible.') }}</p>
       <label class="mt-3 flex items-start gap-2 text-base"><input v-model="sure" type="checkbox" class="form-checkbox mt-0.5"><span>{{ t('Confirm in my name the files whose name and title block give the same number and version. The others wait for a look.') }}</span></label>
       <label v-if="plan.askSpecs" class="mt-2 flex items-start gap-2 text-base"><input v-model="specs" type="checkbox" class="form-checkbox mt-0.5"><span>{{ t('Specifications need approval and have revisions, like procedures.') }}</span></label>
-      <div class="mt-3 flex gap-2"><Button variant="solid" :disabled="!!step" :label="t('Agree and start')" @click="agree" /><Button variant="ghost" :disabled="!!step" :label="t('Cancel')" @click="plan = null" /></div>
+      <div class="mt-3 flex gap-2"><Button variant="solid" :disabled="!!step || !chosen.length" :label="t('Agree and start')" @click="agree" /><Button variant="ghost" :disabled="!!step" :label="t('Cancel')" @click="plan = null" /></div>
     </div>
 
     <div v-if="result" class="mt-4 text-base" data-help="folder-result">
@@ -131,6 +181,7 @@ const base = (p) => p.split('/').slice(1).join('/')
     <ul v-if="folders.length && !plan" class="mt-4 divide-y divide-outline-gray-1 border-t border-outline-gray-1 text-base">
       <li v-for="f in folders" :key="f.id" class="flex flex-wrap items-center gap-3 py-2"><span class="lucide-folder size-4 text-ink-gray-5" /><span class="font-medium text-ink-gray-9">{{ f.name }}</span>
         <span class="wq-muted">{{ t('{n} documents', { n: f.documents }) }}<template v-if="f.synced_at"> · {{ t('last synchronised {when}', { when: ago(f.synced_at) }) }}</template></span>
-        <Button class="ms-auto" size="sm" icon-left="lucide-refresh-cw" :disabled="!!step" :label="t('Synchronise')" @click="sync(f)" /></li></ul>
+        <Button class="ms-auto" size="sm" variant="ghost" :disabled="!!step" :label="t('Choose subfolders')" @click="sync(f, true)" />
+        <Button size="sm" icon-left="lucide-refresh-cw" :disabled="!!step" :label="t('Synchronise')" @click="sync(f)" /></li></ul>
   </section>
 </template>

@@ -10,6 +10,7 @@ Plain code: no AI, no network (tests/test_isolation.py).
 from __future__ import annotations
 
 import re
+import shutil
 from collections import Counter, defaultdict
 
 from psycopg.types.json import Jsonb
@@ -22,6 +23,7 @@ from wqops.hub.docs import store as F
 from wqops.i18n import say
 
 MAX_FILES = 5000
+COPIES = 16                          # the file itself, 14 nightly backups and the one before an upgrade
 HELD = ("draft", "in_review", "approved", "effective", "confirmed", "obsolete")
 
 # ---------------------------------------------------------------- the formats the names show
@@ -118,10 +120,25 @@ def point_at(conn, email: str, name: str) -> dict:
                         "name = excluded.name returning *", (name, email)).fetchone()
 
 
-def compare(conn, email: str, fid: int, files) -> dict:
+def room() -> int:
+    """Free bytes where the files are kept."""
+    root = F.root()
+    while not root.exists():
+        root = root.parent
+    return shutil.disk_usage(root).free
+
+
+def _clean_left_out(raw) -> list[str]:
+    if not isinstance(raw, list) or len(raw) > 2000 or not all(isinstance(x, str) and x.strip("/") for x in raw):
+        raise LIB.DocError(say("the subfolders left out are a list of paths"))
+    return sorted({x.strip("/") for x in raw})
+
+
+def compare(conn, email: str, fid: int, files, left_out=None) -> dict:
     """Which of the files the library needs: ``send`` (paths), and for people ``in_force`` (changed there while the
     document is under control here), ``gone`` (no longer in the folder) and ``skipped``."""
-    get(conn, fid)
+    folder = get(conn, fid)
+    out_of_it = folder["left_out"] if left_out is None else _clean_left_out(left_out)
     if not isinstance(files, list) or len(files) > MAX_FILES:
         raise LIB.DocError(say("a folder holds at most {n} files here", n=MAX_FILES))
     here: dict[str, dict] = {}
@@ -153,12 +170,17 @@ def compare(conn, email: str, fid: int, files) -> dict:
         else:
             send.append(path)
     gone = [{"path": p, "id": d["id"]} for p, d in sorted(known.items()) if p not in here and
-            d["status"] not in ("rejected", "obsolete")]
+            d["status"] not in ("rejected", "obsolete") and not any(p.startswith(x + "/") for x in out_of_it)]
+    need = sum(here[p]["size"] for p in send)
+    if need * COPIES > (free := room()):
+        raise LIB.DocError(say("{n} files, {size} GB: with the nightly backups there is no room for them ({free} GB "
+                               "free). Leave out subfolders with photos, scans of records and old versions",
+                               n=len(send), size=round(need / 1e9, 1), free=round(free / 1e9)))
     out = {"send": send, "same": len(here) - len(send) - len(in_force), "in_force": in_force, "gone": gone,
            "skipped": skipped}
     kept = {**out, "send": len(send), "gone": gone[:200], "skipped": skipped[:200], "in_force": in_force[:200]}
-    conn.execute("update doc_folders set synced_by = %s, synced_at = now(), result = %s where id = %s",
-                 (email, Jsonb(kept), fid))
+    conn.execute("update doc_folders set synced_by = %s, synced_at = now(), result = %s, left_out = %s "
+                 "where id = %s", (email, Jsonb(kept), Jsonb(out_of_it), fid))
     return out
 
 

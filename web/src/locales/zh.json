@@ -3192,5 +3192,11 @@
  "{n} documents": "{n} 份文件",
  "last synchronised {when}": "上次同步：{when}",
  "Synchronise": "同步",
- "Or drop single files, folders or zip files here": "也可以把单个文件、文件夹或 zip 拖到这里"
+ "Or drop single files, folders or zip files here": "也可以把单个文件、文件夹或 zip 拖到这里",
+ "The connection broke; going on in a moment…": "连接断了，稍后自动接着传…",
+ "Tick what belongs in the library. Photos and scans of records take much room and are not needed here.": "勾选要放进资料库的。照片和记录扫描件很占地方，这里用不上。",
+ "Subfolders of {name}": "{name} 的子文件夹",
+ "Leave out the {n} subfolders named obsolete, archive or old.": "不传名字里带 obsolete、archive、old 的 {n} 个子文件夹。",
+ "Chosen: {n} files, {size}": "已选：{n} 个文件，{size}",
+ "Choose subfolders": "选子文件夹"
 }

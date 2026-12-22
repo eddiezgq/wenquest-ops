@@ -314,7 +314,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         d = await body(request)
         for i in run(lambda: FO.unfinished(c, ident(fid))):          # sending broke off earlier
             background.add_task(extract_job, i)
-        return run(lambda: FO.compare(c, u["email"], ident(fid), d.get("files") if isinstance(d, dict) else None))
+        return run(lambda: FO.compare(c, u["email"], ident(fid), d.get("files") if isinstance(d, dict) else None,
+                                      d.get("left_out") if isinstance(d, dict) else None))
 
     @app.get("/api/docs/number-formats")
     def get_number_formats(u=Depends(user_dep), c=Depends(conn_dep)):
