@@ -19,6 +19,11 @@ ONE, TWO, SPEC = f"{ROOT}/0100.08 Document Control.txt", f"{ROOT}/sub/0150.02 Go
     f"{ROOT}/RS-TU-C04.01 Tubes.txt"
 
 
+@pytest.fixture(autouse=True)
+def enough_room(monkeypatch):
+    monkeypatch.setattr(FO, "room", lambda: 10 ** 12)            # not what this machine happens to have free
+
+
 def disk():
     return {ONE: cover("0100", "08", "Document control", "Apr 3, 2025"),
             TWO: cover("0150", "02", "Good records", "May 5, 2025"),
@@ -161,8 +166,8 @@ def test_subfolders_left_out_are_remembered(world, db_url, monkeypatch):  # noqa
     assert c.post(url, json={"files": seen(rest)}).json()["gone"] == []          # the next synchronisation knows
     assert len(c.post(url, json={"files": seen(rest), "left_out": []}).json()["gone"]) == 1
     assert c.post(url, json={"files": [], "left_out": "sub"}).status_code == 409
-    monkeypatch.setattr(FO, "room", lambda: 1000)
-    rest[f"{ROOT}/0900.01 Photos.pdf"] = b"x" * 100                  # 16 copies with the nightly backups
+    monkeypatch.setattr(FO, "room", lambda: 150)
+    rest[f"{ROOT}/0900.01 Photos.pdf"] = b"x" * 100                  # and one more in the backups
     rest[f"{ROOT}/0901.01 Small.txt"] = b"y" * 50                    # the small one goes, the other is named
     v = c.post(url, json={"files": seen(rest)}).json()
     assert v["send"] == [f"{ROOT}/0901.01 Small.txt"]

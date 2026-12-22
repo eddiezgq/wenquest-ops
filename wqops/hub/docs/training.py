@@ -218,10 +218,20 @@ def plan(conn, book: dict, today: dt.date) -> dict:
     return {"settings": setting, "needs": needs, "reads": reads, "problems": problems, "other_revision": notes}
 
 
+def _together(problems: list[dict]) -> list[dict]:
+    """The same reason on several rows is one line: {sheet, row (the first), rows, why}."""
+    out: dict[str, dict] = {}
+    for x in problems:
+        e = out.setdefault(x["why"], {**x, "rows": 0})
+        e["rows"] += 1
+    return list(out.values())
+
+
 def summary(p: dict) -> dict:
     return {"documents": len(p["settings"]), "people": len({e for x in p["needs"].values() for e in x}),
-            "required": sum(n == "yes" for x in p["needs"].values() for n in x.values()), "readings": len(p["reads"]),
-            "problems": p["problems"], "other_revision": p["other_revision"]}
+            "required": sum(n == "yes" for x in p["needs"].values() for n in x.values()),
+            "readings": len(p["reads"]), "problems": _together(p["problems"]),
+            "rows_left": len(p["problems"]), "other_revision": p["other_revision"]}
 
 
 def apply(conn, email: str, p: dict, source: str, today: dt.date) -> dict:

@@ -51,7 +51,12 @@ def _value_in_quote(field: str, value, quote: str) -> bool:
     q = norm(quote)
     if field in ("number", "revision", "owner"):                # as a whole word: revision "C" is not in "Doc"
         v = "v?" if field == "revision" else ""                  # -V02 is version 02
-        return re.search(rf"(?<![a-z0-9]){v}{re.escape(norm(value))}(?![a-z0-9])", q) is not None
+        if re.search(rf"(?<![a-z0-9]){v}{re.escape(norm(value))}(?![a-z0-9])", q):
+            return True
+        if field == "number":                                    # RS_0004 and "RS - 0004" are RS-0004
+            dash = [re.sub(r"[\s-]+", "-", x) for x in (norm(value), q)]
+            return re.search(rf"(?<![a-z0-9]){re.escape(dash[0])}(?![a-z0-9])", dash[1]) is not None
+        return False
     if field == "title":
         v = norm(value)
         return v in q or (q in v and len(q) >= 0.6 * len(v))
@@ -376,7 +381,7 @@ def rules(name: str, path: str, text: str, processes=None,  # noqa: PLR0912, PLR
 def _sure(p: dict, name: str, text: str, formats: list[dict]) -> bool:
     """The file name gives number, version and type, and the title block says the same number and version."""
     got, seen = NF.read(name, formats), NF.marks(name, text, formats)
-    return bool(got and got["revision"] and p.get("title") and seen.get("cover") == got["number"]
+    return bool(got and got["revision"] and p.get("title") and NF.agrees(got["number"], seen)
                 and not NF.clashes(got["number"], seen, got["revision"])
                 and NF.version_said(text) is not None)
 

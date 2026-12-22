@@ -124,3 +124,64 @@ def test_running_install_again_keeps_the_hub_image(tmp_path):
     assert run("WQO_HUB_IMAGE=mirror/wenquest-ops-hub:1.0\n", 1) == "ghcr.io/x/wenquest-ops-hub:1.2"
     assert run("", 0) == "ghcr.io/x/wenquest-ops-hub:1.2"
     assert run("WQO_HUB_IMAGE=a:1\n", 0, "local:ci") == "local:ci"
+
+
+HUB_WITH_FILES = """#!/usr/bin/env bash
+echo "$*" >> "$WD_LOG"
+while [ $# -gt 0 ] && [ "$1" != hub ]; do shift; done
+[ "$1" = hub ] || exit 0
+shift
+args=("${@//\\/data/$HUB_DATA}")
+case "${args[0]}" in
+  sh|tar) exec "${args[@]}" ;;
+  -c) exec sh -c "${args[1]}" ;;
+esac
+"""
+
+
+def test_each_document_file_is_backed_up_once(tmp_path):
+    """ADR-0054: a second backup copies only new files, restoring a day brings back that day's files, a file no
+    remaining backup lists goes, and a backup whose files are missing restores nothing."""
+    import hashlib
+
+    inst, e = _install(tmp_path, "WQO_INSTALL=quality\n")
+    data = tmp_path / "data"
+    (tmp_path / "bin" / "docker").write_text(HUB_WITH_FILES)
+    e["HUB_DATA"] = str(data)
+
+    def put(text: bytes) -> Path:
+        sha = hashlib.sha256(text).hexdigest()
+        p = data / "files" / sha[:2] / sha
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(text)
+        return p
+
+    def run(script: str, *a: str, **more: str):
+        return subprocess.run(["bash", str(inst / script), *a], env=e | more, capture_output=True, text=True,
+                              check=False)
+
+    one = put(b"one")
+    (one.parent / f"{one.name}.1.ab.part").write_bytes(b"half")
+    a = run("backup.sh")
+    assert a.returncode == 0, a.stderr
+    assert "1 new files copied" in a.stdout
+    first = inst / a.stdout.splitlines()[-1]
+    first = first.rename(first.with_name("wqo-20261201-020000.tar.gz"))
+    two = put(b"two")
+    b = run("backup.sh")
+    assert "1 new files copied" in b.stdout, b.stderr
+    second = inst / b.stdout.splitlines()[-1]
+    kept = inst / "backups" / "files"
+    assert sorted(p.name for p in kept.rglob("*") if p.is_file()) == sorted([one.name, two.name])
+    assert "new files" not in run("backup.sh").stdout                       # nothing new: nothing copied
+    r = run("restore.sh", str(first), "--yes")
+    assert r.returncode == 0, r.stderr
+    assert [p.name for p in (data / "files").rglob("*") if p.is_file()] == [one.name]      # that day's files
+    shutil.rmtree(kept / two.name[:2])
+    r = run("restore.sh", str(second), "--yes")
+    assert r.returncode != 0 and "1 document files of this backup are not in" in r.stderr
+    assert one.exists()                                                    # checked before anything was overwritten
+    one.unlink()
+    c = run("backup.sh", WQO_KEEP="1")
+    assert c.returncode == 0, c.stderr
+    assert not [p for p in kept.rglob("*") if p.is_file()]                  # no backup left that lists it

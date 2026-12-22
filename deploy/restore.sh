@@ -19,6 +19,12 @@ if [ "${2:-}" != "--yes" ]; then
     read -r -p "This overwrites the current hub and ERPNext data. Type yes to continue: " ok
     [ "$ok" = yes ] || die "not restored"
 fi
+files="$(dirname "$f")/files"
+[ -d "$files" ] || files="$WD/backups/files"
+if [ -f "$work/hub-files.list" ]; then            # before anything is overwritten: is every file of that day there?
+    lost=$(while read -r x; do [ -f "$files/$x" ] || echo "$x"; done < "$work/hub-files.list" | wc -l)
+    [ "$lost" = 0 ] || die "$lost document files of this backup are not in $files; nothing restored"
+fi
 log "Restoring the hub database..."
 dc stop hub
 # into an empty database: restoring over the current one with --clean could not drop a table that a newer table points
@@ -29,7 +35,12 @@ dc exec -T db psql -q -v ON_ERROR_STOP=1 -U wqo -d wqo -c 'drop schema public ca
 dc exec -T db pg_restore -U wqo -d wqo --no-owner < "$work/wqo.dump" || true    # notices about the schema itself
 dc exec -T db psql -q -t -U wqo -d wqo -c 'select count(*) from schema_migrations' > /dev/null \
     || die "the hub database did not come back from $f"
-if [ -f "$work/hub-files.tar" ]; then             # backups made before the document library have none
+if [ -f "$work/hub-files.list" ]; then
+    log "Restoring the document library files..."
+    dc run --rm --no-deps -T --entrypoint sh hub -c \
+        'mkdir -p /data/files && find /data/files -mindepth 1 -delete && tar -xf - -C /data/files' \
+        < <(tar -cf - -C "$files" -T "$work/hub-files.list")
+elif [ -f "$work/hub-files.tar" ]; then           # made before each file was kept once; older ones have none
     log "Restoring the document library files..."
     dc run --rm --no-deps -T --entrypoint sh hub -c 'find /data/files -mindepth 1 -delete && tar -xf - -C /data' \
         < "$work/hub-files.tar"

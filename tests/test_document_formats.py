@@ -183,3 +183,23 @@ def test_the_library_keeps_the_formats_and_stops_a_wrong_number(world):  # noqa:
         LIB.submit(world, JORDAN, bad["id"])
     LIB.set_number_formats(world, JORDAN, [])                    # without formats nothing is compared
     assert LIB.get(world, bad["id"])["number_marks"] == {}
+
+
+def test_spaces_around_dashes_and_cut_or_misread_numbers():
+    """What a rehearsal with a real library showed (12-22): none of these is another number."""
+    f = [{"shape": "SP-*", "version": ".##", "doc_type": "spec"}]
+    cover = "Page 1 of 9 {n}\nTitle: Clamps\nDocument Number: {c}\nVersion Number: 02\nEffective Date: Jan 12, 2026\n"
+    name = "SP-CL-HT-C01.02 PRS for Dog Clamps - Large (Harbor)_Ch 1.pdf"
+    assert NF.read(name, f)["rest"] == "PRS for Dog Clamps - Large (Harbor)_Ch 1"
+    assert NF.read("SP_0004.01 Labels.pdf", f)["rest"] == "Labels"
+    for number, on_cover in (("SP-CL-HT-C01", "SP-CL- HT -C01"), ("SP-CL-HT-C01", "SP-CL-HT-CO1"),
+                             ("SP-CL-HT-C01", "SP-CL-HT \n-C01")):
+        m = NF.marks(name, cover.format(n=number, c=on_cover), f)
+        assert NF.agrees(number, m) and NF.clashes(number, m, "02") == [], on_cover
+    m = NF.marks(name, cover.format(n="SP-CL-HT-C02", c="SP-CL-HT-C02"), f)
+    assert not NF.agrees("SP-CL-HT-C01", m) and len(NF.clashes("SP-CL-HT-C01", m, "02")) == 2
+    for x in (name, "SP_0004.01 Labels for small clamps.pdf"):
+        n = NF.read(x, f)["number"]
+        p = K.rules(x, "", cover.format(n=n, c=n) + "Purpose: receiving inspection of clamps\n", None, f)
+        v = K.verify(p, x, "", cover.format(n=n, c=n) + "Purpose: receiving inspection of clamps\n")
+        assert v["evidence"]["title"]["verified"] and v["evidence"]["number"]["verified"], x

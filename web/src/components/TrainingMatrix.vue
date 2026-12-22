@@ -42,8 +42,8 @@ function pick(e) { file.value = e.target.files[0] || null; e.target.value = ''; 
 
     <div v-if="look" class="mb-5 rounded-3 border border-outline-gray-2 p-4 text-base">
       <p class="font-medium text-ink-gray-9">{{ t('{file}: {documents} documents, {people} people, {required} required readings, {readings} earlier readings.', { file: file.name, documents: look.documents, people: look.people, required: look.required, readings: look.readings }) }}</p>
-      <details v-if="look.problems.length" open class="mt-2"><summary class="cursor-pointer text-ink-amber-7">{{ t('{n} rows are not taken', { n: look.problems.length }) }}</summary>
-        <ul class="ms-5 mt-1 max-h-60 list-disc overflow-auto text-sm"><li v-for="x in look.problems" :key="x.sheet + x.row">{{ x.sheet }} {{ x.row }}: {{ x.why }}</li></ul></details>
+      <details v-if="look.problems.length" open class="mt-2"><summary class="cursor-pointer text-ink-amber-7">{{ t('{n} rows are not taken', { n: look.rows_left }) }}</summary>
+        <ul class="ms-5 mt-1 max-h-60 list-disc overflow-auto text-sm"><li v-for="x in look.problems" :key="x.why">{{ x.why }} <span class="text-ink-gray-5">({{ x.sheet }}, {{ x.rows > 1 ? t('{n} rows from row {row}', { n: x.rows, row: x.row }) : t('row {row}', { row: x.row }) }})</span></li></ul></details>
       <details v-if="look.other_revision.length" class="mt-2"><summary class="cursor-pointer text-ink-amber-7">{{ t('{n} readings are of another revision than the one in effect', { n: look.other_revision.length }) }}</summary>
         <ul class="ms-5 mt-1 max-h-60 list-disc overflow-auto text-sm"><li v-for="x in look.other_revision" :key="x.row">{{ x.number }}, {{ x.person }}: {{ t('read {read}, in effect {current}', { read: x.read, current: x.current || '–' }) }}</li></ul></details>
       <p class="wq-muted mt-2 max-w-3xl">{{ t('They are kept as recorded from this file, in your name, not as signed by the person.') }}</p>
