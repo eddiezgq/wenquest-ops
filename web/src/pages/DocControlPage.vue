@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
+import DocSigning from '../components/DocSigning.vue'
 import { api } from '../api'
 import { ago } from '../format'
 import { t } from '../i18n'
@@ -98,4 +99,5 @@ async function saveType(k) {
         <td><input v-model="types[k].controlled" type="checkbox" class="form-checkbox" :aria-label="`${l}: ${t('Needs approval')}`" :disabled="!v.can_configure || !v.may_control.includes(k)"></td>
         <td><Button v-if="v.can_configure" size="sm" :label="t('Save')" @click="saveType(k)" /></td></tr></tbody></table>
   </section>
+  <DocSigning v-if="v && tab === 'types'" />
 </template>

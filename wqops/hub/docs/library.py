@@ -303,7 +303,7 @@ def hints(conn, limit: int = 30) -> list[dict]:
 
 # ---------------------------------------------------------------- controlled documents
 
-def _lock(conn, doc_id: int) -> dict:
+def locked(conn, doc_id: int) -> dict:
     doc = conn.execute("select * from documents where id = %s for update", (doc_id,)).fetchone()
     if doc is None:
         raise KeyError(doc_id)
@@ -349,7 +349,7 @@ def involved(conn, doc: dict) -> set[str]:
 def edit(conn, email: str, doc_id: int, changes: dict) -> dict:
     """Correct the details of a draft (for example add the number before sending it for approval)."""
     with conn.transaction():
-        doc = _lock(conn, doc_id)
+        doc = locked(conn, doc_id)
         if doc["status"] != "draft":
             raise DocError(say("only a draft can be changed; an effective document changes by a new revision"))
         changes = {k: (str(v).strip() or None) if v is not None else None for k, v in (changes or {}).items()
@@ -372,9 +372,18 @@ def edit(conn, email: str, doc_id: int, changes: dict) -> dict:
     return row
 
 
-def submit(conn, email: str, doc_id: int) -> dict:
+def several(conn) -> bool:
+    """Whether this company's documents are approved by several people (ADR-0047)."""
+    r = conn.execute("select several from doc_approval_rule order by id desc limit 1").fetchone()
+    return bool(r and r["several"])
+
+
+def submit(conn, email: str, doc_id: int, named: bool = False) -> dict:
+    """Send a draft for approval. ``named``: approvals.py has the people who sign."""
+    if not named and several(conn):
+        raise DocError(say("name who signs this document"))
     with conn.transaction():
-        doc = _lock(conn, doc_id)
+        doc = locked(conn, doc_id)
         if doc["status"] != "draft":
             raise DocError(say("only a draft can be sent for approval; this one is {status}",
                                status=status_word(doc["status"])))
@@ -395,7 +404,7 @@ def send_back(conn, email: str, doc_id: int, reason: str) -> dict:
     if not reason.strip():
         raise DocError(say("say what needs to change"))
     with conn.transaction():
-        doc = _lock(conn, doc_id)
+        doc = locked(conn, doc_id)
         if doc["status"] != "in_review":
             raise DocError(say("only a document waiting for approval can be sent back"))
         row = conn.execute("update documents set status = 'draft', updated_at = now() where id = %s returning *",
@@ -412,34 +421,42 @@ def approve(conn, user: dict, doc_id: int, password: str, today: dt.date,  # noq
     def allowed(doc):
         if doc["status"] != "in_review":
             raise DocError(say("only a document waiting for approval can be approved"))
+        if conn.execute("select 1 from doc_approvals where document_id = %s and round = (select max(round) from "
+                        "doc_approvals where document_id = %s) and signed_at is null", (doc_id, doc_id)).fetchone():
+            raise DocError(say("this document needs the signatures of the people named for it"))
         if user["email"] in involved(conn, doc):
             raise PermissionError(say("approval must come from someone who did not upload, confirm or submit it"))
 
     if effective_on is not None and effective_on < today:
         raise DocError(say("it cannot take effect before the day it is approved"))
-    first = get(conn, doc_id)
-    allowed(first)
-    if effective_on is None and first["effective_date"] and first["effective_date"] > today:
-        effective_on = first["effective_date"]          # a later day written on the draft is a planned day
+    allowed(get(conn, doc_id))
     Q.check_signer(conn, user, password)              # outside the transaction: a failed attempt stays recorded
     with conn.transaction():
-        doc = _lock(conn, doc_id)
+        doc = locked(conn, doc_id)
         allowed(doc)
-        _no_clash(conn, doc)
         Q._sign(conn, user, say("Document approved"), "document", doc_id, name_of(doc))
-        later = effective_on is not None and effective_on > today
-        row = conn.execute(
-            "update documents set status = %s, approved_by = %s, approved_at = now(), fingerprint = sha256, "
-            "effective_date = %s, updated_at = now() where id = %s returning *",
-            ("approved" if later else "effective", user["email"],
-             effective_on if later else (doc["effective_date"] or today), doc_id)).fetchone()
-        if later:
-            log(conn, doc_id, user["email"], "approved", say("takes effect on {date}; fingerprint {fingerprint}",
-                                                             date=effective_on, fingerprint=doc["sha256"][:12]))
-        else:
-            log(conn, doc_id, user["email"], "approved, effective",
-                say("fingerprint {fingerprint}", fingerprint=doc["sha256"][:12]))
-            _took_effect(conn, row, user["email"], today)
+        return bring_into_force(conn, user, doc, today, effective_on)
+
+
+def bring_into_force(conn, user: dict, doc: dict, today: dt.date, effective_on: dt.date | None) -> dict:
+    """After the last signature, inside its transaction: in force today, or approved for a later day."""
+    doc_id = doc["id"]
+    if effective_on is None and doc["effective_date"] and doc["effective_date"] > today:
+        effective_on = doc["effective_date"]            # a later day written on the draft is a planned day
+    _no_clash(conn, doc)
+    later = effective_on is not None and effective_on > today
+    row = conn.execute(
+        "update documents set status = %s, approved_by = %s, approved_at = now(), fingerprint = sha256, "
+        "effective_date = %s, updated_at = now() where id = %s returning *",
+        ("approved" if later else "effective", user["email"],
+         effective_on if later else (doc["effective_date"] or today), doc_id)).fetchone()
+    if later:
+        log(conn, doc_id, user["email"], "approved", say("takes effect on {date}; fingerprint {fingerprint}",
+                                                         date=effective_on, fingerprint=doc["sha256"][:12]))
+    else:
+        log(conn, doc_id, user["email"], "approved, effective",
+            say("fingerprint {fingerprint}", fingerprint=doc["sha256"][:12]))
+        _took_effect(conn, row, user["email"], today)
     return row
 
 
@@ -482,7 +499,7 @@ def obsolete(conn, email: str, doc_id: int, reason: str) -> dict:
     if not reason.strip():
         raise DocError(say("say why the document is obsolete"))
     with conn.transaction():
-        doc = _lock(conn, doc_id)
+        doc = locked(conn, doc_id)
         if doc["status"] not in ("effective", "confirmed", "approved"):
             raise DocError(say("only an effective, approved or kept document can be made obsolete"))
         row = conn.execute("update documents set status = 'obsolete', obsolete_reason = %s, updated_at = now() "
@@ -500,7 +517,7 @@ def new_revision(conn, email: str, doc_id: int, *, name: str, data: bytes, revis
     approved. The old file is never replaced."""
     revision = (revision or "").strip()
     with conn.transaction():
-        old = _lock(conn, doc_id)
+        old = locked(conn, doc_id)
         if old["status"] != "effective" or old["doc_type"] not in controlled(conn):
             raise DocError(say("a new revision starts from a controlled document in effect"))
         if not revision or revision == old["revision"]:
@@ -699,7 +716,7 @@ def archive(conn, email: str, doc_id: int, reason: str) -> dict:
     if not reason.strip():
         raise DocError(say("say why it is kept as obsolete (for example: replaced by rev C)"))
     with conn.transaction():
-        doc = _lock(conn, doc_id)
+        doc = locked(conn, doc_id)
         if doc["status"] not in ("to_classify", "to_review", "draft"):
             raise DocError(say("only a file waiting for review or a draft can be kept as obsolete; make an effective "
                                "document obsolete instead"))

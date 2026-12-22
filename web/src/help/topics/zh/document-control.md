@@ -84,6 +84,8 @@ blocks:
     test: tests/test_doc_control.py::test_periodic_review
   - text: 作废文件需要写明原因。
     test: tests/test_documents.py::test_controlled_document_approval_and_revision
+  - text: 多人签字时，质量最后签；自己写的文件，不能由自己代表质量批准。
+    test: tests/test_document_signatures.py::test_the_one_who_signs_for_quality_cannot_approve_their_own_document
 questions:
   - q: 为什么王丹不能批准演示程序文件？
     a: 演示文件夹是王丹上传的，而上传、确认或送审文件的人不能批准它。孙明可以。
@@ -98,6 +100,13 @@ questions:
   文件随即**生效**，文件被冻结。
 - **新版本**：在已生效的文件上上传下一个版本。新版本同样要经过批准；批准后，旧版本自动作废（仍可查阅）。
 - “作废”需要写明原因。历史和签字不能修改或删除。
+
+## 多人签字
+
+有的程序文件要求不止一个人签字。在“我的阅读”的“设置”里，先指定谁代表质量签字、谁有资格独立复核，再选择“改为多人签字”。
+
+此后送审时要写明作者、还需要谁同意、谁最后签。每个人在待办里看到这份文件，用自己的密码签字。作者就是代表质量签字的人时，
+最后改由独立复核人签。被请签字的人都可以写明原因退回；下一轮重新签，原来的签字不算数。
 
 ## 生效、阅读与评审
 

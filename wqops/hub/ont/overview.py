@@ -12,6 +12,7 @@ from contextvars import ContextVar
 
 from wqops import i18n as I18N
 from wqops.hub import permissions as P
+from wqops.hub.docs import approvals as AP
 from wqops.hub.ont import metrics as M
 from wqops.hub.ont import overview_rules as R
 from wqops.i18n import say
@@ -363,6 +364,9 @@ def waiting(conn, user: dict, as_of: dt.date) -> list[dict]:
         "select count(*) as n from doc_training where email = %s and status = 'pending'", (me,)).fetchone()["n"],
         "/documents/control", urgent=bool(conn.execute(
             "select 1 from doc_training where email = %s and status = 'pending' and due < %s", (me, as_of)).fetchone()))
+    signing = AP.waiting(conn, me)
+    add("signature", "Documents for you to sign", len(signing),
+        f"/documents/{signing[0]['id']}" if len(signing) == 1 else "/todo")
     if P.allows(roles, "ai:use"):
         add("drafts", "Drafts to confirm or reject", conn.execute(
             "select count(*) as n from erp_drafts where status = 'pending'").fetchone()["n"], "/drafts")

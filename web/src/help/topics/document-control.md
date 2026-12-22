@@ -84,6 +84,8 @@ blocks:
     test: tests/test_doc_control.py::test_periodic_review
   - text: Making a document obsolete needs a reason.
     test: tests/test_documents.py::test_controlled_document_approval_and_revision
+  - text: When several people sign, Quality signs last, and nobody approves for Quality what they wrote themselves.
+    test: tests/test_document_signatures.py::test_the_one_who_signs_for_quality_cannot_approve_their_own_document
 questions:
   - q: Why can Dana not approve the demo procedures?
     a: Dana uploaded the demo folder, and whoever uploaded, confirmed or sent a document does not approve it. Sam can.
@@ -100,6 +102,16 @@ questions:
 - **A new revision**: on the effective document, upload the next revision. It goes through approval too; when it is
   approved, the old revision becomes obsolete automatically (and stays available).
 - *Make obsolete* needs a reason. The history and signatures cannot be changed or deleted.
+
+## When several people sign
+
+Some procedures ask for more than one signature. On *My reading*, *Settings*, name who signs for Quality and who is
+qualified to review independently, then choose **Change to several signatures**.
+
+From then on, whoever sends a draft names its author, anyone else who must agree, and who signs last. Each finds the
+document in their to-do list and signs with their own password. If the author is the one who signs for Quality, an
+independent reviewer signs last instead. Anyone asked to sign can send the document back with a reason; the next round
+starts without signatures.
 
 ## Taking effect, reading and review
 
