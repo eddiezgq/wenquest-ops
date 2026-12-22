@@ -559,6 +559,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     from wqops.hub.quality import calibration_api as CALA  # noqa: PLC0415
 
     CALA.mount(app, conn, current_user, company)
+    from wqops.hub.quality import env_api as ENVA  # noqa: PLC0415
+
+    ENVA.mount(app, conn, current_user, company)
     from wqops.hub.quality import change_api as CHGA  # noqa: PLC0415
 
     CHGA.mount(app, conn, current_user, company)

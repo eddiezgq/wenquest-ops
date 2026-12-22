@@ -19,6 +19,7 @@ DECISION = ["hub/quality/records.py", "hub/quality/auto.py", "hub/quality/incomi
             "hub/quality/workflow_admin.py", "hub/quality/workflow_proposals.py",
             "hub/system/rules.py", "hub/system/qms.py", "hub/system/registers.py", "hub/system/gaps.py",
             "hub/system/setup.py", "hub/quality/sampling.py", "hub/quality/iqc.py",
+            "hub/quality/env_rules.py", "hub/quality/environment.py",
             "hub/quality/approval.py", "hub/quality/asl.py", "hub/docs/control.py", "hub/docs/adoption.py",
             "hub/docs/approvals.py", "hub/docs/requests.py", "hub/docs/folders.py",
             "hub/quality/complaint_rules.py", "hub/quality/complaints.py",

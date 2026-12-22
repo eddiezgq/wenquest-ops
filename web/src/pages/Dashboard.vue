@@ -11,6 +11,7 @@ import { fmt } from '../format'
 import { locale, t } from '../i18n'
 import { LIGHT, optionFor } from '../ui/ovcharts'
 import Answer from '../components/Answer.vue'
+import EnvCard from '../components/EnvCard.vue'
 import FlowChain from '../components/FlowChain.vue'
 import OvChart from '../components/OvChart.vue'
 
@@ -89,6 +90,8 @@ const unitText = (r) => `${fmt(r.value)} ${r.value === 1 ? t(r.unit.replace('day
       <span class="text-sm text-ink-gray-5">{{ brief.day }}</span></div>
     <Answer :text="brief.text" class="text-p-base text-ink-gray-8" />
   </section>
+
+  <EnvCard />
 
   <template v-if="v">
     <section v-if="v.chain.length" data-help="dashboard-chain" class="ov-hero mb-5 rounded-5 border border-outline-gray-2 bg-surface-base px-5 pb-4 pt-4">

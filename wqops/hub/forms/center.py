@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import datetime as dt
 
+from wqops import i18n as I18N
 from wqops.hub import permissions as P
 from wqops.hub.docs import approvals as AP
 from wqops.hub.docs import requests as RQ
 from wqops.hub.forms import engine as E
+from wqops.hub.quality import environment as ENV
 
 LOOK_AHEAD_DAYS = 30
 
@@ -76,6 +78,9 @@ def todo(conn, email: str, today: dt.date) -> list[dict]:  # noqa: PLR0912
     for r in AP.waiting(conn, email):
         out.append(_item("signature", f"{r['number'] or ''} {r['revision'] or ''}".strip(), r["title"] or "",
                          f"/documents/{r['id']}", None, today))
+    for r in ENV.waiting(conn, email):
+        out.append(_item("environment", r["day"].isoformat(), I18N.label(ENV.WORD[r["result"]]),
+                         f"/quality/environment/{r['day'].isoformat()}", r["day"] + dt.timedelta(days=1), today))
     who = [r["email"] for r in conn.execute("select email, roles from users where active")
            if P.allows(r["roles"], "qms:configure")]
     for r in RQ.waiting(conn, email, who, today):

@@ -14,9 +14,10 @@ from wqops import i18n as I18N
 from wqops.i18n import say
 
 KINDS = ("teams", "slack", "wecom", "dingtalk", "feishu")
-DEFAULT = ("task", "reminder", "escalated", "approved", "rejected", "returned")
+DEFAULT = ("alert", "task", "reminder", "escalated", "approved", "rejected", "returned")
 SUBJECT = {"task": "To approve", "cc": "Copied to you", "approved": "Approved", "rejected": "Rejected",
-           "returned": "Sent back", "reminder": "Overdue: to approve", "escalated": "Overdue in your team"}
+           "returned": "Sent back", "reminder": "Overdue: to approve", "escalated": "Overdue in your team",
+           "alert": "Please look"}
 MAX_ATTEMPTS = 3
 
 

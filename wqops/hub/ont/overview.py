@@ -15,6 +15,7 @@ from wqops.hub import permissions as P
 from wqops.hub.docs import approvals as AP
 from wqops.hub.ont import metrics as M
 from wqops.hub.ont import overview_rules as R
+from wqops.hub.quality import environment as ENV
 from wqops.i18n import say
 
 TZ: ContextVar[str] = ContextVar("overview_tz", default="UTC")   # the company's time zone for this request
@@ -364,6 +365,10 @@ def waiting(conn, user: dict, as_of: dt.date) -> list[dict]:
         "select count(*) as n from doc_training where email = %s and status = 'pending'", (me,)).fetchone()["n"],
         "/documents/control", urgent=bool(conn.execute(
             "select 1 from doc_training where email = %s and status = 'pending' and due < %s", (me, as_of)).fetchone()))
+    air = ENV.waiting(conn, me)
+    add("environment", "Temperature and humidity reports to sign", len(air),
+        f"/quality/environment/{air[0]['day'].isoformat()}" if air else "",
+        urgent=any(x["result"] == "fail" for x in air))
     signing = AP.waiting(conn, me)
     add("signature", "Documents for you to sign", len(signing),
         f"/documents/{signing[0]['id']}" if len(signing) == 1 else "/todo")

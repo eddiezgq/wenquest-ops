@@ -13,7 +13,7 @@ import datetime as dt
 
 from wqops.i18n import say
 
-KINDS = ("task", "cc", "approved", "rejected", "returned", "reminder", "escalated")
+KINDS = ("task", "cc", "approved", "rejected", "returned", "reminder", "escalated", "alert")
 
 
 def email_on(conn) -> bool:
