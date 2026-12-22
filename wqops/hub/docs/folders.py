@@ -128,21 +128,34 @@ def room() -> int:
     return shutil.disk_usage(root).free
 
 
-def _clean_left_out(raw) -> list[str]:
-    if not isinstance(raw, list) or len(raw) > 2000 or not all(isinstance(x, str) and x.strip("/") for x in raw):
+def _clean_left_out(raw, most: int = 2000) -> list[str]:
+    if not isinstance(raw, list) or len(raw) > most or not all(isinstance(x, str) and x.strip("/") for x in raw):
         raise LIB.DocError(say("the subfolders left out are a list of paths"))
     return sorted({x.strip("/") for x in raw})
 
 
-def compare(conn, email: str, fid: int, files, left_out=None) -> dict:
+def _fitting(sizes: dict[str, int]) -> set[str]:
+    """What there is room for with the nightly backups; small files, the documents, come first and the rest waits."""
+    fits, left = set(), room() // COPIES
+    for p in sorted(sizes, key=sizes.get):
+        left -= sizes[p]
+        if left < 0:
+            break
+        fits.add(p)
+    return fits
+
+
+def compare(conn, email: str, fid: int, files, left_out=None, *, unread=None) -> dict:
     """Which of the files the library needs: ``send`` (paths), and for people ``in_force`` (changed there while the
-    document is under control here), ``gone`` (no longer in the folder) and ``skipped``."""
+    document is under control here), ``gone`` (no longer in the folder) and ``skipped``.
+    ``unread``: files and subfolders the browser could not open; they are skipped, not gone."""
     folder = get(conn, fid)
     out_of_it = folder["left_out"] if left_out is None else _clean_left_out(left_out)
     if not isinstance(files, list) or len(files) > MAX_FILES:
         raise LIB.DocError(say("a folder holds at most {n} files here", n=MAX_FILES))
     here: dict[str, dict] = {}
-    skipped = []
+    shut = _clean_left_out(unread or [], MAX_FILES)
+    skipped = [{"path": p, "why": say("the browser could not open it")} for p in shut]
     for f in files:
         if not isinstance(f, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256") or "")) or \
                 type(f.get("size")) is not int:
@@ -170,13 +183,12 @@ def compare(conn, email: str, fid: int, files, left_out=None) -> dict:
         else:
             send.append(path)
     gone = [{"path": p, "id": d["id"]} for p, d in sorted(known.items()) if p not in here and
-            d["status"] not in ("rejected", "obsolete") and not any(p.startswith(x + "/") for x in out_of_it)]
-    need = sum(here[p]["size"] for p in send)
-    if need * COPIES > (free := room()):
-        raise LIB.DocError(say("{n} files, {size} GB: with the nightly backups there is no room for them ({free} GB "
-                               "free). Leave out subfolders with photos, scans of records and old versions",
-                               n=len(send), size=round(need / 1e9, 1), free=round(free / 1e9)))
-    out = {"send": send, "same": len(here) - len(send) - len(in_force), "in_force": in_force, "gone": gone,
+            d["status"] not in ("rejected", "obsolete") and not any(p.startswith(x + "/") for x in out_of_it) and
+            not any(p == x or p.startswith(x + "/") for x in shut)]
+    fits = _fitting({p: here[p]["size"] for p in send})
+    skipped += [{"path": p, "why": say("no room on the server for now")} for p in send if p not in fits]
+    same, send = len(here) - len(send) - len(in_force), [p for p in send if p in fits]
+    out = {"send": send, "same": same, "in_force": in_force, "gone": gone,
            "skipped": skipped}
     kept = {**out, "send": len(send), "gone": gone[:200], "skipped": skipped[:200], "in_force": in_force[:200]}
     conn.execute("update doc_folders set synced_by = %s, synced_at = now(), result = %s, left_out = %s "

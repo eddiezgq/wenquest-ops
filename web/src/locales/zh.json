@@ -3254,5 +3254,17 @@
  "Check the air conditioning, the dehumidifier and the doors. Write what you found and did, then sign.": "请检查空调、除湿机和门。写明发现了什么、做了什么，再签字。",
  "Check the battery, the gateway and the internet connection. Load the missing readings, or explain the gap, then sign.": "请检查电池、网关和网络。补传缺的读数，或说明原因，再签字。",
  "An investigation is open. Put product that may be affected on hold, ask the manufacturer about the impact, and record the cause and the actions there. Write here what was done at once, then sign.": "调查已打开。请隔离可能受影响的产品，向厂家询问影响，并在调查里写原因和措施。这里写当时马上做了什么，再签字。",
- "This day could not be judged: the limits are not set, or a sensor has none.": "这一天无法判定：没有设限值，或有传感器没有限值。"
+ "This day could not be judged: the limits are not set, or a sensor has none.": "这一天无法判定：没有设限值，或有传感器没有限值。",
+ "The browser could not open this folder. It may have been moved or renamed, or its full path is too long for Windows: point at it again, or at a folder one level further down.": "浏览器打不开这个文件夹。它可能被移动或改了名，或者完整路径超过了 Windows 的长度限制：请重新指定，或指定下一层的文件夹。",
+ "{n} could not be opened and are left out; the others go on.": "{n} 个打不开，先跳过；其余照常进行。",
+ "Usually the full path is longer than Windows allows, or the file is only in the cloud. Download it from SharePoint in the browser and drop it below.": "多半是完整路径超过了 Windows 的长度限制，或者文件只在云端。请在浏览器里从 SharePoint 下载这个文件，再拖到下面。",
+ "it changed while it was being sent; synchronise again": "上传时它变了，请再同步一次",
+ "{n} not taken, and why. Put them right and synchronise again; only these are sent then.": "{n} 个未收录，原因如下。处理好后再同步，只会补传这些。",
+ "It starts at once and goes by itself: old versions are left out, the rest is sent, read and sorted. Files whose name and title block agree are confirmed in your name.": "指定后马上自动开始：旧版不传，其余自动上传、读取、归类；文件名和封面一致的，以您的名义确认。",
+ "The AI reads the ones the rules are not sure of. Nothing takes effect without a signature.": "规则认不准的由 AI 来读。没有签字，什么都不会生效。",
+ "Nothing takes effect without a signature.": "没有签字，什么都不会生效。",
+ "Number formats taken from the names: {list}.": "从文件名认出的编号格式：{list}。",
+ "Left out: {n} subfolders of old versions.": "没传：{n} 个旧版子文件夹。",
+ "To change this: Choose subfolders.": "要改，点“选子文件夹”。",
+ "What could not be opened is tried again by itself while this page is open.": "打不开的文件，页面开着时会自动再试。"
 }
