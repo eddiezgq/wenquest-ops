@@ -3340,5 +3340,15 @@
  "A shortened copy for {who}. The original is the controlled document.": "给 {who} 的删减版。受控的是原文件。",
  "A shortened copy for a customer. The original is the controlled document.": "给客户的删减版。受控的是原文件。",
  "{n} rows from row {row}": "第 {row} 行起共 {n} 行",
- "row {row}": "第 {row} 行"
+ "row {row}": "第 {row} 行",
+ "Documents only some people open": "只给指定的人打开的文件",
+ "Others see that the document exists, its number and version, but not what it says: no text, file or search hits. The owner opens everything; so do people named to sign a document or asked to read it.": "其他人看得到有这份文件、编号和版本，看不到内容：正文、原文件、搜索命中都不给。Owner 都能打开；被指定签字或被要求阅读的人也能打开那一份。",
+ "Numbers": "编号",
+ "What they are": "是什么",
+ "Who may open them": "谁能打开",
+ "Everyone who sees the library opens every document.": "能看资料库的人都能打开全部文件。",
+ "Numbers (# a digit, @ a letter, * the rest)": "编号（# 是数字，@ 是字母，* 是其余）",
+ "And these people": "以及这些人",
+ "Restrict": "限制",
+ "only some people open it": "只给指定的人打开"
 }

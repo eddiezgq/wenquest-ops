@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import DocSigning from '../components/DocSigning.vue'
+import DocAccess from '../components/DocAccess.vue'
 import TrainingMatrix from '../components/TrainingMatrix.vue'
 import { api } from '../api'
 import { ago } from '../format'
@@ -103,4 +104,5 @@ async function saveType(k) {
   </section>
   <TrainingMatrix v-if="v && tab === 'matrix'" :can-configure="v.can_configure" />
   <DocSigning v-if="v && tab === 'types'" />
+  <DocAccess v-if="v && tab === 'types'" />
 </template>
