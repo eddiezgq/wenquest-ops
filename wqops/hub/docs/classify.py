@@ -13,6 +13,7 @@ import re
 import unicodedata
 
 from wqops import i18n as I18N
+from wqops.hub.docs import formats as NF
 
 TYPES = {"procedure": "Procedure", "work_instruction": "Work instruction", "form": "Form or template",
          "record": "Record", "spec": "Specification or drawing", "certificate": "Certificate",
@@ -48,7 +49,8 @@ def corpus(name: str, path: str, text: str) -> str:
 def _value_in_quote(field: str, value, quote: str) -> bool:
     q = norm(quote)
     if field in ("number", "revision", "owner"):                # as a whole word: revision "C" is not in "Doc"
-        return re.search(rf"(?<![a-z0-9]){re.escape(norm(value))}(?![a-z0-9])", q) is not None
+        v = "v?" if field == "revision" else ""                  # -V02 is version 02
+        return re.search(rf"(?<![a-z0-9]){v}{re.escape(norm(value))}(?![a-z0-9])", q) is not None
     if field == "title":
         v = norm(value)
         return v in q or (q in v and len(q) >= 0.6 * len(v))
@@ -170,22 +172,23 @@ _PROCESS_RULES = {
     "internal_audit": r"internal audit|audit program|audit plan|内审|内部审核|审核方案|审核计划",
     "management_review": r"management review|管理评审|质量方针|质量目标",
 }
-_LABEL_NO = re.compile(r"(?:doc(?:ument)?\.?\s*(?:no|number|#)|form\s*(?:no|number))\.?\s*[:#]?\s*"
+_LABEL_NO = re.compile(r"(?:doc(?:ument)?\.?\s*(?:no|number|#)|form\s*(?:no|number))\.?\s*[:#]?[\s|]*"
                        r"([A-Za-z0-9][A-Za-z0-9._/-]{1,30})"
                        r"|(?:文件编号|文件编码|文件代号|文件号|表单编号|表格编号|表单号)\s*[:：#]?\s*"
                        r"([A-Za-z0-9][A-Za-z0-9._/-]{1,30})", re.IGNORECASE)
 _CODE = re.compile(r"(?<![A-Za-z0-9_])[A-Z]{1,5}(?:-[A-Z0-9]{1,6}){1,3}(?![A-Za-z0-9_])")   # also next to Chinese
 _REV_VALUE = r"([A-Z](?:/\d{1,2})?|\d{1,2}(?:\.\d{1,2})?)"
-_REV = re.compile(r"(?<![A-Za-z0-9_])rev(?:ision)?\.?\s*[:#]?\s*([A-Z]|\d{1,2}(?:\.\d{1,2})?)(?![A-Za-z0-9_])",
-                  re.IGNORECASE)
+_REV = re.compile(r"(?<![A-Za-z0-9_])(?:rev(?:ision)?\.?\s*(?:(?:no|number)\b\.?)?|version\s*(?:no|number)\b\.?)"
+                  r"\s*[:#]?[\s|]*([A-Z]|\d{1,2}(?:\.\d{1,2})?)(?![A-Za-z0-9_])", re.IGNORECASE)
 _REV_ZH = re.compile(rf"(?:版本号?|版次|修订号|修订版)\s*[:：]?\s*{_REV_VALUE}(?![A-Za-z0-9_.])"   # 版本 D, 版本号：B
                      rf"|第\s*{_REV_VALUE}\s*版", re.IGNORECASE)                               # 第 C 版
-_EFFECTIVE = re.compile(r"effective(?:\s+date)?\s*:?\s*([^\n|]{6,30})"
+# "E.ective": some fonts store ff or ffi as one odd character
+_EFFECTIVE = re.compile(r"e(?:ff|\S{1,2})ective(?:\s+date)?\s*:?[\s|]*([^\n|]{6,30})"
                         r"|(?:生效日期|实施日期|生效时间)\s*[:：]?\s*([^\n|]{6,30})", re.IGNORECASE)
 _OWNER = re.compile(r"(?:process owner|document owner|owner|prepared by|author)\s*:\s*([^\n|]{2,60})"
                     r"|(?:过程负责人|文件负责人|负责人|编制人|编制|拟制|起草人)\s*[:：]\s*([^\s|:：]{2,30})",
                     re.IGNORECASE)
-_TITLE = re.compile(r"(?:^|\n)\s*title\s*:\s*([^\n|]{3,120})"
+_TITLE = re.compile(r"(?:^|\n)\s*title\s*:[\s|]*([^\n|]{3,120})"
                     r"|(?:^|\n)\s*(?:文件名称|文件标题|标题)\s*[:：]\s*([^\n|]{2,120})", re.IGNORECASE)
 
 
@@ -260,8 +263,50 @@ def _codes(s: str) -> list[str]:
     return [c for c in _CODE.findall(s) if any(ch.isdigit() for ch in c) and not c.startswith(("ISO-", "ASTM-"))]
 
 
-def rules(name: str, path: str, text: str, processes=None) -> dict:  # noqa: PLR0912 - one rule per field
-    """A low-confidence proposal from the file name, folder and labels such as "Doc No." and "Rev"."""
+_BLOCK_END = re.compile(r"\n\s*(?:chapter|doc(?:ument)?\.?\s*(?:no|number)|skus?|version|e(?:ff|\S{1,2})ective)\b",
+                        re.IGNORECASE)
+
+
+def _block_title(head: str, m: re.Match) -> tuple[str, str]:
+    """The title of a title block, with the lines it runs over: up to the next label."""
+    start = m.start(_gi(m))
+    end = _BLOCK_END.search(head, start)
+    quote = head[start:end.start()] if end and end.start() - start <= 200 else _g(m)
+    return re.sub(r"[\s|]+", " ", quote).strip(), quote.strip()
+
+
+def by_format(name: str, text: str, formats: list[dict]) -> dict:
+    """What the company's own number formats tell (ADR-0045): number, version and type, each with its quote."""
+    got = NF.read(name, formats)
+    stem = re.sub(r"\.[a-z0-9]{1,5}$", "", name, flags=re.IGNORECASE)
+    if got is None:
+        m = _LABEL_NO.search(text[:5000])
+        f = NF.kind(_g(m).rstrip(".,;"), formats) if m else None
+        if f is None:
+            return {}
+        return {"number": (NF.clean(_g(m).rstrip(".,;")), _line(text, m.start())),
+                "doc_type": (f["doc_type"], _line(text, m.start()))}
+    out = {"number": (got["number"], stem), "doc_type": (got["doc_type"], stem)}
+    if got["revision"]:
+        out["revision"] = (got["revision"], stem)
+    rest = re.sub(r"[\s_]+", " ", got["rest"]).strip(" -.")
+    if len(re.findall(r"[^\W\d_]", rest)) >= 3:            # people name their files: that title reads best in a list
+        out["title"] = (rest, stem)
+    return out
+
+
+def put_format(p: dict, name: str, text: str, formats: list[dict]) -> None:
+    """Over a model's proposal: number, version and type as the company's formats read them; the title stays."""
+    for k, (value, quote) in by_format(name, text, formats).items():
+        if k != "title":
+            p[k] = value
+            p.setdefault("evidence", {})[k] = {"quote": quote}
+
+
+def rules(name: str, path: str, text: str, processes=None,  # noqa: PLR0912, PLR0915 - one rule per field
+          formats: list[dict] | None = None) -> dict:
+    """A low-confidence proposal from the file name, folder and labels such as "Doc No." and "Rev"; the company's own
+    number formats, when it has set them, come first."""
     processes = set(processes or _PROCESS_RULES) | {"other"}
     stem = re.sub(r"\.[a-z0-9]{1,5}$", "", name, flags=re.IGNORECASE)
     label = f"{path}/{name}".strip("/")
@@ -274,7 +319,7 @@ def rules(name: str, path: str, text: str, processes=None) -> dict:  # noqa: PLR
 
     m = _TITLE.search(head)
     if m:
-        put("title", _g(m).strip(), _line(head, m.start(_gi(m))))
+        put("title", *_block_title(head, m))
     else:
         put("title", *_title(stem, head))
     m = _LABEL_NO.search(head)
@@ -314,8 +359,14 @@ def rules(name: str, path: str, text: str, processes=None) -> dict:  # noqa: PLR
         p["language"] = "en"
     elif re.search(r"[一-鿿]", head):
         p["language"] = "zh"
+    for field, (value, quote) in by_format(name, text, formats or []).items():
+        put(field, value, quote)
     own = p.get("number")
-    p["refs"] = sorted({c for c in _codes(text[:50000]) if c != own})[:30]
+    named = {c for c in _codes(text[:50000]) if c != own}
+    if formats:                                      # the company's own forms: 0100-F02, not only codes like F-QA-012
+        named |= {NF.clean(w) for w in re.findall(r"(?<![A-Za-z0-9-])\d[A-Za-z0-9]*-[A-Za-z0-9-]+", text[:200000])
+                  if (NF.kind(w, formats) or {}).get("doc_type") == "form" and NF.clean(w) != own}
+    p["refs"] = sorted(named)[:30]
     return p
 
 

@@ -241,6 +241,18 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return {"issues": found, "docs": docs, "conventions": st["conventions"], "codes": st["codes"],
                 "processes": I18N.localize(st["processes"], keys=frozenset({"name"}))}
 
+    @app.get("/api/docs/number-formats")
+    def get_number_formats(u=Depends(user_dep), c=Depends(conn_dep)):
+        """The shapes of the company's own document numbers (ADR-0045)."""
+        need(u, "documents:view")
+        return {"formats": LIB.number_formats(c)}
+
+    @app.put("/api/docs/number-formats")
+    async def put_number_formats(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:edit")
+        d = await body(request)
+        return {"formats": run(lambda: LIB.set_number_formats(c, u["email"], d.get("formats")))}
+
     @app.put("/api/docs/numbering/{doc_type}")
     async def set_numbering(doc_type: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:edit")

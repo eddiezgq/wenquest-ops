@@ -5,6 +5,7 @@ import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
+import NumberFormats from '../components/NumberFormats.vue'
 import { CONF, DOC_STATE, STATUS, label } from '../ui/themes'
 import { api, apiForm } from '../api'
 import { ago, fmt } from '../format'
@@ -203,7 +204,7 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
       <span class="lucide-upload size-5 text-ink-gray-5" />
       <p class="text-base text-ink-gray-8">{{ t('Drop files, folders or zip files here') }}</p>
       <label class="cursor-pointer text-base text-ink-gray-8 underline underline-offset-2">{{ t('choose files') }}
-        <input type="file" multiple class="sr-only" accept=".pdf,.docx,.doc,.xlsx,.xlsm,.xls,.csv,.txt,.md,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp,.zip" @change="choose"></label>
+        <input type="file" multiple class="sr-only" accept=".pdf,.docx,.docm,.dotx,.dotm,.doc,.xlsx,.xlsm,.xltx,.xltm,.xls,.csv,.txt,.md,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp,.zip" @change="choose"></label>
       <label class="cursor-pointer text-base text-ink-gray-8 underline underline-offset-2">{{ t('choose a folder') }}
         <input type="file" webkitdirectory multiple class="sr-only" @change="choose"></label>
       <span class="wq-muted">{{ t('PDF, Word, Excel, CSV, text and scans; up to {n} MB a file. Folder names are kept.', { n: meta?.max_mb ?? '' }) }}</span>
@@ -313,6 +314,7 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
         </tr></tbody>
       </table>
     </div>
+    <NumberFormats v-if="meta" :types="meta.types" :can-edit="canEdit" @saved="load" />
     <p class="wq-muted mt-2">{{ t('Process codes in numbers:') }} <span v-for="(code, p) in problems.codes" :key="p" class="me-3 whitespace-nowrap">{{ meta.processes[p] }} {{ code }}</span></p>
   </template>
 
