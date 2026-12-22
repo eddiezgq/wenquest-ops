@@ -58,6 +58,12 @@ jobs:
           npm ci --prefix web --no-audit --no-fund
       - name: Lint
         run: python -m ruff check .
+      - name: Do not wait for the disk (a throw-away database, rebuilt for every test)
+        run: |
+          for x in fsync synchronous_commit full_page_writes; do
+            PGPASSWORD=wqo psql -h localhost -U wqo -d wqo_test -qc "alter system set $x = off"
+          done
+          PGPASSWORD=wqo psql -h localhost -U wqo -d wqo_test -qc "select pg_reload_conf()"
       - name: Tests
         run: |
           set -o pipefail
