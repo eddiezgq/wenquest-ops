@@ -7,6 +7,7 @@ name: Deploy to the WenQuest server in the US
 #      hand in October 2026), else /opt/wenquest/qms for a fresh one (English demo company, --edge, project qms);
 #   2. copy the deployment files there; under the server's deploy lock (shared with the WenQuest platform):
 #      install.sh the first time, upgrade.sh later, then every pilot company (tenant.sh upgrade-all);
+#      With the input "tenant" only that pilot company is upgraded (ADR-0044).
 #   3. a daily backup at 04:10 (7 kept) and the pilot-runner every minute in the deploy user's crontab; status.
 # ADR-0029 (2026-11-11): the US target is the enterprise server (161.35.185.35); a manual run can name the host
 # (input "host") to install there before US_DEPLOY_HOST is switched.
@@ -25,6 +26,10 @@ on:
         description: "Once (project lead 2026-11-06): back up and stop the old Odoo QMS demo (compose project qmsdemo) that holds qms.<domain>, then install WenQuest Ops there"
         type: boolean
         default: false
+      tenant:
+        description: "Only this pilot company (its id): back it up and upgrade it, nothing else on the server changes (ADR-0044)"
+        type: string
+        default: ""
 
 concurrency:
   group: deploy-us
@@ -125,15 +130,41 @@ jobs:
             echo "no hub image for $TAG; using latest"; echo "TAG=latest" >> "$GITHUB_ENV"
           fi
           printf '%s' "${{ secrets.GITHUB_TOKEN }}" | ssh us "docker login ghcr.io -u '${{ github.actor }}' --password-stdin" >/dev/null
+      - name: Upgrade one pilot company (ADR-0044)
+        if: env.SKIP != '1' && inputs.tenant != ''
+        env:
+          TENANT: ${{ inputs.tenant }}
+        run: |
+          set -euo pipefail
+          [[ "$TENANT" =~ ^[a-z][a-z0-9-]{2,19}$ ]] || { echo "::error::not a pilot company id"; exit 1; }
+          td="$(dirname "$DIR")/qms-tenants/$TENANT"
+          # shellcheck disable=SC2029
+          ssh us "test -f '$td/.env'" || { echo "::error::no pilot company $TENANT on this server"; exit 1; }
+          # its own copies of the scripts and compose files; the demo's stay as they are
+          # shellcheck disable=SC2029
+          tar czf - -C deploy --exclude='company*.yaml' . | ssh us "tar xzf - -C '$td' && chmod +x '$td'/*.sh"
+          # shellcheck disable=SC2029
+          ssh us "TAG='$TAG' TD='$td' TENANT='$TENANT' bash -s" <<'EOF' 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          set -euo pipefail
+          exec 9>/tmp/wenquest-deploy.lock
+          flock -w 1500 9 || { echo "the deploy lock stayed taken for 25 minutes"; exit 1; }
+          cd "$TD"
+          WQO_DIR="$TD" ./upgrade.sh "$TAG" </dev/null
+          # its nightly backup, kept 14 nights (tenant.sh writes the same line when a company is opened)
+          line="16 4 * * * cd $TD && WQO_KEEP=14 ./backup.sh >> $TD/backups/cron.log 2>&1"
+          { crontab -l 2>/dev/null | grep -vF "cd $TD && " || true; echo "$line"; } | crontab -
+          crontab -l | grep -F "cd $TD && "
+          find "$TD/backups" -maxdepth 1 -name 'wqo-*.tar.gz' -printf '%f %s bytes\n' | sort | tail -n 2
+          EOF
       - name: Copy the deployment files
-        if: env.SKIP != '1'
+        if: env.SKIP != '1' && inputs.tenant == ''
         run: |
           set -euo pipefail
           cp companies/demo-harbor-lane.yaml deploy/company-demo.yaml
           # shellcheck disable=SC2029
           tar czf - -C deploy . | ssh us "tar xzf - -C '$DIR' && chmod +x '$DIR'/*.sh"
       - name: Install the first time, else upgrade (under the server's deploy lock)
-        if: env.SKIP != '1'
+        if: env.SKIP != '1' && inputs.tenant == ''
         env:
           US_QMS_DOMAIN: ${{ vars.US_QMS_DOMAIN }}
         run: |
@@ -173,16 +204,16 @@ jobs:
           ./tenant.sh upgrade-all "$TAG"     # the pilot companies, one after another (ADR-0025)
           EOF
       - name: Daily backup at 04:10 (7 kept) and the pilot-runner every minute
-        if: env.SKIP != '1'
+        if: env.SKIP != '1' && inputs.tenant == ''
         run: |
           # shellcheck disable=SC2029
           ssh us "line='10 4 * * * cd $DIR && WQO_KEEP=7 ./backup.sh >> $DIR/backups/backup.log 2>&1'
-            { crontab -l 2>/dev/null | grep -v '$DIR.*backup.sh' || true; echo \"\$line\"; } | crontab -
+            { crontab -l 2>/dev/null | grep -vF 'cd $DIR && WQO_KEEP=7 ./backup.sh' || true; echo \"\$line\"; } | crontab -
             line='* * * * * $DIR/pilot-runner.sh >> $DIR/pilot-runner.log 2>&1'
             { crontab -l 2>/dev/null | grep -v 'pilot-runner.sh' || true; echo \"\$line\"; } | crontab -
             crontab -l | grep -E 'backup.sh|pilot-runner'"
       - name: Status and memory use
-        if: env.SKIP != '1'
+        if: env.SKIP != '1' && inputs.tenant == ''
         run: |
           # shellcheck disable=SC2029
           ssh us "'$DIR/status.sh'" || { echo "::error::status check failed"; exit 1; }
