@@ -83,6 +83,8 @@ blocks:
     test: tests/test_documents.py::test_rules_classification_review_and_kept_records
   - text: 编号规则必须是前缀后接 {seq}，例如 F-{process}-{seq}。
     test: tests/test_document_checks.py::test_numbering_rules_need_a_sensible_shape
+  - text: 文件在这里已受控时，文件夹里改过的那份不会上传。
+    test: tests/test_document_folders.py::test_what_changed_in_the_folder
 questions:
   - q: 上传文件时，会有内容发给 AI 吗？
     a: 不会。正文在您自己的服务器上读取。只有当您在“导入”标签页选择“用 AI 分类”时，AI 才会读这些文件，而且只使用公司自己的密钥。
@@ -98,7 +100,11 @@ questions:
 
 ## 导入您的文件
 
-把文件、整个文件夹或 zip 压缩包拖到“文件”页面上（或使用“选择文件”/“选择文件夹”）。
+最快的办法是“**指定文件夹**”：选中放文件的那个文件夹，例如电脑上的 SharePoint 文件夹。页面会列出文件名里的编号是怎么写的，
+不对的改一下，再选“同意并开始”，随后自动上传、读取和分类。以后选“同步”，只传新增和改过的文件。文件夹只会被读取。
+已生效的文件不会被文件夹里的替换，页面会列出来，由您作为新版本提交。
+
+也可以把文件、整个文件夹或 zip 压缩包拖到“文件”页面上（或使用“选择文件”）。
 可以接收 PDF、Word、Excel、CSV、文本文件和扫描图片，每个文件最大 50 MB。文件夹名称会保留：它们有助于给文件分类。
 正文在您自己的服务器上读取；扫描件用 OCR 识别。
 
