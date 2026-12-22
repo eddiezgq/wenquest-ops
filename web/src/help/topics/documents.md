@@ -83,6 +83,8 @@ blocks:
     test: tests/test_documents.py::test_rules_classification_review_and_kept_records
   - text: A numbering rule must be a prefix followed by {seq}, such as F-{process}-{seq}.
     test: tests/test_document_checks.py::test_numbering_rules_need_a_sensible_shape
+  - text: A file that changed in the folder is not taken while its document is under control here.
+    test: tests/test_document_folders.py::test_what_changed_in_the_folder
 questions:
   - q: Does anything go to the AI when I upload files?
     a: No. The text is read on your own server. The AI reads the files only when you choose *Classify with AI* on the *Imports* tab, and only with the company's own key.
@@ -99,7 +101,13 @@ that can be searched, with the right revision of each.
 
 ## Bring your files in
 
-Drop files, whole folders or zip files on the *Documents* page (or use *choose files* / *choose a folder*).
+**Point at a folder** is the quickest start: choose the folder your documents are in, for example the SharePoint folder
+on your computer. The page shows how the numbers in the file names look; correct what is wrong and choose *Agree and
+start*. Everything is then sent, read and classified. Next time choose *Synchronise*: only new and changed files are
+sent. The folder is only read. A document in force is never replaced from the folder; the page lists it, and you bring
+it in as a new revision.
+
+You can also drop files, whole folders or zip files on the *Documents* page (or use *choose files*).
 PDF, Word, Excel, CSV, text and scanned images are taken, up to 50 MB a file. Folder names are kept: they help to
 sort the files. The text is read on your own server; scans are read with OCR.
 

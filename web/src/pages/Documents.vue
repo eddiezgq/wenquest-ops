@@ -5,6 +5,7 @@ import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
+import FolderSync from '../components/FolderSync.vue'
 import NumberFormats from '../components/NumberFormats.vue'
 import { CONF, DOC_STATE, STATUS, label } from '../ui/themes'
 import { api, apiForm } from '../api'
@@ -197,16 +198,15 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
   <p v-if="meta && !meta.ai" class="mb-4 rounded-3 border border-outline-amber-2 bg-surface-amber-1 px-3 py-2 text-base text-ink-amber-8">
     {{ t("No AI model is set up for this company, so files are classified by rules (file names, folders and labels such as “Doc No.”), with limited accuracy. Add the company's model key to use AI.") }}</p>
 
+  <FolderSync v-if="canEdit && meta" :types="meta.types" :max-mb="meta.max_mb" @done="tab === 'imports' ? load() : (tab = 'imports')" />
   <section v-if="canEdit" data-help="docs-drop" class="drop mb-5 rounded-5 border-2 border-dashed p-5 transition-colors"
            :class="dragging ? 'border-outline-gray-5 bg-surface-gray-2' : 'border-outline-gray-2 bg-surface-gray-1'"
            @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop">
     <div class="flex flex-wrap items-center gap-3">
       <span class="lucide-upload size-5 text-ink-gray-5" />
-      <p class="text-base text-ink-gray-8">{{ t('Drop files, folders or zip files here') }}</p>
+      <p class="text-base text-ink-gray-8">{{ t('Or drop single files, folders or zip files here') }}</p>
       <label class="cursor-pointer text-base text-ink-gray-8 underline underline-offset-2">{{ t('choose files') }}
         <input type="file" multiple class="sr-only" accept=".pdf,.docx,.docm,.dotx,.dotm,.doc,.xlsx,.xlsm,.xltx,.xltm,.xls,.csv,.txt,.md,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp,.zip" @change="choose"></label>
-      <label class="cursor-pointer text-base text-ink-gray-8 underline underline-offset-2">{{ t('choose a folder') }}
-        <input type="file" webkitdirectory multiple class="sr-only" @change="choose"></label>
       <span class="wq-muted">{{ t('PDF, Word, Excel, CSV, text and scans; up to {n} MB a file. Folder names are kept.', { n: meta?.max_mb ?? '' }) }}</span>
     </div>
     <div v-if="picked.length" class="mt-4 flex flex-wrap items-center gap-3">

@@ -164,7 +164,8 @@ def recover(conn) -> list[int]:
     whose text was being read are returned so the reading can continue."""
     conn.execute("update doc_imports set status = 'done', error = %s where status = 'classifying'",
                  (say("classification stopped when the hub restarted; classify again"),))
-    return [r["id"] for r in conn.execute("select id from doc_imports where status = 'extracting' order by id")]
+    return [r["id"] for r in conn.execute("select id from doc_imports where status = 'extracting' and complete "
+                                          "order by id")]
 
 
 def text(conn, doc_id: int) -> str:
