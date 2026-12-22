@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import Trail from '../ui/Trail.vue'
+import DocHeld from '../components/DocHeld.vue'
 import DocControl from '../components/DocControl.vue'
 import DocSignatures from '../components/DocSignatures.vue'
 import { CONF, DOC_STATE, STATUS, label } from '../ui/themes'
@@ -210,6 +211,7 @@ async function newRevision() {
       </section>
       <p v-if="d.status === 'obsolete'" class="mt-5 text-base text-ink-gray-7">{{ t('Obsolete: {reason}', { reason: d.obsolete_reason }) }}</p>
       <p v-if="d.status === 'approved'" class="mt-5 text-base text-ink-gray-7">{{ t('Approved by {name}; takes effect on {date}.', { name: d.approved_by || t('the original approvers'), date: d.effective_date }) }}</p>
+      <DocHeld v-if="d.status === 'approved' && d.reads_first" :d="d" @step="step" />
       <p v-if="d.adoption" class="mt-5 text-base text-ink-gray-7">{{ t('Already in force when it came into the library; list checked and signed by {name}. Original approvals: {basis}', { name: d.adoption.signed_by, basis: d.adoption.basis }) }}</p>
       <p v-if="d.request" class="mt-5 text-base text-ink-gray-7">{{ t('Made under') }} <RouterLink :to="`/documents/requests/${d.request.id}`" class="wq-link">{{ d.request.name }} {{ d.request.title }}</RouterLink></p>
       <DocControl v-if="d.controlled && ['draft', 'in_review', 'approved', 'effective'].includes(d.status)" :d="d" :can-edit="canEdit" @changed="set" />

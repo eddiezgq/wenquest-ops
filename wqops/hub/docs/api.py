@@ -13,7 +13,7 @@ import zipfile
 from decimal import Decimal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from starlette.datastructures import UploadFile
 
 from wqops import i18n as I18N
@@ -29,6 +29,7 @@ from wqops.hub.docs import folders as FO
 from wqops.hub.docs import library as LIB
 from wqops.hub.docs import requests as RQ
 from wqops.hub.docs import store as F
+from wqops.hub.docs import training as TM
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -390,14 +391,14 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "review_overdue": bool(nxt and nxt < OA.today(company()[0])),
             "reviews": CTL.reviews(c, doc["id"]), "review_outcomes": CTL.OUTCOMES,
             "training": CTL.training(c, document_id=doc["id"], today=OA.today(company()[0])),
-            "readers_now": CTL.readers(c, doc["trainees"]),
+            "readers_now": CTL.readers(c, doc["trainees"]), "reads_first": CTL.reads_first(c, doc),
             "roles": sorted(P.ROLE_PERMISSIONS), "people": [r["email"] for r in c.execute(
                 "select email from users where active order by email")]}
 
     @app.get("/api/docs/{doc_id}")
     def document(doc_id: int, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:view")
-        return run(lambda: doc_view(c, LIB.get(c, doc_id)))
+        return run(lambda: doc_view(c, LIB.get(c, doc_id))) | {"may_release": P.allows(u["roles"], "qms:configure")}
 
     @app.get("/api/docs/{doc_id}/file")
     def file(doc_id: int, inline: bool = False, standard: bool = False, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -480,6 +481,16 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         out = doc_view(c, run(lambda: LIB.approve(c, u, doc_id, str(d.get("password", "")), today, on)))
         rechecked(c, u)
         return out
+
+    @app.post("/api/docs/{doc_id}/release")
+    async def release(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """A revision waiting for its readers: a later day, or signed in effect now (ADR-0052)."""
+        need(u, "qms:configure")
+        d = await body(request)
+        row = run(lambda: LIB.release(c, u, doc_id, reason=str(d.get("reason") or ""), today=today_(),
+                                      password=str(d.get("password") or ""), effective_on=day(d, "effective_on")))
+        rechecked(c, u)
+        return doc_view(c, row) | {"may_release": True}
 
     @app.post("/api/docs/{doc_id}/archive")
     async def archive(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -695,6 +706,32 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         run(lambda: AD.set_door(c, u["email"], d["open"], str(d.get("reason") or "")))
         return in_force_view(c, u)
 
+    @app.get("/api/training-matrix")
+    def training_matrix(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return TM.matrix(c, today_())
+
+    @app.get("/api/training-matrix.xlsx")
+    def training_workbook(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return Response(TM.workbook(TM.matrix(c, today_())),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="training-matrix-{today_()}.xlsx"'})
+
+    @app.post("/api/training-matrix/import")
+    async def training_import(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """A workbook with who must read what and earlier readings: what it would change, or (``apply``) taken over."""
+        need(u, "qms:configure")
+        async with request.form(max_files=1) as form:
+            f = form.get("file")
+            if not isinstance(f, UploadFile):
+                raise HTTPException(400, say("choose a file"))
+            data, name, go = await f.read(F.MAX_BYTES + 1), f.filename or "matrix.xlsx", form.get("apply") == "1"
+        if len(data) > F.MAX_BYTES:
+            raise HTTPException(413, say("too large"))
+        p = run(lambda: TM.plan(c, TM.read_workbook(data), today_()))
+        return TM.summary(p) | (TM.apply(c, u["email"], p, name[:120], today_()) if go else {})
+
     @app.get("/api/my-reading")
     def mine(u=Depends(user_dep), c=Depends(conn_dep)):
         """What I must read: open to everyone signed in."""
@@ -721,4 +758,5 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             raise HTTPException(404, say("no such document type"))
         d = await body(request)
         return run(lambda: CTL.set_type(c, u["email"], doc_type, d.get("review_months"),
-                                        d.get("training_days", 30), d.get("controlled")))
+                                        d.get("training_days", 30), d.get("controlled"),
+                                        read_first=d.get("read_first")))

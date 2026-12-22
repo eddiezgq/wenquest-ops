@@ -446,6 +446,9 @@ def bring_into_force(conn, user: dict, doc: dict, today: dt.date, effective_on: 
         effective_on = doc["effective_date"]            # a later day written on the draft is a planned day
     _no_clash(conn, doc)
     later = effective_on is not None and effective_on > today
+    first = CTL.reads_first(conn, doc)
+    if first and not later:
+        raise DocError(say("it must be read before it takes effect: choose a later day, to leave time for reading"))
     row = conn.execute(
         "update documents set status = %s, approved_by = %s, approved_at = now(), fingerprint = sha256, "
         "effective_date = %s, updated_at = now() where id = %s returning *",
@@ -454,6 +457,8 @@ def bring_into_force(conn, user: dict, doc: dict, today: dt.date, effective_on: 
     if later:
         log(conn, doc_id, user["email"], "approved", say("takes effect on {date}; fingerprint {fingerprint}",
                                                          date=effective_on, fingerprint=doc["sha256"][:12]))
+        if first:
+            CTL.assign_before(conn, row, user["email"], today)
     else:
         log(conn, doc_id, user["email"], "approved, effective",
             say("fingerprint {fingerprint}", fingerprint=doc["sha256"][:12]))
@@ -488,12 +493,59 @@ def take_effect_due(conn, today: dt.date) -> list[int]:
             except DocError as exc:          # another revision took effect meanwhile: a person sorts it out
                 log(conn, doc["id"], "WenQuest Ops", "not made effective", str(exc))
                 continue
-            row = conn.execute("update documents set status = 'effective', updated_at = now() where id = %s "
-                               "returning *", (doc["id"],)).fetchone()
+            if CTL.reads_first(conn, doc) and (waiting := CTL.open_readers(conn, doc["id"])):
+                _hold(conn, doc, waiting, today)
+                continue
+            row = conn.execute("update documents set status = 'effective', effective_date = case when held_since is "
+                               "null then effective_date else %s end, held_since = null, updated_at = now() "
+                               "where id = %s returning *", (today, doc["id"])).fetchone()
             log(conn, doc["id"], "WenQuest Ops", "effective", say("planned for {date}", date=doc["effective_date"]))
             _took_effect(conn, row, "WenQuest Ops", today)
             done.append(doc["id"])
     return done
+
+
+def _hold(conn, doc: dict, waiting: list[str], today: dt.date) -> None:
+    """Its day has come and people have not read it: it waits, and quality is told once."""
+    if doc["held_since"]:
+        return
+    conn.execute("update documents set held_since = %s, updated_at = now() where id = %s", (today, doc["id"]))
+    log(conn, doc["id"], "WenQuest Ops", "waiting for readers", ", ".join(waiting))
+    from wqops.hub import notices as N  # noqa: PLC0415
+
+    for u in conn.execute("select email from users where active and 'quality' = any(roles)").fetchall():
+        N.notify(conn, u["email"], "alert", say("Not in effect yet: {n} people have not read it", n=len(waiting)),
+                 name_of(doc), f"/documents/{doc['id']}")
+
+
+def release(conn, user: dict, doc_id: int, *, reason: str, today: dt.date,
+            password: str = "", effective_on: dt.date | None = None) -> dict:
+    """What quality decides about a revision that waits for its readers: a later day, or, signed, in effect now with
+    the reading still open."""
+    if not reason.strip():
+        raise DocError(say("give the reason"))
+    if effective_on is not None and effective_on <= today:
+        raise DocError(say("the new date is after today"))
+    if effective_on is None:
+        Q.check_signer(conn, user, password)
+    with conn.transaction():
+        doc = locked(conn, doc_id)
+        if doc["status"] != "approved" or not CTL.reads_first(conn, doc):
+            raise DocError(say("only an approved revision that waits for its readers"))
+        if effective_on is not None:
+            row = conn.execute("update documents set effective_date = %s, held_since = null, updated_at = now() where "
+                               "id = %s returning *", (effective_on, doc_id)).fetchone()
+            log(conn, doc_id, user["email"], "postponed", f"{effective_on}: {reason.strip()}"[:2000])
+            return row
+        _no_clash(conn, doc)
+        waiting = CTL.open_readers(conn, doc_id)
+        Q._sign(conn, user, say("In effect before everyone has read it"), "document", doc_id, name_of(doc))
+        row = conn.execute("update documents set status = 'effective', effective_date = %s, held_since = null, "
+                           "updated_at = now() where id = %s returning *", (today, doc_id)).fetchone()
+        log(conn, doc_id, user["email"], "in effect before it was read",
+            say("{reason}; still to read: {people}", reason=reason.strip(), people=", ".join(waiting) or "-"))
+        _took_effect(conn, row, user["email"], today)
+    return row
 
 
 def obsolete(conn, email: str, doc_id: int, reason: str) -> dict:
@@ -558,9 +610,11 @@ def new_revision(conn, email: str, doc_id: int, *, name: str, data: bytes, revis
             "update documents set status = 'draft', engine = 'person', confidence = null, doc_type = %s, "
             "process = %s, number = %s, title = %s, revision = %s, owner = %s, language = %s, summary = %s, "
             "supersedes = %s, confirmed_by = %s, confirmed_at = now(), duplicate_of = null, trainees = %s, "
-            "updated_at = now() where id = %s returning *",
+            "refresh_months = %s, risk_category = %s, owning_dept = %s, old_number = %s, updated_at = now() "
+            "where id = %s returning *",
             (old["doc_type"], old["process"], old["number"], old["title"], revision, old["owner"], old["language"],
-             old["summary"], doc_id, email, Jsonb(old["trainees"]), doc["id"])).fetchone()
+             old["summary"], doc_id, email, Jsonb(old["trainees"]), old["refresh_months"], old["risk_category"],
+             old["owning_dept"], old["old_number"], doc["id"])).fetchone()
         if under:
             conn.execute("update doc_request_items set revision_id = %s where id = %s", (row["id"], under["id"]))
             row = conn.execute("update documents set needs_training = %s where id = %s returning *",

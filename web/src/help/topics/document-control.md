@@ -72,6 +72,10 @@ try:
         text: How often each type of document is reviewed and how many days people have to read. Choose the Settings tab.
         elsewhere: Choose the Settings tab on My reading.
 blocks:
+  - text: A revision of a type that is read first does not take effect while readers are open; Quality can postpone it or sign it into effect with a reason.
+    test: tests/test_training.py::test_a_revision_waits_until_it_is_read
+  - text: Earlier readings brought in from Excel are kept as recorded, not as signed by the person.
+    test: tests/test_training.py::test_earlier_readings_come_in_as_recorded
   - text: A document is approved only with a password, by someone who did not upload, confirm or send it.
     test: tests/test_documents.py::test_controlled_document_approval_and_revision
   - text: Only one revision of a number is in effect; an older revision cannot be approved beside it.
@@ -135,6 +139,13 @@ starts without signatures.
   with their password that they have read and understood it. Nobody can confirm for someone else. Quality can waive
   someone's reading with a reason (not their own). When a newer revision takes effect, reading still open for the old
   one is no longer asked for. Overdue reading shows in the ISO training check.
+- **Read before it takes effect.** Tick this for a type under *My reading → Settings* if your procedure asks for training
+  before the effective date. The approver then has to choose a later day, the readers are asked at once, and the revision
+  waits until everyone has read it. If its day comes first, Quality is told and can postpone it, or put it in effect with
+  a reason and a signature.
+- **Training matrix.** *My reading → Training matrix* shows who must read what, when they last did, and when it is due
+  again. A refresher opens 30 days before it is due. Earlier readings can be brought in from Excel: download the matrix to
+  see the layout. You see what would change before anything is taken, and rows that do not fit are listed.
 - **Periodic review.** Each document type can be reviewed every so many months (procedures, work instructions and
   forms start at 36; change it under *My reading → Settings*). The next review is due that long after the document
   took effect or after its last approved review. On the document's page, record a review: no change, a change (name

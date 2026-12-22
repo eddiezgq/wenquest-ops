@@ -61,14 +61,17 @@ def type_settings(conn) -> dict[str, dict]:
 
 
 def set_type(conn, email: str, doc_type: str, review_months, training_days,  # noqa: PLR0917
-             controlled: bool | None = None) -> dict:
-    """``controlled`` puts a further type under approval and revision; None leaves it as it is."""
+             controlled: bool | None = None, *, read_first: bool | None = None) -> dict:
+    """``controlled`` puts a further type under approval and revision; ``read_first``: a revision that needs reading
+    takes effect only when it has been read (ADR-0052). None leaves either as it is."""
     if not doc_type or len(doc_type) > 40:
         raise ControlError(say("which document type?"))
     if review_months is not None and (type(review_months) is not int or not 1 <= review_months <= 120):
         raise ControlError(say("review every 1 to 120 months, or not at all"))
     if type(training_days) is not int or not 1 <= training_days <= 365:
         raise ControlError(say("people have 1 to 365 days to read a new revision"))
+    if read_first is not None and type(read_first) is not bool:
+        raise ControlError(say("reading before it takes effect is yes or no"))
     if controlled is not None:
         if type(controlled) is not bool:
             raise ControlError(say("controlled is yes or no"))
@@ -84,6 +87,8 @@ def set_type(conn, email: str, doc_type: str, review_months, training_days,  # n
                  "excluded.review_months, training_days = excluded.training_days, email = excluded.email, "
                  "controlled = coalesce(%s, doc_type_settings.controlled), at = now()",
                  (doc_type, review_months, training_days, email, controlled, controlled))
+    if read_first is not None:
+        conn.execute("update doc_type_settings set read_first = %s where doc_type = %s", (read_first, doc_type))
     return type_settings(conn)
 
 
@@ -208,6 +213,17 @@ def clean_trainees(conn, raw) -> dict:
     return {"roles": sorted({str(r).strip() for r in roles if str(r).strip()}), "people": people}
 
 
+def reads_first(conn, doc: dict) -> bool:
+    """Whether this revision takes effect only when its readers have read it."""
+    return bool(doc.get("needs_training") and readers(conn, doc.get("trainees") or {}) and
+                (type_settings(conn).get(doc.get("doc_type") or "") or {}).get("read_first"))
+
+
+def open_readers(conn, doc_id: int) -> list[str]:
+    return [r["email"] for r in conn.execute("select email from doc_training where document_id = %s and status = "
+                                             "'pending' order by email", (doc_id,))]
+
+
 def set_training(conn, email: str, doc_id: int, trainees, needs_training: bool, *,
                  today: dt.date | None = None) -> dict:
     """Who must read the document, and whether this revision needs it (fixed once it is approved). The list carries
@@ -216,6 +232,8 @@ def set_training(conn, email: str, doc_id: int, trainees, needs_training: bool, 
     if doc["status"] not in ("draft", "in_review", "approved", "effective", "confirmed"):
         raise ControlError(say("not a document in the library"))
     t = clean_trainees(conn, trainees)
+    if asked := set((doc["trainees"] or {}).get("as_needed") or []) - set(t["people"]):
+        t["as_needed"] = sorted(asked)
     if type(needs_training) is not bool:
         raise ControlError(say("needs training is yes or no"))
     if doc["status"] in ("approved", "effective") and needs_training != doc["needs_training"]:
@@ -260,10 +278,15 @@ def on_effective(conn, doc: dict, email: str, today: dt.date) -> int:
     return _assign(conn, doc, email, today)
 
 
-def _assign(conn, doc: dict, email: str, today: dt.date) -> int:
+def assign_before(conn, doc: dict, email: str, today: dt.date) -> int:
+    """Approved for a later day, and read first: the readers are asked now, by the day before it takes effect."""
+    return _assign(conn, doc, email, today, max(today, doc["effective_date"] - dt.timedelta(days=1)))
+
+
+def _assign(conn, doc: dict, email: str, today: dt.date, by: dt.date | None = None) -> int:
     """A record for each reader who has none for this revision yet."""
     days = (type_settings(conn).get(doc.get("doc_type") or "") or {}).get("training_days") or 30
-    due = today + dt.timedelta(days=days)
+    due = by or today + dt.timedelta(days=days)
     people = readers(conn, doc.get("trainees") or {})
     added = 0
     for p in people:
