@@ -21,6 +21,7 @@ from wqops.hub import db as DB
 from wqops.hub import permissions as P
 from wqops.hub.docs import adoption as AD
 from wqops.hub.docs import ai_classify as AIC
+from wqops.hub.docs import approvals as AP
 from wqops.hub.docs import checks as CK
 from wqops.hub.docs import classify as K
 from wqops.hub.docs import control as CTL
@@ -297,7 +298,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "history": LIB.history(c, doc["id"]), "signatures": Q.signatures(c, "document", doc["id"]),
             "revisions": [_iso(r) for r in family], "import": _iso(imp) if imp else None,
             "same_file": same, "batch_ok": K.batch_ok(doc), "controlled": doc["doc_type"] in LIB.controlled(c),
-            "adoption": AD.of(c, doc["adoption"]),
+            "adoption": AD.of(c, doc["adoption"]), "approval": AP.view(c, doc, OA.today(company()[0])),
             "involved": sorted(LIB.involved(c, doc)),
             "process_name": LIB.process_names(c).get(doc["process"] or "", None),
             "suggest": LIB.suggestions(c, doc),
@@ -347,14 +348,20 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return doc_view(c, run(lambda: LIB.edit(c, u["email"], doc_id, d.get("fields") or {})))
 
     @app.post("/api/docs/{doc_id}/submit")
-    def submit(doc_id: int, u=Depends(user_dep), c=Depends(conn_dep)):
+    async def submit(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Send for approval; with several signatures (ADR-0047) the body names who signs."""
         need(u, "documents:edit")
+        d = await body(request)
+        if isinstance(d, dict) and LIB.several(c):
+            return doc_view(c, run(lambda: AP.submit(c, u["email"], doc_id, d, OA.today(company()[0]))))
         return doc_view(c, run(lambda: LIB.submit(c, u["email"], doc_id)))
 
     @app.post("/api/docs/{doc_id}/send-back")
     async def send_back(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
-        need(u, "documents:edit")
+        need(u, "documents:view")
         d = await body(request)
+        if not P.allows(u["roles"], "documents:edit"):               # someone only asked to sign
+            return doc_view(c, run(lambda: AP.send_back(c, u["email"], doc_id, str(d.get("reason", "")))))
         return doc_view(c, run(lambda: LIB.send_back(c, u["email"], doc_id, str(d.get("reason", "")))))
 
     def rechecked(c, u) -> None:
@@ -364,15 +371,28 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         m = company()[0]
         QMS.evaluate_changed(c, OA.today(m), u["email"], m["company"]["timezone"] if m else "UTC")
 
+    def day(d: dict, key: str) -> dt.date | None:
+        try:
+            return dt.date.fromisoformat(str(d[key])[:10]) if d.get(key) else None
+        except ValueError as exc:
+            raise HTTPException(400, say("{key} is a date like 2026-11-02", key=key)) from exc
+
+    @app.post("/api/docs/{doc_id}/sign")
+    async def sign(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """One of the signatures a document needs (ADR-0047): open to the people named, whatever their role."""
+        need(u, "documents:view")
+        d = await body(request)
+        row = run(lambda: AP.sign(c, u, doc_id, str(d.get("password", "")), today=OA.today(company()[0]),
+                                  effective_on=day(d, "effective_on")))
+        if row["status"] != "in_review":
+            rechecked(c, u)
+        return doc_view(c, row)
+
     @app.post("/api/docs/{doc_id}/approve")
     async def approve(doc_id: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "documents:edit")
         d = await body(request)
-        today = OA.today(company()[0])
-        try:
-            on = dt.date.fromisoformat(str(d["effective_on"])[:10]) if d.get("effective_on") else None
-        except ValueError as exc:
-            raise HTTPException(400, say("effective_on is a date like 2026-11-02")) from exc
+        today, on = OA.today(company()[0]), day(d, "effective_on")
         out = doc_view(c, run(lambda: LIB.approve(c, u, doc_id, str(d.get("password", "")), today, on)))
         rechecked(c, u)
         return out
@@ -454,9 +474,47 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         need(u, "documents:view")
         LIB.take_effect_due(c, today_())
         return {"reviews": CTL.review_list(c, today_()), "training": CTL.training(c, today=today_()),
-                "mine": CTL.training(c, email=u["email"], today=today_()), "types": CTL.type_settings(c),
+                "mine": CTL.training(c, email=u["email"], today=today_()),
+                "types": CTL.type_settings(c),
                 "doc_types": K.type_names(), "controlled": sorted(LIB.controlled(c)),
                 "may_control": sorted(K.MAY_CONTROL), "can_configure": P.allows(u["roles"], "qms:configure")}
+
+    # ---------------------------------------------------------------- who signs documents (ADR-0047)
+
+    def signing_view(c, u) -> dict:
+        s = AP.settings(c, today_())
+        return {"several": s["several"], "signers": s["signers"],
+                "can_configure": P.allows(u["roles"], "qms:configure"),
+                "people": [r["email"] for r in c.execute("select email from users where active order by email")],
+                **{k: [_iso(r) for r in s[k]] for k in ("entries", "changes")}}
+
+    @app.get("/api/doc-signing")
+    def signing(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return signing_view(c, u)
+
+    @app.post("/api/doc-signing/rule")
+    async def signing_rule(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        if not isinstance(d, dict) or type(d.get("several")) is not bool:
+            raise HTTPException(400, say("several is yes or no"))
+        run(lambda: AP.set_rule(c, u["email"], d["several"], str(d.get("reason") or ""), today_()))
+        return signing_view(c, u)
+
+    @app.post("/api/doc-signing/signers", status_code=201)
+    async def signing_add(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        run(lambda: AP.add_signer(c, u["email"], str(d.get("email") or ""), str(d.get("role") or ""),
+                                  str(d.get("evidence") or ""), valid_until=day(d, "valid_until"), today=today_()))
+        return signing_view(c, u)
+
+    @app.post("/api/doc-signing/signers/{sid}/end")
+    def signing_end(sid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        run(lambda: AP.end_signer(c, u["email"], ident(sid), today_()))
+        return signing_view(c, u)
 
     # ---------------------------------------------------------------- documents already in force (ADR-0046)
 

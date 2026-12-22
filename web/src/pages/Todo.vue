@@ -9,7 +9,7 @@ import { t } from '../i18n'
 const v = ref(null)
 const error = ref('')
 const SRC = { form: 'Approval task', ncr: 'Nonconformance', capa: 'CAPA', capa_action: 'CAPA action', complaint: 'Complaint', change: 'Change',
-  recall: 'Recall', review_action: 'Management review action', qms_todo: 'Quality system to-do', reading: 'Document to read', calibration: 'Calibration due' }
+  recall: 'Recall', review_action: 'Management review action', qms_todo: 'Quality system to-do', reading: 'Document to read', signature: 'Document to sign', calibration: 'Calibration due' }
 const NOTE = { task: 'To approve', cc: 'Copied to you', approved: 'Your form was approved', rejected: 'Your form was rejected',
   returned: 'Your form was sent back', reminder: 'Overdue: to approve', escalated: 'Overdue in your team' }
 

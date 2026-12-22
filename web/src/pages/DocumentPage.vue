@@ -7,6 +7,7 @@ import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import Trail from '../ui/Trail.vue'
 import DocControl from '../components/DocControl.vue'
+import DocSignatures from '../components/DocSignatures.vue'
 import { CONF, DOC_STATE, STATUS, label } from '../ui/themes'
 import { api, apiForm } from '../api'
 import { ago } from '../format'
@@ -27,6 +28,8 @@ const FIELDS = [['doc_type', 'Type'], ['process', 'Process'], ['number', 'Number
 const canEdit = computed(() => meta.value?.can_edit)
 const reviewing = computed(() => d.value && ['to_review', 'to_classify'].includes(d.value.status))
 const editable = computed(() => canEdit.value && (reviewing.value || d.value?.status === 'draft'))
+// several signatures (ADR-0047): a draft while the company works that way, and any document that was sent like that
+const several = computed(() => d.value && (d.value.status === 'draft' ? d.value.approval.several : d.value.approval.slots.length > 0))
 const involved = computed(() => d.value?.involved.includes(ws.value?.user.email))
 const typeName = (k) => meta.value?.types[k] || label(k || '—')
 const procName = (p) => meta.value?.processes[p] || label(p || '—')
@@ -162,15 +165,16 @@ async function newRevision() {
 
       <!-- controlled document steps -->
       <section v-if="canEdit && d.status === 'draft'" data-help="doc-send" class="wq-panel mt-5 p-5">
-        <h2 class="wq-h2">{{ t('Approval') }}</h2>
-        <p class="wq-muted mb-3">{{ t('Correct the details above if needed and save them. Someone other than the person who uploaded, confirmed or sends it approves it with their password. It then becomes effective and its file is frozen.') }}</p>
+        <h2 class="wq-h2">{{ several ? t('Draft') : t('Approval') }}</h2>
+        <p v-if="!several" class="wq-muted mb-3">{{ t('Correct the details above if needed and save them. Someone other than the person who uploaded, confirmed or sends it approves it with their password. It then becomes effective and its file is frozen.') }}</p>
         <div class="flex flex-wrap gap-2">
           <Button :disabled="!Object.keys(changed()).length" icon-left="lucide-save" :label="t('Save changes')" @click="step('edit', { fields: changed() }, t('Saved.'))" />
-          <Button variant="solid" icon-left="lucide-send" :disabled="!!Object.keys(changed()).length" :label="t('Send for approval')" @click="step('submit', {}, t('Sent for approval.'))" />
+          <Button v-if="!several" variant="solid" icon-left="lucide-send" :disabled="!!Object.keys(changed()).length" :label="t('Send for approval')" @click="step('submit', {}, t('Sent for approval.'))" />
           <RouterLink v-if="!d.supersedes" to="/documents/in-force" class="wq-link self-center text-sm">{{ t('It was approved before and is in force already') }}</RouterLink>
         </div>
       </section>
-      <section v-if="canEdit && d.status === 'in_review'" data-help="doc-approve" class="wq-panel mt-5 p-5">
+      <DocSignatures v-if="several && !reviewing" :d="d" :can-edit="canEdit" :unsaved="!!Object.keys(changed()).length" @changed="set" />
+      <section v-if="canEdit && d.status === 'in_review' && !several" data-help="doc-approve" class="wq-panel mt-5 p-5">
         <h2 class="wq-h2">{{ t('Approval') }}</h2>
         <p v-if="involved" class="wq-muted">{{ t('You uploaded, confirmed or sent this document, so someone else approves it.') }}</p>
         <div v-else class="flex flex-wrap items-center gap-2">

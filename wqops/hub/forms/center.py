@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from wqops.hub.docs import approvals as AP
 from wqops.hub.forms import engine as E
 
 LOOK_AHEAD_DAYS = 30
@@ -70,6 +71,9 @@ def todo(conn, email: str, today: dt.date) -> list[dict]:
                           "on d.id = t.document_id where t.email = %s and t.status = 'pending'", (email,)):
         out.append(_item("reading", f"{r['number'] or ''} {r['revision'] or ''}".strip(), r["title"] or "",
                          f"/documents/{r['id']}", r["due"], today))
+    for r in AP.waiting(conn, email):
+        out.append(_item("signature", f"{r['number'] or ''} {r['revision'] or ''}".strip(), r["title"] or "",
+                         f"/documents/{r['id']}", None, today))
     for r in conn.execute("select id, code, name, next_due from gauges where owner = %s and status = 'in_service' "
                           "and next_due <= %s", (email, today + dt.timedelta(days=LOOK_AHEAD_DAYS))):
         out.append(_item("calibration", r["code"], r["name"], f"/quality/gauges/{r['id']}", r["next_due"], today))
