@@ -19,6 +19,7 @@ TYPES = {"procedure": "Procedure", "work_instruction": "Work instruction", "form
          "record": "Record", "spec": "Specification or drawing", "certificate": "Certificate",
          "external": "External document", "other": "Other"}
 CONTROLLED = {"procedure", "work_instruction", "form"}      # need signed approval to become effective
+MAY_CONTROL = {"spec", "external", "other"}                 # a company may put these under approval too (ADR-0046)
 
 
 def type_names() -> dict[str, str]:
@@ -367,7 +368,17 @@ def rules(name: str, path: str, text: str, processes=None,  # noqa: PLR0912, PLR
         named |= {NF.clean(w) for w in re.findall(r"(?<![A-Za-z0-9-])\d[A-Za-z0-9]*-[A-Za-z0-9-]+", text[:200000])
                   if (NF.kind(w, formats) or {}).get("doc_type") == "form" and NF.clean(w) != own}
     p["refs"] = sorted(named)[:30]
+    if formats and _sure(p, name, text, formats):
+        p["confidence"] = "high"
     return p
+
+
+def _sure(p: dict, name: str, text: str, formats: list[dict]) -> bool:
+    """The file name gives number, version and type, and the title block says the same number and version."""
+    got, seen = NF.read(name, formats), NF.marks(name, text, formats)
+    return bool(got and got["revision"] and p.get("title") and seen.get("cover") == got["number"]
+                and not NF.clashes(got["number"], seen, got["revision"])
+                and NF.version_said(text) is not None)
 
 
 def proposal_for_human(p: dict) -> dict:

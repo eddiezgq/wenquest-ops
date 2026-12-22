@@ -192,8 +192,11 @@ def label(d: dict) -> str:
         or d["original_name"]
 
 
-def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],  # noqa: PLR0912, PLR0915
-           codes: dict[str, str], formats: list[dict] | None = None) -> list[dict]:
+def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],  # noqa: PLR0912, PLR0915, PLR0917
+           codes: dict[str, str], formats: list[dict] | None = None,
+           under: set[str] | None = None) -> list[dict]:
+    """``under``: the types under approval and revision in this company (ADR-0046)."""
+    under = K.CONTROLLED if under is None else under
     live = [d for d in docs if d["status"] in LIVE]
     out: list[dict] = []
 
@@ -258,11 +261,11 @@ def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],
 
     # another number printed on the file than the one it is filed under (ADR-0045)
     for d in live:
-        wrong = NF.clashes(d.get("number"), d.get("number_marks"))
+        wrong = NF.clashes(d.get("number"), d.get("number_marks"), d.get("revision"))
         if wrong and d["id"] not in dup_ids:
-            out.append(_issue("number_marks", "high", say("{number}: the file carries another number",
+            out.append(_issue("number_marks", "high", say("{number}: the file carries another number or version",
                                                           number=d["number"]),
-                              say("{where}. Correct the file, or the number it is filed under.",
+                              say("{where}. Correct the file, or what it is filed under.",
                                   where="; ".join(wrong)), [d["id"]], d.get("process")))
 
     # missing fields and numbers off the convention
@@ -285,15 +288,24 @@ def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],
                               say("Convention: {example}; suggested {number}.", example=example, number=sug) if sug
                               else say("Convention: {example}.", example=example),
                               [d["id"]], d.get("process"), suggest=sug))
-        if d["doc_type"] in K.CONTROLLED and not d.get("revision"):
+        if d["doc_type"] in under and not d.get("revision"):
             out.append(_issue("no_revision", "medium", say("No revision: {name}", name=label(d)),
                               say("Give it a revision before it is sent for approval."), [d["id"]], d.get("process")))
-    undated = [d for d in live if d["id"] not in dup_ids and d.get("doc_type") in K.CONTROLLED
+    undated = [d for d in live if d["id"] not in dup_ids and d.get("doc_type") in under
                and not d.get("effective_date") and d["status"] != "effective"]
     if undated:
         out.append(_issue("no_date", "info", say("{n} document(s) show no effective date", n=len(undated)),
                           say("{docs}. Add the date if it is known; otherwise the approval date will be used.",
                               docs=_list(label(d) for d in undated)), [d["id"] for d in undated]))
+
+    # only a document taken in as already in force can be without a date; once reviewed, its next review is known
+    blind = [d for d in live if d.get("doc_type") in under and d["status"] == "effective"
+             and not d.get("effective_date") and not d.get("reviewed")]
+    if blind:
+        out.append(_issue("no_review_date", "medium",
+                          say("{n} document(s) in force without an effective date", n=len(blind)),
+                          say("{docs}. Their next review cannot be worked out: record a review of each.",
+                              docs=_list(label(d) for d in blind)), [d["id"] for d in blind]))
 
     # what procedures name, and what records rest on
     known = {norm_no(d["number"]) for d in live if d.get("number")}

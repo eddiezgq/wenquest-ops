@@ -241,6 +241,9 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
     <p v-if="overview.issues.high + overview.issues.medium" class="mb-4 text-base text-ink-gray-7">
       {{ overview.issues.high + overview.issues.medium === 1 ? t('The checks found 1 problem (duplicates, revisions, numbers, missing forms).') : t('The checks found {n} problems (duplicates, revisions, numbers, missing forms).', { n: overview.issues.high + overview.issues.medium }) }}
       <a href="#" class="wq-link" @click.prevent="toProblems('')">{{ t('See them') }}</a></p>
+    <p v-if="overview.totals.draft" class="mb-4 text-base text-ink-gray-7">
+      {{ t('Drafts: {n}. Were they approved before, on paper or in another system?', { n: overview.totals.draft }) }}
+      <RouterLink to="/documents/in-force" class="wq-link">{{ t('Take them in as already in force') }}</RouterLink></p>
     <h2 class="wq-h2">{{ t('By process and type') }}</h2>
     <p class="wq-muted mb-3">{{ t('Documents in the library (confirmed, drafts, waiting for approval, effective). Click a number to see them.') }}</p>
     <div data-help="docs-overview" class="wq-panel overflow-x-auto">

@@ -19,6 +19,7 @@ import datetime as dt
 from psycopg.types.json import Jsonb
 
 from wqops import i18n as I18N
+from wqops.hub.docs import classify as K
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
@@ -59,17 +60,30 @@ def type_settings(conn) -> dict[str, dict]:
     return {r["doc_type"]: _iso(r) for r in conn.execute("select * from doc_type_settings order by doc_type")}
 
 
-def set_type(conn, email: str, doc_type: str, review_months, training_days) -> dict:
+def set_type(conn, email: str, doc_type: str, review_months, training_days,  # noqa: PLR0917
+             controlled: bool | None = None) -> dict:
+    """``controlled`` puts a further type under approval and revision; None leaves it as it is."""
     if not doc_type or len(doc_type) > 40:
         raise ControlError(say("which document type?"))
     if review_months is not None and (type(review_months) is not int or not 1 <= review_months <= 120):
         raise ControlError(say("review every 1 to 120 months, or not at all"))
     if type(training_days) is not int or not 1 <= training_days <= 365:
         raise ControlError(say("people have 1 to 365 days to read a new revision"))
-    conn.execute("insert into doc_type_settings (doc_type, review_months, training_days, email) values "
-                 "(%s, %s, %s, %s) on conflict (doc_type) do update set review_months = excluded.review_months, "
-                 "training_days = excluded.training_days, email = excluded.email, at = now()",
-                 (doc_type, review_months, training_days, email))
+    if controlled is not None:
+        if type(controlled) is not bool:
+            raise ControlError(say("controlled is yes or no"))
+        if doc_type in K.CONTROLLED or doc_type not in K.MAY_CONTROL:
+            if controlled != (doc_type in K.CONTROLLED):
+                raise ControlError(say("whether this type needs approval is fixed"))
+            controlled = None
+        elif not controlled and conn.execute("select 1 from documents where doc_type = %s and status in ('draft', "
+                                             "'in_review', 'approved', 'effective')", (doc_type,)).fetchone():
+            raise ControlError(say("documents of this type are under approval already"))
+    conn.execute("insert into doc_type_settings (doc_type, review_months, training_days, email, controlled) values "
+                 "(%s, %s, %s, %s, coalesce(%s, false)) on conflict (doc_type) do update set review_months = "
+                 "excluded.review_months, training_days = excluded.training_days, email = excluded.email, "
+                 "controlled = coalesce(%s, doc_type_settings.controlled), at = now()",
+                 (doc_type, review_months, training_days, email, controlled, controlled))
     return type_settings(conn)
 
 
@@ -79,9 +93,9 @@ def next_review(conn, doc: dict) -> dt.date | None:
     """When the document in effect is next due for review: its interval after it took effect, or after the last
     approved review (a postponement sets its own date). None: its type is not reviewed periodically."""
     st = type_settings(conn).get(doc.get("doc_type") or "")
-    if not st or not st["review_months"] or doc["status"] != "effective" or not doc.get("effective_date"):
+    if not st or not st["review_months"] or doc["status"] != "effective":
         return None
-    due = add_months(doc["effective_date"], st["review_months"])
+    due = add_months(doc["effective_date"], st["review_months"]) if doc.get("effective_date") else None
     last = conn.execute("select outcome, reviewed_on, next_due from doc_reviews where document_id = %s and status = "
                         "'approved' order by approved_at desc, id desc limit 1", (doc["id"],)).fetchone()
     if last:
@@ -172,7 +186,7 @@ def review_list(conn, today: dt.date) -> list[dict]:
         if due is None:
             continue
         out.append({"id": d["id"], "number": d["number"], "title": d["title"], "revision": d["revision"],
-                    "doc_type": d["doc_type"], "effective_date": d["effective_date"].isoformat(),
+                    "doc_type": d["doc_type"], "effective_date": _iso(d)["effective_date"],
                     "due": due.isoformat(), "overdue": due < today, "waiting": waiting.get(d["id"])})
     return sorted(out, key=lambda x: x["due"])
 

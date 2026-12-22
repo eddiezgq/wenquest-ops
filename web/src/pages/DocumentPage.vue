@@ -153,7 +153,7 @@ async function newRevision() {
 
         <div v-if="reviewing && canEdit" data-help="doc-confirm" class="mt-5 flex flex-wrap items-center gap-2 border-t border-outline-gray-1 pt-4">
           <Button variant="solid" icon-left="lucide-check" :label="t('Confirm')" @click="confirm" />
-          <span class="wq-muted">{{ meta.controlled.includes(form.doc_type) ? t('Procedures, work instructions and forms become drafts and need approval.') : t('Records, certificates and other documents are kept at once.') }}</span>
+          <span class="wq-muted">{{ meta.controlled.includes(form.doc_type) ? t('Documents of this type become drafts and need approval.') : t('Records, certificates and other documents are kept at once.') }}</span>
           <span class="ms-auto flex items-center gap-2">
             <input v-model="x.reason" class="wq-input w-56" :placeholder="t('Why not keep it')">
             <Button :label="t('Not a document to keep')" :disabled="!x.reason.trim()" @click="step('reject', { reason: x.reason }, t('Not kept.'))" /></span>
@@ -167,6 +167,7 @@ async function newRevision() {
         <div class="flex flex-wrap gap-2">
           <Button :disabled="!Object.keys(changed()).length" icon-left="lucide-save" :label="t('Save changes')" @click="step('edit', { fields: changed() }, t('Saved.'))" />
           <Button variant="solid" icon-left="lucide-send" :disabled="!!Object.keys(changed()).length" :label="t('Send for approval')" @click="step('submit', {}, t('Sent for approval.'))" />
+          <RouterLink v-if="!d.supersedes" to="/documents/in-force" class="wq-link self-center text-sm">{{ t('It was approved before and is in force already') }}</RouterLink>
         </div>
       </section>
       <section v-if="canEdit && d.status === 'in_review'" data-help="doc-approve" class="wq-panel mt-5 p-5">
@@ -200,7 +201,8 @@ async function newRevision() {
         </div>
       </section>
       <p v-if="d.status === 'obsolete'" class="mt-5 text-base text-ink-gray-7">{{ t('Obsolete: {reason}', { reason: d.obsolete_reason }) }}</p>
-      <p v-if="d.status === 'approved'" class="mt-5 text-base text-ink-gray-7">{{ t('Approved by {name}; takes effect on {date}.', { name: d.approved_by, date: d.effective_date }) }}</p>
+      <p v-if="d.status === 'approved'" class="mt-5 text-base text-ink-gray-7">{{ t('Approved by {name}; takes effect on {date}.', { name: d.approved_by || t('the original approvers'), date: d.effective_date }) }}</p>
+      <p v-if="d.adoption" class="mt-5 text-base text-ink-gray-7">{{ t('Already in force when it came into the library; list checked and signed by {name}. Original approvals: {basis}', { name: d.adoption.signed_by, basis: d.adoption.basis }) }}</p>
       <DocControl v-if="d.controlled && ['draft', 'in_review', 'approved', 'effective'].includes(d.status)" :d="d" :can-edit="canEdit" @changed="set" />
 
       <section class="mt-5">
