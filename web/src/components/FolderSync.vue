@@ -1,14 +1,14 @@
 <script setup>
-// Point at a folder and start (ADR-0049): agree to the number formats its names show, then everything that is new or
-// changed is sent, read and classified. The folder is kept in mind for the next synchronisation.
-import { computed, inject, onMounted, ref } from 'vue'
+// Point at a folder and the rest goes by itself (ADR-0049): everything new or changed is sent, read and classified,
+// what is wrong with single files is named afterwards. The folder is kept in mind for the next synchronisation.
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Button } from 'frappe-ui'
 import { api, apiForm } from '../api'
 import { ago } from '../format'
 import { t } from '../i18n'
-import { canRemember, inside, parts, readHandle, readInput, recall, remember, sha256, survey } from '../folder'
+import { canRemember, inside, opens, parts, readHandle, readInput, recall, remember, sha256, survey } from '../folder'
 
-const props = defineProps({ types: { type: Object, required: true }, maxMb: { type: Number, default: 50 } })
+const props = defineProps({ types: { type: Object, required: true }, ai: { type: Boolean, default: false }, maxMb: { type: Number, default: 50 } })
 const emit = defineEmits(['done'])
 const ws = inject('workspace')
 const canConfigure = computed(() => ws.value?.user.permissions.includes('qms:configure'))
@@ -35,18 +35,24 @@ function oldOnes() {
   left.value = s
 }
 const load = async () => { folders.value = (await api('/api/docs/folders')).folders }
-onMounted(() => load().catch((e) => { error.value = e.message }))
+onMounted(async () => {
+  try { await load() } catch (e) { error.value = e.message; return }
+  const due = folders.value.find((f) => f.synced_at && Date.now() - new Date(f.synced_at) > 3600e3)
+  if (due) await quietly(due)
+})
 
 async function guard(fn) {
   error.value = ''
-  try { await fn() } catch (e) { if (e.name !== 'AbortError') error.value = e.message } finally { step.value = '' }
+  try { await fn() } catch (e) {
+    if (e.name === 'NotFoundError') error.value = t('The browser could not open this folder. It may have been moved or renamed, or its full path is too long for Windows: point at it again, or at a folder one level further down.')
+    else if (e.name !== 'AbortError') error.value = e.message
+  } finally { step.value = '' }
 }
 const pick = () => guard(async () => {
   if (!canRemember()) return input.value.click()
   const h = await window.showDirectoryPicker({ mode: 'read' })
   await remember(h)
-  step.value = t('Reading the folder…')
-  await look(await readHandle(h))
+  await readAndLook(h)
 })
 const picked = (e) => { const r = readInput(e.target.files); e.target.value = ''; if (r.files.length) guard(() => look(r)) }
 const sync = (f, choose = false) => guard(async () => {
@@ -57,9 +63,14 @@ const sync = (f, choose = false) => guard(async () => {
     error.value = t('The browser was not allowed to read the folder.')
     return
   }
-  step.value = t('Reading the folder…')
-  await look(await readHandle(h))
+  await readAndLook(h)
 })
+async function readAndLook(h) {
+  step.value = t('Reading the folder…')
+  const r = await readHandle(h, (n) => { step.value = `${t('Reading the folder…')} ${n}` })
+  if (!r.files.length && r.unread.length) throw Object.assign(new Error(), { name: 'NotFoundError' })
+  await look(r)
+}
 let asked = false                          // the person wants to see the choice of subfolders again
 async function look(r) {
   read = r; result.value = null; plan.value = null
@@ -71,12 +82,12 @@ async function look(r) {
   left.value = new Set(v.folder.left_out)
   skipOld.value = first || old.value.some((d) => v.folder.left_out.includes(d))
   if (first) oldOnes()
-  const ask = first || asked || rows.some((s) => s.sure); asked = false
+  const ask = asked; asked = false
   if (ask) plan.value = { ...v, rows, askSpecs }
-  else await run(v)
+  else await start({ ...v, rows, askSpecs })          // by itself: the sure formats, without the old versions
 }
-const agree = () => guard(async () => {
-  const p = plan.value
+const agree = () => guard(() => start(plan.value))
+async function start(p) {
   const take = p.rows.filter((r) => r.take).map(({ shape, version, doc_type }) => ({ shape, version, doc_type }))
   if (take.length) await api('/api/docs/number-formats', { method: 'PUT', body: { formats: [...p.formats, ...take] } })
   if (p.askSpecs && specs.value) {
@@ -85,7 +96,24 @@ const agree = () => guard(async () => {
   }
   plan.value = null
   await run(p)
-})
+  result.value = { ...result.value, shapes: take, specs: p.askSpecs && specs.value, old: old.value.filter((d) => isOut(d)).length }
+  again(p.folder)
+}
+// what could not be opened or changed on the way is tried again by itself while the page is open
+let timer = null, round = 0
+function again(f) {
+  clearTimeout(timer)
+  const h = result.value?.retry
+  if (!h) { round = 0; return }
+  if (round >= 3 || !canRemember()) return
+  round += 1
+  timer = setTimeout(() => { step.value || plan.value ? again(f) : quietly(f) }, 60000 * round)
+}
+async function quietly(f) {                 // only where the browser may read the folder without asking
+  const h = canRemember() && await recall(f.name)
+  if (h && await h.queryPermission({ mode: 'read' }) === 'granted') await guard(() => readAndLook(h))
+}
+onBeforeUnmount(() => clearTimeout(timer))
 // a broken connection: compare again and go on with what is missing
 async function run(p, tries = 3) {
   try { await once(p) } catch (e) {
@@ -97,31 +125,51 @@ async function run(p, tries = 3) {
 }
 async function once(p) {
   const files = [], big = [], mine = chosen.value
+  const unread = new Set(read.unread.filter((x) => !isOut(x)))
   for (const [n, x] of mine.entries()) {
     step.value = t('Comparing {n} of {all} files…', { n: n + 1, all: mine.length })
     if (x.file.size > props.maxMb * 1048576) { big.push(x.path); continue }
-    files.push({ path: x.path, size: x.file.size, sha256: x.sha ||= await sha256(x.file) })
+    try { files.push({ path: x.path, size: x.file.size, sha256: x.sha ||= await sha256(x.file) }) } catch { unread.add(x.path) }
   }
-  const v = await api(`/api/docs/folders/${p.folder.id}/compare`, { method: 'POST', body: { files, left_out: [...left.value] } })
+  const v = await api(`/api/docs/folders/${p.folder.id}/compare`, { method: 'POST', body: { files, left_out: [...left.value], unread: [...unread] } })
   const want = new Set(v.send)
-  const all = parts(mine.filter((x) => want.has(x.path)))
-  let imp = null, sent = 0
+  const all = parts(mine.filter((x) => want.has(x.path)).sort((a, b) => a.file.size - b.file.size))      // documents before photos
+  let imp = null, sent = 0, failed = 0, changed = false
   for (const [n, group] of all.entries()) {
     step.value = t('Sending {n} of {all} files…', { n: sent + group.length, all: want.size })
     const form = new FormData()
-    for (const x of group) form.append('files', x.file, x.path)
-    form.append('folder_id', p.folder.id); form.append('then_do', sure.value ? 'confirm' : 'classify')
+    const lost = []                        // changed or gone since it was compared
+    for (const x of group) (await opens(x.file)) ? form.append('files', x.file, x.path) : lost.push(x.path)
+    changed ||= lost.length > 0
+    v.skipped.push(...lost.map((path) => ({ path, why: t('it changed while it was being sent; synchronise again') })))
+    form.append('folder_id', p.folder.id); form.append('then_do', sure.value ? 'auto' : 'classify')
     form.append('label', t('Folder {name}', { name: p.folder.name }))
     if (imp) form.append('import_id', imp.id)
     const goesOn = n < all.length - 1 && (n + 1) % 30 !== 0        // an import holds about 1200 files at most
     if (goesOn) form.append('more', '1')
-    const r = await apiForm('/api/docs/imports', form)
-    imp = goesOn ? r : null; sent += group.length
+    if (lost.length === group.length && !imp) continue
+    let r
+    try { r = await apiForm('/api/docs/imports', form) } catch (e) {      // a part refused: named, and the rest goes on
+      if (e instanceof TypeError || ++failed > 2) throw e
+      const lostToo = new Set(lost)
+      v.skipped.push(...group.filter((x) => !lostToo.has(x.path)).map((x) => ({ path: x.path, why: e.message })))
+      continue
+    }
+    imp = goesOn ? r : null; sent += group.length - lost.length
   }
-  result.value = { ...v, sent, skipped: [...v.skipped, ...big.map((path) => ({ path, why: t('too large') }))] }
+  // the last part did not arrive: comparing again closes the import, so what is there is read
+  if (imp) await api(`/api/docs/folders/${p.folder.id}/compare`, { method: 'POST', body: { files, left_out: [...left.value], unread: [...unread] } })
+  result.value = { ...v, sent, retry: unread.size > 0 || changed, skipped: [...v.skipped, ...big.map((path) => ({ path, why: t('too large') }))] }
   await load()
   if (sent) emit('done')
 }
+const did = computed(() => {                // what was decided by itself, and where to change it
+  const r = result.value, out = []
+  if (r?.shapes?.length) out.push(t('Number formats taken from the names: {list}.', { list: r.shapes.map((x) => x.shape + x.version).join(', ') }))
+  if (r?.old) out.push(t('Left out: {n} subfolders of old versions.', { n: r.old }))
+  if (r?.specs) out.push(t('Specifications need approval and have revisions, like procedures.'))
+  return out.length ? [...out, t('To change this: Choose subfolders.')] : out
+})
 const base = (p) => p.split('/').slice(1).join('/')
 </script>
 
@@ -132,11 +180,15 @@ const base = (p) => p.split('/').slice(1).join('/')
       <input ref="input" type="file" webkitdirectory multiple class="sr-only" tabindex="-1" aria-hidden="true" @change="picked">
       <span class="wq-muted">{{ t('For example the SharePoint folder on this computer. It is only read; nothing in it changes.') }}</span>
     </div>
+    <p class="wq-muted mt-2 max-w-4xl">{{ t('It starts at once and goes by itself: old versions are left out, the rest is sent, read and sorted. Files whose name and title block agree are confirmed in your name.') }} {{ ai ? t('The AI reads the ones the rules are not sure of. Nothing takes effect without a signature.') : t('Nothing takes effect without a signature.') }}</p>
     <p v-if="step" class="mt-3 text-base text-ink-gray-8" role="status">{{ step }}</p>
     <p v-if="error" class="wq-error mt-3" role="alert">{{ error }}</p>
 
     <div v-if="plan" class="mt-4">
       <h2 class="wq-h2">{{ t('{name}: {n} files', { name: plan.folder.name, n: read.files.length }) }}</h2>
+      <details v-if="read.unread.length" class="mb-3 text-base"><summary class="cursor-pointer text-ink-amber-7">{{ t('{n} could not be opened and are left out; the others go on.', { n: read.unread.length }) }}</summary>
+        <p class="wq-muted mt-1 max-w-3xl">{{ t('Usually the full path is longer than Windows allows, or the file is only in the cloud. Download it from SharePoint in the browser and drop it below.') }}</p>
+        <ul class="ms-5 mt-1 max-h-60 list-disc overflow-auto text-sm"><li v-for="x in read.unread" :key="x">{{ base(x) }}</li></ul></details>
       <div v-if="tree.length" class="mb-4" data-help="folder-parts">
         <p class="wq-muted mb-2 max-w-3xl">{{ t('Tick what belongs in the library. Photos and scans of records take much room and are not needed here.') }}</p>
         <div class="max-h-96 overflow-auto rounded-3 border border-outline-gray-2"><table class="wq-table text-sm"><tbody>
@@ -170,12 +222,14 @@ const base = (p) => p.split('/').slice(1).join('/')
     <div v-if="result" class="mt-4 text-base" data-help="folder-result">
       <p class="font-medium text-ink-gray-9">{{ t('{sent} sent, {same} unchanged.', { sent: result.sent, same: result.same }) }}
         <template v-if="result.sent">{{ t('They are being read; Imports shows how far they are.') }} <RouterLink to="/documents/in-force" class="wq-link">{{ t('Then: the list to sign') }}</RouterLink></template></p>
+      <p v-if="did.length" class="mt-1 text-ink-gray-7">{{ did.join(' ') }}</p>
+      <p v-if="result.retry && canRemember()" class="mt-1 text-ink-gray-7">{{ t('What could not be opened is tried again by itself while this page is open.') }}</p>
       <details v-if="result.in_force.length" open class="mt-2"><summary class="cursor-pointer text-ink-amber-7">{{ t('{n} changed in the folder, but are under control here. They were not taken: bring each in as a new revision.', { n: result.in_force.length }) }}</summary>
         <ul class="ms-5 mt-1 list-disc text-sm"><li v-for="x in result.in_force" :key="x.path"><RouterLink :to="`/documents/${x.id}`" class="wq-link">{{ x.name }}</RouterLink> <span class="text-ink-gray-5">{{ base(x.path) }}</span></li></ul></details>
       <details v-if="result.gone.length" class="mt-2"><summary class="cursor-pointer text-ink-gray-7">{{ t('{n} are no longer in the folder. They stay in the library.', { n: result.gone.length }) }}</summary>
         <ul class="ms-5 mt-1 list-disc text-sm"><li v-for="x in result.gone" :key="x.path"><RouterLink :to="`/documents/${x.id}`" class="wq-link">{{ base(x.path) }}</RouterLink></li></ul></details>
-      <details v-if="result.skipped.length" class="mt-2"><summary class="cursor-pointer text-ink-gray-7">{{ t('{n} not taken', { n: result.skipped.length }) }}</summary>
-        <ul class="ms-5 mt-1 list-disc text-sm"><li v-for="x in result.skipped" :key="x.path">{{ base(x.path) }}: {{ x.why }}</li></ul></details>
+      <details v-if="result.skipped.length" open class="mt-2"><summary class="cursor-pointer text-ink-amber-7">{{ t('{n} not taken, and why. Put them right and synchronise again; only these are sent then.', { n: result.skipped.length }) }}</summary>
+        <ul class="ms-5 mt-1 max-h-80 list-disc overflow-auto text-sm"><li v-for="x in result.skipped" :key="x.path">{{ base(x.path) }}: {{ x.why }}</li></ul></details>
     </div>
 
     <ul v-if="folders.length && !plan" class="mt-4 divide-y divide-outline-gray-1 border-t border-outline-gray-1 text-base">

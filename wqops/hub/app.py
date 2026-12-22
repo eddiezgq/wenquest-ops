@@ -265,7 +265,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 AN.detect(c, OA.today(m))
             from wqops.hub.docs import api as DOCAPI  # noqa: PLC0415
 
-            DOCAPI.resume(db_url)
+            DOCAPI.resume(db_url, ai_model, (m or {}).get("company", {}).get("name", "the company"))
             if sync_seconds > 0:
                 task = asyncio.create_task(sync_loop())
         yield
