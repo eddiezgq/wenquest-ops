@@ -265,6 +265,6 @@ def test_a_server_deploy_keeps_the_pilot_companies_backups():
         found = re.findall(r"grep -v(F?) (['\"])([^'\"]*backup\.sh)\2", text)
         assert found, name
         for fixed, _quote, pattern in found:
-            hit = (lambda line, f=fixed, p=pattern: p in line if f else re.search(p, line) is not None)
-            assert hit(demo), (name, pattern)
-            assert not hit(pilot), (name, pattern)
+            rx = re.escape(pattern) if fixed else pattern
+            assert re.search(rx, demo), (name, pattern)
+            assert not re.search(rx, pilot), (name, pattern)
