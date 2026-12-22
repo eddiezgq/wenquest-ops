@@ -31,10 +31,10 @@ on:
         type: string
         default: ""
       ai:
-        description: "With tenant: on = this company uses our model key (secret PILOT_ANTHROPIC_API_KEY); off = no model (ADR-0044)"
+        description: "With tenant: keep = as it is; on = this company uses our model key (secret PILOT_ANTHROPIC_API_KEY); off = no model (ADR-0044)"
         type: choice
-        options: ["", "on", "off"]
-        default: ""
+        options: [keep, "on", "off"]
+        default: keep
 
 concurrency:
   group: deploy-us
@@ -154,7 +154,7 @@ jobs:
           if [ "$AI" = on ] && [ -z "$PILOT_AI_KEY" ]; then
             echo "::error::the secret PILOT_ANTHROPIC_API_KEY is not set in this repository"; exit 1
           fi
-          if [ -n "$AI" ]; then
+          if [ "$AI" = on ] || [ "$AI" = off ]; then
             [ "$AI" = on ] || PILOT_AI_KEY=""
             # shellcheck disable=SC2029
             printf '%s\n' "$PILOT_AI_KEY" | ssh us "cd '$td' && ./ai-key.sh --stdin"

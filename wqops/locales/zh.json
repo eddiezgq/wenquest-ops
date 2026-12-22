@@ -4254,5 +4254,17 @@
  "required is yes or no": "required 只能是 yes 或 no",
  "whether this revision needs reading was decided in {name}": "这个版本要不要读，已在 {name} 里定了",
  "doc log::change request approved": "变更申请已批准",
- "doc log::under change request": "依据变更申请"
+ "doc log::under change request": "依据变更申请",
+ "the folder needs a name": "文件夹需要名称",
+ "a folder holds at most {n} files here": "一个文件夹最多 {n} 个文件",
+ "changed in the folder (document {id})": "文件夹里已改（文件 {id}）",
+ "file name and title block agree": "文件名与封面一致",
+ "each file comes with its path, size and fingerprint": "每个文件要带路径、大小和内容指纹",
+ "this kind of file is not taken": "不接收这种文件",
+ "the file is empty": "文件是空的",
+ "then_do is classify or confirm": "then_do 只能是 classify 或 confirm",
+ "send the names of the files in the folder": "请给出文件夹里的文件名",
+ "{key} is a number": "{key} 必须是数字",
+ "this import does not take more files": "这次导入不再接收文件",
+ "doc log::confirmed with the import": "随导入确认"
 }

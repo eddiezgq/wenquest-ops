@@ -25,6 +25,7 @@ from wqops.hub.docs import approvals as AP
 from wqops.hub.docs import checks as CK
 from wqops.hub.docs import classify as K
 from wqops.hub.docs import control as CTL
+from wqops.hub.docs import folders as FO
 from wqops.hub.docs import library as LIB
 from wqops.hub.docs import requests as RQ
 from wqops.hub.docs import store as F
@@ -75,6 +76,18 @@ def _zip(c, imp_id: int, up: UploadFile, taken: list[int]) -> None:
                 LIB.skip(c, imp_id, name, say("could not unpack: {error}", error=exc))
 
 
+def carry_on(c, imp_id: int, today: dt.date) -> None:
+    """What the sender of an import asked to follow (ADR-0049): the rules classify it, and what the file name and the
+    title block agree on is confirmed in their name. A model is never called without being asked."""
+    imp = LIB.get_import(c, imp_id)
+    if not imp["then_do"]:
+        return
+    user = {"email": imp["created_by"], "roles": []}
+    AIC.run(c, user, imp_id, None, today=today, use_ai=False)
+    if imp["then_do"] == "confirm":
+        FO.confirm_sure(c, imp["created_by"], imp_id)
+
+
 def resume(db_url: str) -> None:
     """Continue reading text of imports a restart interrupted (in the background, so start-up is not delayed)."""
     with DB.connect(db_url) as c:
@@ -85,6 +98,7 @@ def resume(db_url: str) -> None:
             try:
                 with DB.connect(db_url) as c:
                     LIB.extract_import(c, i)
+                    carry_on(c, i, dt.datetime.now(dt.UTC).date())
             except Exception:
                 log.exception("taking text from import %s failed", i)
 
@@ -119,6 +133,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         try:
             with DB.connect(db_url) as c:
                 LIB.extract_import(c, imp_id)
+                carry_on(c, imp_id, OA.today(company()[0]))
         except Exception:
             log.exception("taking text from import %s failed", imp_id)
             with DB.connect(db_url) as c:
@@ -155,15 +170,36 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                 "batch_rule": say("high confidence and every quote found in the file")}
 
     @app.post("/api/docs/imports", status_code=201)
-    async def upload(request: Request, background: BackgroundTasks, u=Depends(user_dep), c=Depends(conn_dep)):
-        """Files, folders (relative paths as file names) and zip files in one import batch."""
+    async def upload(request: Request, background: BackgroundTasks, u=Depends(user_dep),  # noqa: PLR0912
+                     c=Depends(conn_dep)):
+        """Files, folders (relative paths as file names) and zip files in one import batch. A folder comes in several
+        requests (``more``, then ``import_id``) and can say what follows (``then_do``, ADR-0049)."""
         need(u, "documents:edit")
         form = await request.form(max_files=MAX_FILES + 1, max_fields=MAX_FILES + 10)
         ups = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
         if not ups:
             raise HTTPException(400, say("choose some files"))
-        imp = LIB.new_import(c, u["email"], str(form.get("label") or ""))
-        taken = [0]
+        def number(key: str) -> int | None:
+            v = str(form.get(key) or "")
+            if v and not v.isdigit():
+                raise HTTPException(400, say("{key} is a number", key=key))
+            return ident(int(v)) if v else None
+
+        folder, going_on, more = number("folder_id"), number("import_id"), form.get("more") == "1"
+        then_do = str(form.get("then_do") or "")
+        if then_do not in ("", "classify", "confirm"):
+            raise HTTPException(400, say("then_do is classify or confirm"))
+        if folder:
+            run(lambda: FO.get(c, folder))
+        if going_on:
+            imp = run(lambda: LIB.get_import(c, going_on))
+            if imp["complete"] or imp["created_by"] != u["email"] or imp["folder_id"] != folder:
+                raise HTTPException(409, say("this import does not take more files"))
+        else:
+            imp = LIB.new_import(c, u["email"], str(form.get("label") or ""))
+            c.execute("update doc_imports set folder_id = %s, then_do = %s, complete = %s where id = %s",
+                      (folder, then_do, not more, imp["id"]))
+        taken = [imp["files"]]
         try:
             for up in ups:
                 name = up.filename or "file"
@@ -175,12 +211,17 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                     continue
                 data = await up.read(F.MAX_BYTES + 1)
                 try:
-                    LIB.add_file(c, imp["id"], name, data)
+                    stored = LIB.add_file(c, imp["id"], name, data)
                     taken[0] += 1
+                    if folder:
+                        FO.took(c, u["email"], folder, stored)
                 except LIB.DocError as exc:
                     LIB.skip(c, imp["id"], name, str(exc))
         finally:                                     # also when the upload stops early (disk full): no stuck import
-            if taken[0]:
+            if more:
+                pass                                 # the last request, or the next synchronisation, starts the work
+            elif taken[0]:
+                c.execute("update doc_imports set complete = true where id = %s", (imp["id"],))
                 background.add_task(extract_job, imp["id"])
             else:
                 c.execute("update doc_imports set status = 'done' where id = %s", (imp["id"],))
@@ -243,6 +284,37 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                           "path": d["path"], "number": d["number"]} for d in st["docs"] if d["id"] in seen}
         return {"issues": found, "docs": docs, "conventions": st["conventions"], "codes": st["codes"],
                 "processes": I18N.localize(st["processes"], keys=frozenset({"name"}))}
+
+    # ---------------------------------------------------------------- folders (ADR-0049)
+
+    @app.get("/api/docs/folders")
+    def folders(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return {"folders": [_iso(r) for r in FO.listing(c)]}
+
+    @app.post("/api/docs/folders")
+    async def point_at(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """Point at a folder: its record, and the number formats its file names show that are not set yet."""
+        need(u, "documents:edit")
+        d = await body(request)
+        names = d.get("names") if isinstance(d, dict) else None
+        if not isinstance(names, list) or len(names) > FO.MAX_FILES or not all(isinstance(n, str) for n in names):
+            raise HTTPException(400, say("send the names of the files in the folder"))
+        row = run(lambda: FO.point_at(c, u["email"], str(d.get("name") or "")))
+        have = LIB.number_formats(c)
+        shapes = {r["shape"] for r in have}
+        return {"folder": _iso(row), "formats": have, "controlled": sorted(LIB.controlled(c)),
+                "suggestions": [s for s in FO.suggest(names) if s["shape"] not in shapes]}
+
+    @app.post("/api/docs/folders/{fid}/compare")
+    async def compare(fid: int, request: Request, background: BackgroundTasks, u=Depends(user_dep),
+                      c=Depends(conn_dep)):
+        """What the library has not seen: the browser sends each file's path, size and SHA-256, and then only those."""
+        need(u, "documents:edit")
+        d = await body(request)
+        for i in run(lambda: FO.unfinished(c, ident(fid))):          # sending broke off earlier
+            background.add_task(extract_job, i)
+        return run(lambda: FO.compare(c, u["email"], ident(fid), d.get("files") if isinstance(d, dict) else None))
 
     @app.get("/api/docs/number-formats")
     def get_number_formats(u=Depends(user_dep), c=Depends(conn_dep)):
