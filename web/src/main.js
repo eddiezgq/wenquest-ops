@@ -80,6 +80,7 @@ import Flow from './pages/Flow.vue'
 import FlowPage from './pages/FlowPage.vue'
 import ComplaintPage from './pages/ComplaintPage.vue'
 import DocRequests from './pages/DocRequests.vue'
+import ProductDocs from './pages/ProductDocs.vue'
 import DocRequestPage from './pages/DocRequestPage.vue'
 import Environment from './pages/Environment.vue'
 import EnvironmentDay from './pages/EnvironmentDay.vue'
@@ -181,6 +182,7 @@ const router = createRouter({
     { path: '/people', component: People, meta: { title: 'People' } },
     { path: '/documents', component: Documents, meta: { title: 'Documents' } },
     { path: '/documents/control', component: DocControlPage, meta: { title: 'Reading and review' } },
+    { path: '/documents/products', component: ProductDocs, meta: { title: 'By product' } },
     { path: '/documents/requests', component: DocRequests, meta: { title: 'Document change requests' } },
     { path: '/documents/requests/:id', component: DocRequestPage, meta: { title: 'Document change request' } },
     { path: '/documents/in-force', component: InForcePage, meta: { title: 'Documents already in force' } },

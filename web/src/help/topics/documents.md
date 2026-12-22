@@ -119,6 +119,14 @@ For files you drop, nothing goes to the AI until you choose. On the *Imports* ta
 roughly how many tokens that is (with the company's own key); then choose **Classify with AI**. Without a key the
 files are classified by rules (file names, folders and labels such as "Doc No."), with limited accuracy.
 
+## Specifications by product
+
+If a product's specification is split into chapters with their own numbers, such as `SP-AB-C01` and `SP-AB-C02`, open
+**Specifications by product** from the *Overview*. Type an item number to see all chapters of that product with the
+version in effect. Items, product family and supplier are read from the covers; a chapter whose cover names other items is
+marked. A file with *redacted* in its name is kept as a copy for a customer beside its chapter, and marked when the
+original has a newer version.
+
 ## Review what the AI proposes
 
 ![A proposal with the file's own words beside each field](img/document-review.webp)
