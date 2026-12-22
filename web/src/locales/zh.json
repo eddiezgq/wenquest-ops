@@ -3068,5 +3068,11 @@
  "Simulation fingerprint": "仿真指纹",
  "not checked yet": "尚未上机核对",
  "CAM program": "数控程序",
- "item/program no.": "零件号/程序号"
+ "item/program no.": "零件号/程序号",
+ "Your number formats": "你们的编号格式",
+ "Write how your numbers look: # is a digit, @ a letter, * the rest. With ####-F## and the version .##, the file “0100-F02.03 Review log.pdf” is read as form 0100-F02, version 03. The number in the file name, the title block and the page footers is compared; a file that carries another number cannot go for approval.": "写出编号的样子：# 是一位数字，@ 是一个字母，* 是其余部分。写了 ####-F##、版本 .##，文件“0100-F02.03 Review log.pdf”就读成表单 0100-F02 第 03 版。系统会核对文件名、封面和页脚上的编号；印着别的编号的文件不能送审批。",
+ "Number formats saved.": "编号格式已保存。",
+ "None yet: numbers are read from labels such as “Doc No.” only.": "还没有：目前只从“Doc No.”这类标签读编号。",
+ "Add a format": "加一种格式",
+ "Save formats": "保存格式"
 }

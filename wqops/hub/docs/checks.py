@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 
 from wqops import i18n as I18N
 from wqops.hub.docs import classify as K
+from wqops.hub.docs import formats as NF
 from wqops.i18n import say
 
 NUMBERED = K.CONTROLLED | {"spec"}            # one number = one document with revisions
@@ -192,7 +193,7 @@ def label(d: dict) -> str:
 
 
 def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],  # noqa: PLR0912, PLR0915
-           codes: dict[str, str]) -> list[dict]:
+           codes: dict[str, str], formats: list[dict] | None = None) -> list[dict]:
     live = [d for d in docs if d["status"] in LIVE]
     out: list[dict] = []
 
@@ -255,6 +256,15 @@ def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],
                               [cur["id"]] + [d["id"] for d in older], cur["process"], keep=cur["id"],
                               older=[d["id"] for d in older], current_revision=cur.get("revision")))
 
+    # another number printed on the file than the one it is filed under (ADR-0045)
+    for d in live:
+        wrong = NF.clashes(d.get("number"), d.get("number_marks"))
+        if wrong and d["id"] not in dup_ids:
+            out.append(_issue("number_marks", "high", say("{number}: the file carries another number",
+                                                          number=d["number"]),
+                              say("{where}. Correct the file, or the number it is filed under.",
+                                  where="; ".join(wrong)), [d["id"]], d.get("process")))
+
     # missing fields and numbers off the convention
     for d in live:
         if d["id"] in dup_ids or d.get("doc_type") not in NUMBERED:
@@ -266,7 +276,7 @@ def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],
                               say("Suggested number: {number}.", number=sug) if sug else say("Give it a number."),
                               [d["id"]], d.get("process"), suggest=sug))
         elif convs.get(d["doc_type"], {}).get("source") != "default" and \
-                not matches(d["number"], convs[d["doc_type"]]):
+                not matches(d["number"], convs[d["doc_type"]]) and not NF.kind(d["number"], formats or []):
             sug = suggest_number(d, docs, convs, codes, taken)
             conv = convs[d["doc_type"]]
             example = render(conv["template"], conv["digits"], codes.get(d.get("process") or "", "XX"), 1)

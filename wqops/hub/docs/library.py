@@ -23,6 +23,7 @@ from wqops.hub.docs import checks as CK
 from wqops.hub.docs import classify as K
 from wqops.hub.docs import control as CTL
 from wqops.hub.docs import extract as X
+from wqops.hub.docs import formats as NF
 from wqops.hub.docs import store as F
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -120,8 +121,9 @@ def skip(conn, import_id: int, name: str, reason: str) -> None:
 def _set_text(conn, doc: dict, t: X.Text) -> None:
     conn.execute("insert into doc_text (document_id, body) values (%s, %s) on conflict (document_id) do update "
                  "set body = excluded.body", (doc["id"], t.body))
-    conn.execute("update documents set text_status = %s, text_chars = %s, updated_at = now() where id = %s",
-                 (t.status, len(t.body), doc["id"]))
+    conn.execute("update documents set text_status = %s, text_chars = %s, number_marks = %s, updated_at = now() "
+                 "where id = %s", (t.status, len(t.body), Jsonb(NF.marks(doc["original_name"], t.body,
+                                                                         number_formats(conn))), doc["id"]))
     log(conn, doc["id"], None, "text",
         say("{status}, {n} characters; {note}", status=t.status, n=len(t.body), note=t.note) if t.note
         else say("{status}, {n} characters", status=t.status, n=len(t.body)))
@@ -371,6 +373,10 @@ def submit(conn, email: str, doc_id: int) -> dict:
                                status=status_word(doc["status"])))
         if not doc["number"] or not doc["revision"]:
             raise DocError(say("give the document a number and a revision before sending it for approval"))
+        wrong = NF.clashes(doc["number"], doc["number_marks"])
+        if wrong:
+            raise DocError(say("{number}: {where}. Correct the file before it goes for approval",
+                               number=doc["number"], where="; ".join(wrong)))
         _no_clash(conn, doc)
         row = conn.execute("update documents set status = 'in_review', submitted_by = %s, updated_at = now() "
                            "where id = %s returning *", (email, doc_id)).fetchone()
@@ -581,12 +587,47 @@ def overview(conn) -> dict:
 # ---------------------------------------------------------------- checks and numbering (14b)
 
 CHECK_COLS = ("id, sha256, status, doc_type, process, number, title, revision, effective_date, refs, original_name, "
-              "path, supersedes")
+              "path, supersedes, number_marks")
 
 
 def process_info(conn) -> dict[str, dict]:
     return {r["code"]: {"name": r["name"], "short": r["short"]}
             for r in conn.execute("select code, name, short from doc_processes order by sort, code")}
+
+
+def number_formats(conn) -> list[dict]:
+    return conn.execute("select shape, version, doc_type from doc_number_formats order by id").fetchall()
+
+
+def set_number_formats(conn, email: str, rows) -> list[dict]:
+    """The company's number formats, all of them at once (ADR-0045). The files already in the library are read again
+    for the number they carry; their recorded number, version and type stay as people confirmed them."""
+    if not isinstance(rows, list) or len(rows) > 40:
+        raise DocError(say("give the list of number formats"))
+    out = []
+    for r in rows:
+        shape = NF.clean(str((r or {}).get("shape") or ""))
+        version = str(r.get("version") or "").strip().upper()
+        if r.get("doc_type") not in K.TYPES:
+            raise DocError(say("choose a type"))
+        why = NF.problem(shape, version)
+        if why:
+            raise DocError(f"{shape or '-'}: {why}")
+        if shape in {o[0] for o in out}:
+            raise DocError(say("{shape} is there twice", shape=shape))
+        out.append((shape, version, r["doc_type"]))
+    with conn.transaction():
+        conn.execute("delete from doc_number_formats")
+        for o in out:
+            conn.execute("insert into doc_number_formats (shape, version, doc_type, updated_by) "
+                         "values (%s, %s, %s, %s)",
+                         (*o, email))
+        formats = number_formats(conn)
+        for d in conn.execute("select d.id, d.original_name, t.body from documents d join doc_text t on "
+                              "t.document_id = d.id").fetchall():
+            conn.execute("update documents set number_marks = %s where id = %s",
+                         (Jsonb(NF.marks(d["original_name"], d["body"], formats)), d["id"]))
+    return formats
 
 
 def number_rules(conn) -> dict[str, dict]:
@@ -600,7 +641,7 @@ def check(conn) -> dict:
     codes = CK.process_codes(docs, procs)
     convs = CK.conventions(docs, number_rules(conn))
     return {"docs": docs, "processes": procs, "codes": codes, "conventions": convs,
-            "issues": CK.issues(docs, procs, convs, codes)}
+            "issues": CK.issues(docs, procs, convs, codes, number_formats(conn))}
 
 
 SINGLE = {   # issues listed for many documents at once, as they read on one document's page

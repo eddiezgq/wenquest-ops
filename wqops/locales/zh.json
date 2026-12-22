@@ -4155,5 +4155,18 @@
  "{label} was approved before the nonconformance was raised": "{label} 在不合格发生之前就已批准",
  "{label} is a first version, not a revision": "{label} 是第一版，不是改版",
  "a CAM program is item/program number, and at least 8 characters of its hash": "数控程序写成“零件号/程序号”，版本填哈希的前至少 8 位",
- "CAM program": "数控程序"
+ "CAM program": "数控程序",
+ "a number is written with # for a digit, @ for a letter and * for the rest, for example ####-F##": "编号这样写：# 代表一位数字，@ 代表一个字母，* 代表其余部分，例如 ####-F##",
+ "a number needs something fixed besides *, for example RS-*": "除了 * 还要有固定的部分，例如 RS-*",
+ "the version is written as it follows the number, for example .## or -V##": "版本按它跟在编号后面的样子写，例如 .## 或 -V##",
+ "the example does not fit this format": "例子和这个格式对不上",
+ "the file name says {number}": "文件名写的是 {number}",
+ "the title block says {number}": "封面写的是 {number}",
+ "the footer of {n} pages says {number}": "有 {n} 页的页脚写的是 {number}",
+ "the footer of one page says {number}": "有一页的页脚写的是 {number}",
+ "give the list of number formats": "请给出编号格式列表",
+ "{shape} is there twice": "{shape} 写了两次",
+ "{number}: {where}. Correct the file before it goes for approval": "{number}：{where}。请先改正文件，再送审批",
+ "{number}: the file carries another number": "{number}：文件上印的是别的编号",
+ "{where}. Correct the file, or the number it is filed under.": "{where}。请改正文件，或改正归档编号。"
 }

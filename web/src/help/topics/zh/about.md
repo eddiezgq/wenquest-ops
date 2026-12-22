@@ -29,6 +29,7 @@ ERPNext 的 REST API 读写，从不改动它的代码。
 | psycopg (Python) |  | LGPL-3.0-only | https://github.com/psycopg/psycopg |
 | pyjwt (Python) |  | MIT | https://github.com/jpadilla/pyjwt |
 | pypdf (Python) |  | BSD-3-Clause | https://github.com/py-pdf/pypdf |
+| pypdfium2 (Python) |  | Apache-2.0 or BSD-3-Clause | https://github.com/pypdfium2-team/pypdfium2 |
 | pytesseract (Python) |  | Apache-2.0 | https://github.com/madmaze/pytesseract |
 | python-docx (Python) |  | MIT | https://github.com/python-openxml/python-docx |
 | python-multipart (Python) |  | Apache-2.0 | https://github.com/Kludex/python-multipart |

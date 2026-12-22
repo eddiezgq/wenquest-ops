@@ -46,6 +46,7 @@ PYTHON = {
     "python-multipart": ("Apache-2.0", "https://github.com/Kludex/python-multipart"),
     "pyjwt": ("MIT", "https://github.com/jpadilla/pyjwt"),
     "pypdf": ("BSD-3-Clause", "https://github.com/py-pdf/pypdf"),
+    "pypdfium2": ("Apache-2.0 or BSD-3-Clause", "https://github.com/pypdfium2-team/pypdfium2"),
     "python-docx": ("MIT", "https://github.com/python-openxml/python-docx"),
     "pillow": ("MIT-CMU", "https://github.com/python-pillow/Pillow"),
     "pytesseract": ("Apache-2.0", "https://github.com/madmaze/pytesseract"),

@@ -105,10 +105,10 @@ def _copy(first: dict) -> dict | None:
     return prop | {"refs": first["refs"], "evidence": first["evidence"], "confidence": first["confidence"]}
 
 
-def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *, today: dt.date, company: str = "the company",
-        use_ai: bool = True) -> dict:
+def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *,
+        today: dt.date, company: str = "the company", use_ai: bool = True) -> dict:
     """Classify every unclassified file of an import: with the model when there is one, else by the rules."""
-    procs = LIB.processes(conn)
+    procs, formats = LIB.processes(conn), LIB.number_formats(conn)
     docs = conn.execute("select * from documents where import_id = %s and status = 'to_classify' order by id",
                         (import_id,)).fetchall()
     ai = use_ai and model is not None and model.configured()
@@ -135,7 +135,9 @@ def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *, today: d
                 except L.LlmError as exc:
                     failed.append(f"{doc['original_name']}: {exc}")
             if prop is None:
-                engine, prop = "rules", K.rules(doc["original_name"], doc["path"], body, procs)
+                engine, prop = "rules", K.rules(doc["original_name"], doc["path"], body, procs, formats)
+            elif engine == "ai":                     # the company's own numbers are read by code, not by the model
+                K.put_format(prop, doc["original_name"], body, formats)
             if prop.get("process") not in procs:
                 prop.pop("process", None)
             checked = K.verify(prop, doc["original_name"], doc["path"], body)   # copies too: values may differ
