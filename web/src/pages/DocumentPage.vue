@@ -30,6 +30,7 @@ const reviewing = computed(() => d.value && ['to_review', 'to_classify'].include
 const editable = computed(() => canEdit.value && (reviewing.value || d.value?.status === 'draft'))
 // several signatures (ADR-0047): a draft while the company works that way, and any document that was sent like that
 const several = computed(() => d.value && (d.value.status === 'draft' ? d.value.approval.several : d.value.approval.slots.length > 0))
+const blocked = computed(() => d.value?.request_required && !d.value.requests.some((r) => r.status === 'approved' && r.kind !== 'obsolete'))
 const involved = computed(() => d.value?.involved.includes(ws.value?.user.email))
 const typeName = (k) => meta.value?.types[k] || label(k || '—')
 const procName = (p) => meta.value?.processes[p] || label(p || '—')
@@ -193,7 +194,10 @@ async function newRevision() {
         <template v-if="d.status === 'effective' && d.controlled">
           <h2 class="wq-h2">{{ t('New revision') }}</h2>
           <p class="wq-muted mb-3">{{ t('Upload the next revision. It goes through approval; when it is approved this one becomes obsolete. This file is kept.') }}</p>
-          <div class="flex flex-wrap items-center gap-2">
+          <p v-for="r in d.requests" :key="r.id" class="mb-2 text-base text-ink-gray-7"><RouterLink :to="`/documents/requests/${r.id}`" class="wq-link">{{ r.name }} {{ r.title }}</RouterLink> <Badge :theme="r.status === 'approved' ? 'green' : 'amber'" :label="t(r.status)" /></p>
+          <p v-if="blocked" class="mb-2 text-base text-ink-gray-7">{{ t('It changes only under an approved document change request.') }}
+            <RouterLink :to="`/documents/requests/new?document=${d.id}`" class="wq-link">{{ t('Write a request') }}</RouterLink></p>
+          <div v-else class="flex flex-wrap items-center gap-2">
             <input type="file" class="text-sm" @change="x.file = $event.target.files[0]">
             <input v-model="x.revision" class="wq-input w-32" :placeholder="t('Revision')">
             <Button icon-left="lucide-upload" :label="t('Upload revision')" :disabled="!x.file || !x.revision.trim()" @click="newRevision" />
@@ -207,6 +211,7 @@ async function newRevision() {
       <p v-if="d.status === 'obsolete'" class="mt-5 text-base text-ink-gray-7">{{ t('Obsolete: {reason}', { reason: d.obsolete_reason }) }}</p>
       <p v-if="d.status === 'approved'" class="mt-5 text-base text-ink-gray-7">{{ t('Approved by {name}; takes effect on {date}.', { name: d.approved_by || t('the original approvers'), date: d.effective_date }) }}</p>
       <p v-if="d.adoption" class="mt-5 text-base text-ink-gray-7">{{ t('Already in force when it came into the library; list checked and signed by {name}. Original approvals: {basis}', { name: d.adoption.signed_by, basis: d.adoption.basis }) }}</p>
+      <p v-if="d.request" class="mt-5 text-base text-ink-gray-7">{{ t('Made under') }} <RouterLink :to="`/documents/requests/${d.request.id}`" class="wq-link">{{ d.request.name }} {{ d.request.title }}</RouterLink></p>
       <DocControl v-if="d.controlled && ['draft', 'in_review', 'approved', 'effective'].includes(d.status)" :d="d" :can-edit="canEdit" @changed="set" />
 
       <section class="mt-5">

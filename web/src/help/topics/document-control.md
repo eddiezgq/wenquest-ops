@@ -86,6 +86,8 @@ blocks:
     test: tests/test_documents.py::test_controlled_document_approval_and_revision
   - text: When several people sign, Quality signs last, and nobody approves for Quality what they wrote themselves.
     test: tests/test_document_signatures.py::test_the_one_who_signs_for_quality_cannot_approve_their_own_document
+  - text: Where requests are required, a document gets no new revision and is not made obsolete without an approved one.
+    test: tests/test_document_requests.py::test_nothing_changes_outside_a_request
 questions:
   - q: Why can Dana not approve the demo procedures?
     a: Dana uploaded the demo folder, and whoever uploaded, confirmed or sent a document does not approve it. Sam can.
@@ -102,6 +104,15 @@ questions:
 - **A new revision**: on the effective document, upload the next revision. It goes through approval too; when it is
   approved, the old revision becomes obsolete automatically (and stays available).
 - *Make obsolete* needs a reason. The history and signatures cannot be changed or deleted.
+
+## Asking to change a document
+
+A document change request says which documents change, why, what changes, and whether people must read them again. Open
+**Document change requests** from the *Documents* overview. One request can hold several documents. If a process or a
+system changes too, link the change behind it; that change is approved first.
+
+Someone else from Quality approves the request. Then upload the new revisions: each one is tied to the request. When all
+of them are in effect, Quality closes the request. On the same page Quality can require a request for every change.
 
 ## When several people sign
 

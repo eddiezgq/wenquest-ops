@@ -502,6 +502,10 @@ def obsolete(conn, email: str, doc_id: int, reason: str) -> dict:
         doc = locked(conn, doc_id)
         if doc["status"] not in ("effective", "confirmed", "approved"):
             raise DocError(say("only an effective, approved or kept document can be made obsolete"))
+        if doc["status"] == "effective" and doc["doc_type"] in controlled(conn):
+            under = _request_item(conn, doc, ("obsolete",))
+            if under:
+                log(conn, doc_id, email, "under change request", under["name"])
         row = conn.execute("update documents set status = 'obsolete', obsolete_reason = %s, updated_at = now() "
                            "where id = %s returning *", (reason.strip(), doc_id)).fetchone()
         log(conn, doc_id, email, "obsolete" if doc["status"] != "approved" else "withdrawn before taking effect",
@@ -510,6 +514,22 @@ def obsolete(conn, email: str, doc_id: int, reason: str) -> dict:
         conn.execute("update doc_training set status = 'superseded', done_at = now(), note = %s where document_id = "
                      "%s and status = 'pending'", (why, doc_id))
     return row
+
+
+def request_required(conn) -> bool:
+    """Whether a controlled document changes only under an approved change request (ADR-0048)."""
+    r = conn.execute("select required from doc_request_rule order by id desc limit 1").fetchone()
+    return bool(r and r["required"])
+
+
+def _request_item(conn, doc: dict, kinds: tuple[str, ...]) -> dict | None:
+    """The approved request this change is made under; without one the change is refused where a company needs it."""
+    i = conn.execute("select i.*, r.name from doc_request_items i join doc_requests r on r.id = i.request_id where "
+                     "i.document_id = %s and i.kind = any(%s) and i.revision_id is null and r.status = 'approved' "
+                     "order by r.approved_at limit 1", (doc["id"], list(kinds))).fetchone()
+    if i is None and request_required(conn):
+        raise DocError(say("{name} changes only under an approved document change request", name=name_of(doc)))
+    return i
 
 
 def new_revision(conn, email: str, doc_id: int, *, name: str, data: bytes, revision: str) -> dict:
@@ -526,6 +546,7 @@ def new_revision(conn, email: str, doc_id: int, *, name: str, data: bytes, revis
                         "'approved')",
                         (doc_id,)).fetchone():
             raise DocError(say("a new revision of this document is already in progress"))
+        under = _request_item(conn, old, ("revision", "title"))
         imp = new_import(conn, email, say("New revision of {name}", name=old["number"] or old["title"]))
         doc = add_file(conn, imp["id"], name, data)
         if doc["sha256"] == old["sha256"]:
@@ -539,6 +560,11 @@ def new_revision(conn, email: str, doc_id: int, *, name: str, data: bytes, revis
             "updated_at = now() where id = %s returning *",
             (old["doc_type"], old["process"], old["number"], old["title"], revision, old["owner"], old["language"],
              old["summary"], doc_id, email, Jsonb(old["trainees"]), doc["id"])).fetchone()
+        if under:
+            conn.execute("update doc_request_items set revision_id = %s where id = %s", (row["id"], under["id"]))
+            row = conn.execute("update documents set needs_training = %s where id = %s returning *",
+                               (under["training"] == "yes", row["id"])).fetchone()
+            log(conn, row["id"], email, "under change request", under["name"])
         log(conn, row["id"], email, "new revision", say("revision {revision} of document {id}", revision=revision,
                                                         id=doc_id))
         log(conn, doc_id, email, "new revision started", say("revision {revision} (document {id})", revision=revision,

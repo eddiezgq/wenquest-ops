@@ -86,6 +86,8 @@ blocks:
     test: tests/test_documents.py::test_controlled_document_approval_and_revision
   - text: 多人签字时，质量最后签；自己写的文件，不能由自己代表质量批准。
     test: tests/test_document_signatures.py::test_the_one_who_signs_for_quality_cannot_approve_their_own_document
+  - text: 要求有申请时，没有已批准的申请，文件不能出新版本，也不能作废。
+    test: tests/test_document_requests.py::test_nothing_changes_outside_a_request
 questions:
   - q: 为什么王丹不能批准演示程序文件？
     a: 演示文件夹是王丹上传的，而上传、确认或送审文件的人不能批准它。孙明可以。
@@ -100,6 +102,14 @@ questions:
   文件随即**生效**，文件被冻结。
 - **新版本**：在已生效的文件上上传下一个版本。新版本同样要经过批准；批准后，旧版本自动作废（仍可查阅）。
 - “作废”需要写明原因。历史和签字不能修改或删除。
+
+## 申请修改文件
+
+文件变更申请写明改哪些文件、为什么改、改什么、大家要不要重新读。从“文件”概览打开“文件变更申请”。一张申请可以包含多份文件。
+过程或系统也跟着变时，要关联背后的变更，而且那张变更要先批准。
+
+申请由质量部的其他人批准。批准后再上传新版本，每个新版本都会挂在这张申请下。全部生效以后，由质量部关闭申请。
+质量部也可以在同一页要求每次变更都必须有申请。
 
 ## 多人签字
 

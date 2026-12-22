@@ -26,6 +26,7 @@ from wqops.hub.docs import checks as CK
 from wqops.hub.docs import classify as K
 from wqops.hub.docs import control as CTL
 from wqops.hub.docs import library as LIB
+from wqops.hub.docs import requests as RQ
 from wqops.hub.docs import store as F
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import records as Q
@@ -299,6 +300,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "revisions": [_iso(r) for r in family], "import": _iso(imp) if imp else None,
             "same_file": same, "batch_ok": K.batch_ok(doc), "controlled": doc["doc_type"] in LIB.controlled(c),
             "adoption": AD.of(c, doc["adoption"]), "approval": AP.view(c, doc, OA.today(company()[0])),
+            "request": RQ.of_revision(c, doc["id"]), "requests": RQ.of_document(c, doc["id"]),
+            "request_required": LIB.request_required(c),
             "involved": sorted(LIB.involved(c, doc)),
             "process_name": LIB.process_names(c).get(doc["process"] or "", None),
             "suggest": LIB.suggestions(c, doc),
@@ -515,6 +518,68 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         need(u, "qms:configure")
         run(lambda: AP.end_signer(c, u["email"], ident(sid), today_()))
         return signing_view(c, u)
+
+    # ---------------------------------------------------------------- document change requests (ADR-0048)
+
+    def configurers(c) -> list[str]:
+        return [r["email"] for r in c.execute("select email, roles from users where active order by email")
+                if P.allows(r["roles"], "qms:configure")]
+
+    def request_view(c, rid: int) -> dict:
+        v = RQ.view(c, rid, configurers(c), today_())
+        return _iso(v) | {"items": [_iso(i) for i in v["items"]]}
+
+    @app.get("/api/doc-requests")
+    def requests(u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return {"required": LIB.request_required(c), "can_configure": P.allows(u["roles"], "qms:configure"),
+                "can_edit": P.allows(u["roles"], "documents:edit"), "rows": [_iso(r) for r in RQ.listing(c)],
+                "changes": c.execute("select id, name, title, status from changes where status not in ('cancelled') "
+                                     "order by id desc limit 300").fetchall()}
+
+    @app.post("/api/doc-requests/rule")
+    async def request_rule(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        if not isinstance(d, dict) or type(d.get("required")) is not bool:
+            raise HTTPException(400, say("required is yes or no"))
+        run(lambda: RQ.set_rule(c, u["email"], d["required"], str(d.get("reason") or "")))
+        return {"required": LIB.request_required(c)}
+
+    @app.post("/api/doc-requests", status_code=201)
+    async def request_new(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:edit")
+        d = await body(request)
+        return request_view(c, run(lambda: RQ.save(c, u["email"], None, d))["id"])
+
+    @app.get("/api/doc-requests/{rid}")
+    def request_one(rid: int, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:view")
+        return run(lambda: request_view(c, ident(rid)))
+
+    @app.put("/api/doc-requests/{rid}")
+    async def request_save(rid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "documents:edit")
+        d = await body(request)
+        run(lambda: RQ.save(c, u["email"], ident(rid), d))
+        return request_view(c, rid)
+
+    @app.post("/api/doc-requests/{rid}/{how}")
+    async def request_step(rid: int, how: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """submit, approve (signed), send-back, cancel or close."""
+        need(u, "qms:configure" if how == "close" else "documents:view")
+        d = await body(request)
+        note, who = str(d.get("note") or ""), configurers(c)
+        steps = {"submit": lambda: RQ.submit(c, u["email"], ident(rid)),
+                 "approve": lambda: RQ.approve(c, u, ident(rid), str(d.get("password") or ""), configurers=who,
+                                               today=today_()),
+                 "send-back": lambda: RQ.send_back(c, u["email"], ident(rid), note, configurers=who, today=today_()),
+                 "cancel": lambda: RQ.cancel(c, u["email"], ident(rid), note, configurers=who),
+                 "close": lambda: RQ.close(c, u["email"], ident(rid))}
+        if how not in steps:
+            raise HTTPException(404, say("not found"))
+        run(steps[how])
+        return request_view(c, rid)
 
     # ---------------------------------------------------------------- documents already in force (ADR-0046)
 
