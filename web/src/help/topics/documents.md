@@ -83,11 +83,13 @@ blocks:
     test: tests/test_documents.py::test_rules_classification_review_and_kept_records
   - text: A numbering rule must be a prefix followed by {seq}, such as F-{process}-{seq}.
     test: tests/test_document_checks.py::test_numbering_rules_need_a_sensible_shape
+  - text: A file that cannot be opened, or that there is no room for, does not hold up the others; it is named with the reason after the upload.
+    test: tests/test_document_folders.py::test_what_the_browser_could_not_open_is_named_and_not_gone
   - text: A file that changed in the folder is not taken while its document is under control here.
     test: tests/test_document_folders.py::test_what_changed_in_the_folder
 questions:
   - q: Does anything go to the AI when I upload files?
-    a: No. The text is read on your own server. The AI reads the files only when you choose *Classify with AI* on the *Imports* tab, and only with the company's own key.
+    a: The text is read on your own server. When you point at a folder and the company has an AI key, the AI reads the files the rules are not sure of. Files you drop go to the AI only when you choose *Classify with AI* on the *Imports* tab.
   - q: Why can I not select the demo proposals to confirm together?
     a: Only proposals with high confidence and every quote found in the file can. Files classified by rules have low confidence, so open each one.
   - q: Does WenQuest Ops rename my files?
@@ -102,16 +104,18 @@ that can be searched, with the right revision of each.
 ## Bring your files in
 
 **Point at a folder** is the quickest start: choose the folder your documents are in, for example the SharePoint folder
-on your computer. The page shows how the numbers in the file names look; correct what is wrong and choose *Agree and
-start*. Everything is then sent, read and classified. Next time choose *Synchronise*: only new and changed files are
-sent. The folder is only read. A document in force is never replaced from the folder; the page lists it, and you bring
+on your computer. The rest goes by itself: old versions are left out, everything else is sent, read and sorted, and files
+whose name and title block agree are confirmed in your name. The AI, when the company has a key, reads those the rules
+are not sure of; its proposals wait for you. Files that could not be taken are listed with the reason and do not hold up
+the others. To leave out subfolders or correct the number formats, choose *Choose subfolders*. Next time only new and
+changed files are sent: by itself when you open the page and the browser allows it, or with *Synchronise*. The folder is only read. A document in force is never replaced from the folder; the page lists it, and you bring
 it in as a new revision.
 
 You can also drop files, whole folders or zip files on the *Documents* page (or use *choose files*).
 PDF, Word, Excel, CSV, text and scanned images are taken, up to 50 MB a file. Folder names are kept: they help to
 sort the files. The text is read on your own server; scans are read with OCR.
 
-Nothing goes to the AI until you choose. On the *Imports* tab, each import shows how many files the AI would read and
+For files you drop, nothing goes to the AI until you choose. On the *Imports* tab, each import shows how many files the AI would read and
 roughly how many tokens that is (with the company's own key); then choose **Classify with AI**. Without a key the
 files are classified by rules (file names, folders and labels such as "Doc No."), with limited accuracy.
 

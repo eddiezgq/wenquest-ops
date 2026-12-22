@@ -76,19 +76,25 @@ def _zip(c, imp_id: int, up: UploadFile, taken: list[int]) -> None:
                 LIB.skip(c, imp_id, name, say("could not unpack: {error}", error=exc))
 
 
-def carry_on(c, imp_id: int, today: dt.date) -> None:
+AUTO_AI = 500                 # files of one import the model reads by itself; the rest keep the rules' proposal
+
+
+def carry_on(c, imp_id: int, today: dt.date, model=None, company: str = "the company") -> None:
     """What the sender of an import asked to follow (ADR-0049): the rules classify it, and what the file name and the
-    title block agree on is confirmed in their name. A model is never called without being asked."""
+    title block agree on is confirmed in their name. With ``auto`` the company's model, when there is one, then reads
+    what the rules are not sure of; its proposals wait for a person like all others."""
     imp = LIB.get_import(c, imp_id)
     if not imp["then_do"]:
         return
     user = {"email": imp["created_by"], "roles": []}
     AIC.run(c, user, imp_id, None, today=today, use_ai=False)
-    if imp["then_do"] == "confirm":
+    if imp["then_do"] in ("confirm", "auto"):
         FO.confirm_sure(c, imp["created_by"], imp_id)
+    if imp["then_do"] == "auto" and model is not None and model.configured():
+        AIC.run(c, user, imp_id, model, today=today, company=company, unsure=AUTO_AI)
 
 
-def resume(db_url: str) -> None:
+def resume(db_url: str, model=None, company: str = "the company") -> None:
     """Continue reading text of imports a restart interrupted (in the background, so start-up is not delayed)."""
     with DB.connect(db_url) as c:
         ids = LIB.recover(c)
@@ -98,7 +104,7 @@ def resume(db_url: str) -> None:
             try:
                 with DB.connect(db_url) as c:
                     LIB.extract_import(c, i)
-                    carry_on(c, i, dt.datetime.now(dt.UTC).date())
+                    carry_on(c, i, dt.datetime.now(dt.UTC).date(), model, company)
             except Exception:
                 log.exception("taking text from import %s failed", i)
 
@@ -133,7 +139,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         try:
             with DB.connect(db_url) as c:
                 LIB.extract_import(c, imp_id)
-                carry_on(c, imp_id, OA.today(company()[0]))
+                m = company()[0]
+                carry_on(c, imp_id, OA.today(m), model, (m or {}).get("company", {}).get("name", "the company"))
         except Exception:
             log.exception("taking text from import %s failed", imp_id)
             with DB.connect(db_url) as c:
@@ -187,8 +194,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
 
         folder, going_on, more = number("folder_id"), number("import_id"), form.get("more") == "1"
         then_do = str(form.get("then_do") or "")
-        if then_do not in ("", "classify", "confirm"):
-            raise HTTPException(400, say("then_do is classify or confirm"))
+        if then_do not in ("", "classify", "confirm", "auto"):
+            raise HTTPException(400, say("then_do is classify, confirm or auto"))
         if folder:
             run(lambda: FO.get(c, folder))
         if going_on:
@@ -315,7 +322,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         for i in run(lambda: FO.unfinished(c, ident(fid))):          # sending broke off earlier
             background.add_task(extract_job, i)
         return run(lambda: FO.compare(c, u["email"], ident(fid), d.get("files") if isinstance(d, dict) else None,
-                                      d.get("left_out") if isinstance(d, dict) else None))
+                                      d.get("left_out") if isinstance(d, dict) else None,
+                                      unread=d.get("unread") if isinstance(d, dict) else None))
 
     @app.get("/api/docs/number-formats")
     def get_number_formats(u=Depends(user_dep), c=Depends(conn_dep)):
