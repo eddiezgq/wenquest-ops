@@ -112,8 +112,9 @@ def _waiting(conn, import_id: int, unsure: int) -> list[dict]:
         return conn.execute("select * from documents where import_id = %s and status = 'to_classify' order by id",
                             (import_id,)).fetchall()
     return conn.execute("select * from documents where import_id = %s and status = 'to_review' and engine = 'rules' "
-                        "and text_chars > 0 and duplicate_of is null order by id limit %s",
-                        (import_id, unsure)).fetchall()
+                        "and confidence is distinct from 'high' and "
+                        "text_chars > 0 and duplicate_of is null "
+                        "order by id limit %s", (import_id, unsure)).fetchall()
 
 
 def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *,  # noqa: PLR0912 - one fallback per case

@@ -3350,5 +3350,6 @@
  "Numbers (# a digit, @ a letter, * the rest)": "编号（# 是数字，@ 是字母，* 是其余）",
  "And these people": "以及这些人",
  "Restrict": "限制",
- "only some people open it": "只给指定的人打开"
+ "only some people open it": "只给指定的人打开",
+ "Send the files of a folder into the document library, for people to confirm (ADR-0056)": "把一个文件夹的文件传进资料库，由人确认（ADR-0056）"
 }

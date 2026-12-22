@@ -18,6 +18,7 @@ from starlette.datastructures import UploadFile
 
 from wqops import i18n as I18N
 from wqops.hub import db as DB
+from wqops.hub import integration as IG
 from wqops.hub import permissions as P
 from wqops.hub.docs import access as ACC
 from wqops.hub.docs import adoption as AD
@@ -85,7 +86,8 @@ AUTO_AI = 500                 # files of one import the model reads by itself; t
 def carry_on(c, imp_id: int, today: dt.date, model=None, company: str = "the company") -> None:
     """What the sender of an import asked to follow (ADR-0049): the rules classify it, and what the file name and the
     title block agree on is confirmed in their name. With ``auto`` the company's model, when there is one, then reads
-    what the rules are not sure of; its proposals wait for a person like all others."""
+    what the rules are not sure of; its proposals wait for a person like all others. ``propose``: the same, and nothing
+    is confirmed (files a computer sent, ADR-0056)."""
     imp = LIB.get_import(c, imp_id)
     if not imp["then_do"]:
         return
@@ -93,7 +95,7 @@ def carry_on(c, imp_id: int, today: dt.date, model=None, company: str = "the com
     AIC.run(c, user, imp_id, None, today=today, use_ai=False)
     if imp["then_do"] in ("confirm", "auto"):
         FO.confirm_sure(c, imp["created_by"], imp_id)
-    if imp["then_do"] == "auto" and model is not None and model.configured():
+    if imp["then_do"] in ("auto", "propose") and model is not None and model.configured():
         AIC.run(c, user, imp_id, model, today=today, company=company, unsure=AUTO_AI)
 
 
@@ -180,11 +182,15 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                 "batch_rule": say("high confidence and every quote found in the file")}
 
     @app.post("/api/docs/imports", status_code=201)
-    async def upload(request: Request, background: BackgroundTasks, u=Depends(user_dep),  # noqa: PLR0912
+    async def upload(request: Request, background: BackgroundTasks, u=Depends(user_dep),
                      c=Depends(conn_dep)):
         """Files, folders (relative paths as file names) and zip files in one import batch. A folder comes in several
         requests (``more``, then ``import_id``) and can say what follows (``then_do``, ADR-0049)."""
         need(u, "documents:edit")
+        return await take_in_files(request, background, u["email"], c)
+
+    async def take_in_files(request: Request, background: BackgroundTasks, who: str, c,  # noqa: PLR0912
+                            always: str | None = None) -> dict:
         form = await request.form(max_files=MAX_FILES + 1, max_fields=MAX_FILES + 10)
         ups = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
         if not ups:
@@ -196,17 +202,17 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             return ident(int(v)) if v else None
 
         folder, going_on, more = number("folder_id"), number("import_id"), form.get("more") == "1"
-        then_do = str(form.get("then_do") or "")
-        if then_do not in ("", "classify", "confirm", "auto"):
+        then_do = always or str(form.get("then_do") or "")
+        if then_do not in ("", "classify", "confirm", "auto", "propose"):
             raise HTTPException(400, say("then_do is classify, confirm or auto"))
         if folder:
             run(lambda: FO.get(c, folder))
         if going_on:
             imp = run(lambda: LIB.get_import(c, going_on))
-            if imp["complete"] or imp["created_by"] != u["email"] or imp["folder_id"] != folder:
+            if imp["complete"] or imp["created_by"] != who or imp["folder_id"] != folder:
                 raise HTTPException(409, say("this import does not take more files"))
         else:
-            imp = LIB.new_import(c, u["email"], str(form.get("label") or ""))
+            imp = LIB.new_import(c, who, str(form.get("label") or ""))
             c.execute("update doc_imports set folder_id = %s, then_do = %s, complete = %s where id = %s",
                       (folder, then_do, not more, imp["id"]))
         taken = [imp["files"]]
@@ -224,7 +230,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                     stored = LIB.add_file(c, imp["id"], name, data)
                     taken[0] += 1
                     if folder:
-                        FO.took(c, u["email"], folder, stored)
+                        FO.took(c, who, folder, stored)
                 except LIB.DocError as exc:
                     LIB.skip(c, imp["id"], name, str(exc))
         finally:                                     # also when the upload stops early (disk full): no stuck import
@@ -306,11 +312,13 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
     async def point_at(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         """Point at a folder: its record, and the number formats its file names show that are not set yet."""
         need(u, "documents:edit")
-        d = await body(request)
+        return pointed(c, u["email"], await body(request))
+
+    def pointed(c, who: str, d) -> dict:
         names = d.get("names") if isinstance(d, dict) else None
         if not isinstance(names, list) or len(names) > FO.MAX_FILES or not all(isinstance(n, str) for n in names):
             raise HTTPException(400, say("send the names of the files in the folder"))
-        row = run(lambda: FO.point_at(c, u["email"], str(d.get("name") or "")))
+        row = run(lambda: FO.point_at(c, who, str(d.get("name") or "")))
         have = LIB.number_formats(c)
         shapes = {r["shape"] for r in have}
         return {"folder": _iso(row), "formats": have, "controlled": sorted(LIB.controlled(c)),
@@ -321,12 +329,61 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
                       c=Depends(conn_dep)):
         """What the library has not seen: the browser sends each file's path, size and SHA-256, and then only those."""
         need(u, "documents:edit")
-        d = await body(request)
+        return compared(c, u["email"], fid, await body(request), background)
+
+    def compared(c, who: str, fid: int, d, background: BackgroundTasks) -> dict:
         for i in run(lambda: FO.unfinished(c, ident(fid))):          # sending broke off earlier
             background.add_task(extract_job, i)
-        return run(lambda: FO.compare(c, u["email"], ident(fid), d.get("files") if isinstance(d, dict) else None,
+        return run(lambda: FO.compare(c, who, ident(fid), d.get("files") if isinstance(d, dict) else None,
                                       d.get("left_out") if isinstance(d, dict) else None,
                                       unread=d.get("unread") if isinstance(d, dict) else None))
+
+    # ---------------------------------------------------------------- a computer that sends a folder (ADR-0056)
+
+    async def sent(request: Request, c, fn):
+        """A call with a documents:send token: checked, run and logged. It can do these three things and no more."""
+        auth, path = request.headers.get("authorization", ""), request.url.path
+        tok = IG.authenticate(c, auth[7:].strip() if auth[:7].lower() == "bearer " else None)
+        status = 200
+        try:
+            if tok is None:
+                raise HTTPException(401, say("a valid access token is needed (Authorization: Bearer wqo_...)"))
+            if "documents:send" not in tok["scopes"]:
+                raise HTTPException(403, say("this token may not: {scope}",
+                                             scope=I18N.label(IG.SCOPES["documents:send"])))
+            return await fn(f"computer: {tok['name']}")
+        except HTTPException as exc:
+            status = exc.status_code
+            raise
+        except Exception:
+            status = 500
+            raise
+        finally:
+            IG.called(c, tok["id"] if tok else None, request.method, path, status)
+
+    @app.post("/api/integration/v1/documents/folders")
+    async def machine_folder(request: Request, c=Depends(conn_dep)):
+        """The folder's record. Number formats its names show and the company has not set are taken when sure."""
+        async def go(who):
+            v = pointed(c, who, await body(request))
+            new = [{k: x[k] for k in ("shape", "version", "doc_type")} for x in v["suggestions"] if x["sure"]]
+            if new:
+                run(lambda: LIB.set_number_formats(c, who, [*v["formats"], *new]))
+            return {"folder": v["folder"], "formats_added": new}
+        return await sent(request, c, go)
+
+    @app.post("/api/integration/v1/documents/folders/{fid}/compare")
+    async def machine_compare(fid: int, request: Request, background: BackgroundTasks, c=Depends(conn_dep)):
+        async def go(who):
+            return compared(c, who, fid, await body(request), background)
+        return await sent(request, c, go)
+
+    @app.post("/api/integration/v1/documents/files")
+    async def machine_files(request: Request, background: BackgroundTasks, c=Depends(conn_dep)):
+        """Files as on the page (``folder_id``, ``more``, ``import_id``). Nothing is confirmed: a person does that."""
+        async def go(who):
+            return await take_in_files(request, background, who, c, always="propose")
+        return await sent(request, c, go)
 
     @app.get("/api/docs/number-formats")
     def get_number_formats(u=Depends(user_dep), c=Depends(conn_dep)):
