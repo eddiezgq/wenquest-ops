@@ -4349,5 +4349,6 @@
  "{number}, {name}: need is yes, as needed or no": "{number}，{name}：是否必读填 yes、as needed 或 no",
  "{number}, {name}: the date read is missing or after today": "{number}，{name}：阅读日期缺失或在今天之后",
  "{number}, {name}: the revision read is missing": "{number}，{name}：没写读的是哪一版",
- "read revision {revision} before this system; from {source}": "在本系统之前读过第 {revision} 版；来自 {source}"
+ "read revision {revision} before this system; from {source}": "在本系统之前读过第 {revision} 版；来自 {source}",
+ "write * for the product and # for the chapter's digits, for example *-C##": "产品写 *，章的数字写 #，例如 *-C##"
 }

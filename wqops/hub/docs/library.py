@@ -24,6 +24,7 @@ from wqops.hub.docs import classify as K
 from wqops.hub.docs import control as CTL
 from wqops.hub.docs import extract as X
 from wqops.hub.docs import formats as NF
+from wqops.hub.docs import sets as SETS
 from wqops.hub.docs import store as F
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -113,9 +114,10 @@ def add_file(conn, import_id: int, raw_name: str, data: bytes) -> dict:
     first = conn.execute("select id from documents where sha256 = %s and status <> 'rejected' order by id limit 1",
                          (sha,)).fetchone()
     row = conn.execute(
-        "insert into documents (import_id, sha256, size_bytes, original_name, path, mime, duplicate_of) "
-        "values (%s, %s, %s, %s, %s, %s, %s) returning *",
-        (import_id, sha, len(data), name, path, X.mime(name), first["id"] if first else None)).fetchone()
+        "insert into documents (import_id, sha256, size_bytes, original_name, path, mime, duplicate_of, copy_for) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s) returning *",
+        (import_id, sha, len(data), name, path, X.mime(name), first["id"] if first else None,
+         SETS.copy_for(name))).fetchone()
     conn.execute("update doc_imports set files = files + 1 where id = %s", (import_id,))
     return row
 
@@ -254,7 +256,9 @@ def confirm(conn, email: str, doc_id: int, changes: dict | None = None) -> dict:
         corrected = [{"field": k, "from": str(doc[k]) if doc[k] is not None else None, "to": v}
                      for k, v in changes.items() if (str(doc[k]) if doc[k] is not None else None) != v]
         # a document the model drafted (ADR-0016, 16c) is approved by someone else whatever its type
-        kept = f["doc_type"] not in controlled(conn) and not doc.get("ai_drafted") and not doc.get("generated_from")
+        # a shortened copy for a customer is kept as it is: the original is the controlled one (ADR-0053)
+        kept = doc["copy_for"] is not None or (f["doc_type"] not in controlled(conn) and not doc.get("ai_drafted")
+                                               and not doc.get("generated_from"))
         row = conn.execute(
             "update documents set doc_type = %s, process = %s, number = %s, title = %s, revision = %s, "
             "effective_date = %s, owner = %s, language = %s, summary = %s, corrected = %s, confirmed_by = %s, "
@@ -692,7 +696,8 @@ def overview(conn) -> dict:
 # ---------------------------------------------------------------- checks and numbering (14b)
 
 CHECK_COLS = ("id, sha256, status, doc_type, process, number, title, revision, effective_date, refs, original_name, "
-              "path, supersedes, number_marks, exists (select 1 from doc_reviews r where r.document_id = documents.id "
+              "path, supersedes, number_marks, copy_for, "
+              "exists (select 1 from doc_reviews r where r.document_id = documents.id "
               "and r.status = 'approved') as reviewed")
 
 

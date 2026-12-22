@@ -221,7 +221,8 @@ def issues(docs: list[dict], processes: dict[str, dict], convs: dict[str, dict],
     # one number: revisions, which is current, and conflicts
     by_no = defaultdict(list)
     for d in live:
-        if d.get("number") and d.get("doc_type") in NUMBERED and d["id"] not in dup_ids:
+        if d.get("number") and d.get("doc_type") in NUMBERED and d["id"] not in dup_ids \
+                and d.get("copy_for") is None:             # a copy made for a customer carries the number too
             by_no[norm_no(d["number"])].append(d)
     for no, everything in by_no.items():
         ids = {d["id"] for d in everything}

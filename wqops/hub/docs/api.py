@@ -28,6 +28,7 @@ from wqops.hub.docs import control as CTL
 from wqops.hub.docs import folders as FO
 from wqops.hub.docs import library as LIB
 from wqops.hub.docs import requests as RQ
+from wqops.hub.docs import sets as SETS
 from wqops.hub.docs import store as F
 from wqops.hub.docs import training as TM
 from wqops.hub.ont import api as OA
@@ -380,7 +381,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "text": body_[:TEXT_SHOWN], "text_more": max(0, len(body_) - TEXT_SHOWN),
             "history": LIB.history(c, doc["id"]), "signatures": Q.signatures(c, "document", doc["id"]),
             "revisions": [_iso(r) for r in family], "import": _iso(imp) if imp else None,
-            "same_file": same, "batch_ok": K.batch_ok(doc), "controlled": doc["doc_type"] in LIB.controlled(c),
+            "same_file": same, "batch_ok": K.batch_ok(doc),
+            "controlled": doc["copy_for"] is None and doc["doc_type"] in LIB.controlled(c),
             "adoption": AD.of(c, doc["adoption"]), "approval": AP.view(c, doc, OA.today(company()[0])),
             "request": RQ.of_revision(c, doc["id"]), "requests": RQ.of_document(c, doc["id"]),
             "request_required": LIB.request_required(c),
@@ -705,6 +707,20 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             raise HTTPException(400, say("open is yes or no"))
         run(lambda: AD.set_door(c, u["email"], d["open"], str(d.get("reason") or "")))
         return in_force_view(c, u)
+
+    @app.get("/api/doc-sets")
+    def doc_sets(q: str = "", u=Depends(user_dep), c=Depends(conn_dep)):
+        """Specifications by product (ADR-0053), found by item number, name or supplier."""
+        need(u, "documents:view")
+        rows = SETS.sets(c)
+        return {"sets": SETS.of_item(rows, q) if q.strip() else rows, "shape": SETS.shape(c),
+                "can_configure": P.allows(u["roles"], "qms:configure")}
+
+    @app.post("/api/doc-sets/shape")
+    async def doc_sets_shape(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        return {"shape": run(lambda: SETS.set_shape(c, u["email"], str(d.get("shape") or "")))}
 
     @app.get("/api/training-matrix")
     def training_matrix(u=Depends(user_dep), c=Depends(conn_dep)):
