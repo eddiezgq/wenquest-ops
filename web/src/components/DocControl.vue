@@ -17,7 +17,7 @@ const done = ref('')
 const roles = ref([])
 const people = ref([])
 const needs = ref(false)
-const rv = ref({ outcome: 'no_change', note: '', revision_id: '', next_due: '' })
+const rv = ref({ why: 'periodic', reference: '', outcome: 'no_change', note: '', revision_id: '', next_due: '' })
 const pw = ref('')
 const note = ref('')
 const waive = ref({})
@@ -85,6 +85,9 @@ async function doWaive(tr) {
         <p v-else class="mt-1 text-ink-gray-5">{{ t('Waiting for someone other than the reviewer to approve it.') }}</p>
       </div>
       <form v-else-if="canEdit" class="mt-2 flex flex-wrap items-end gap-2" @submit.prevent="review">
+        <label class="wq-field">{{ t('Why it is reviewed') }}<select v-model="rv.why" class="wq-select">
+          <option v-for="(l, k) in d.review_why" :key="k" :value="k">{{ t(l) }}</option></select></label>
+        <label v-if="rv.why !== 'periodic'" class="wq-field">{{ t('Record behind it') }}<input v-model="rv.reference" class="wq-input w-40" required></label>
         <label class="wq-field">{{ t('Outcome') }}<select v-model="rv.outcome" class="wq-select">
           <option v-for="(l, k) in d.review_outcomes" :key="k" :value="k">{{ t(l) }}</option></select></label>
         <label v-if="rv.outcome === 'change'" class="wq-field">{{ t('New revision') }}<select v-model="rv.revision_id" class="wq-select"><option value="" />
@@ -94,7 +97,7 @@ async function doWaive(tr) {
         <Button type="submit" :label="t('Record the review')" />
       </form>
       <ul v-if="d.reviews.length" class="mt-3 text-sm text-ink-gray-6"><li v-for="r in d.reviews" :key="r.id">
-        {{ r.reviewed_on }} · {{ t('{outcome} by {who}', { outcome: t(d.review_outcomes[r.outcome]), who: r.reviewed_by }) }} · {{ t(r.status) }}<template v-if="r.approved_by"> {{ t('by {who}', { who: r.approved_by }) }}</template>{{ r.note ? ` · ${r.note}` : '' }}</li></ul>
+        {{ r.reviewed_on }} · {{ t(d.review_why[r.why]) }}{{ r.reference ? ` (${r.reference})` : '' }} · {{ t('{outcome} by {who}', { outcome: t(d.review_outcomes[r.outcome]), who: r.reviewed_by }) }} · {{ t(r.status) }}<template v-if="r.approved_by"> {{ t('by {who}', { who: r.approved_by }) }}</template>{{ r.note ? ` · ${r.note}` : '' }}</li></ul>
     </template>
   </section>
 </template>

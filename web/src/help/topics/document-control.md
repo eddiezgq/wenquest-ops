@@ -156,4 +156,5 @@ starts without signatures.
   took effect or after its last approved review. On the document's page, record a review: no change, a change (name
   the new revision it started), or postponed (with the reason and a new date). Someone other than the reviewer
   approves it with a password; only then does the next due date move. *My reading → Reviews due* lists what is due
-  and overdue.
+  and overdue. A review can also be started by a CAPA, an audit, a change, a new rule or a complaint: say so and name the
+  record; the next periodic date then stays. The review log and the master list can be downloaded there for Excel.

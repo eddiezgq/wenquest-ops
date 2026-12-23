@@ -75,6 +75,7 @@ async function saveType(k) {
 
   <section v-if="v && tab === 'reviews'" data-help="reading-reviews" class="wq-panel p-5">
     <p class="wq-muted mb-3">{{ t("Documents in effect whose type is reviewed periodically, by when the next review is due. Record a review on the document's page; someone else approves it.") }}</p>
+    <p class="mb-3 flex flex-wrap gap-4"><a href="/api/doc-lists/review-log.xlsx" class="wq-link">{{ t('Review log (Excel)') }}</a><a href="/api/doc-lists/master-list.xlsx" class="wq-link">{{ t('Master list (Excel)') }}</a></p>
     <p v-if="!v.reviews.length" class="wq-muted">{{ t('None.') }}</p>
     <table v-else class="wq-table text-sm"><thead><tr><th>{{ t('Document') }}</th><th>{{ t('In effect since') }}</th><th>{{ t('Review due') }}</th><th>{{ t('Waiting') }}</th></tr></thead>
       <tbody><tr v-for="r in v.reviews" :key="r.id">

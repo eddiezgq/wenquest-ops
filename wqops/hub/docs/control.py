@@ -23,6 +23,9 @@ from wqops.hub.docs import classify as K
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
+WHY = {"periodic": "Periodic review", "capa": "Trigger-based (CAPA)", "audit": "Trigger-based (audit)",
+       "change": "Trigger-based (change)", "regulatory": "Trigger-based (regulatory)",
+       "complaint": "Trigger-based (complaint)"}
 OUTCOMES = {"no_change": "No change needed", "change": "A change is needed (new revision started)",
             "postponed": "Postponed"}
 
@@ -101,20 +104,29 @@ def next_review(conn, doc: dict) -> dt.date | None:
     if not st or not st["review_months"] or doc["status"] != "effective":
         return None
     due = add_months(doc["effective_date"], st["review_months"]) if doc.get("effective_date") else None
-    last = conn.execute("select outcome, reviewed_on, next_due from doc_reviews where document_id = %s and status = "
-                        "'approved' order by approved_at desc, id desc limit 1", (doc["id"],)).fetchone()
+    last = conn.execute("select outcome, reviewed_on, next_due from doc_reviews where document_id = %s and "
+                        "why = 'periodic' and status = 'approved' order by approved_at desc, id desc limit 1",
+                        (doc["id"],)).fetchone()
     if last:
         due = last["next_due"] if last["outcome"] == "postponed" else add_months(last["reviewed_on"],
                                                                                    st["review_months"])
     return due
 
 
-def record_review(conn, email: str, doc_id: int, outcome: str, note: str, *, today: dt.date,
-                  revision_id: int | None = None, next_due=None) -> dict:
-    """The reviewer records a review of the revision in effect; someone else approves it."""
+def record_review(conn, email: str, doc_id: int, outcome: str, note: str, *, today: dt.date,  # noqa: PLR0912
+                  revision_id: int | None = None, next_due=None, why: str = "periodic", reference: str = "") -> dict:
+    """The reviewer records a review of the revision in effect; someone else approves it. ``why``: the interval, or
+    what happened, with the record behind it; such a review leaves the day of the next periodic one as it is."""
     doc = _doc(conn, doc_id)
     if doc["status"] != "effective":
         raise ControlError(say("only a document in effect is reviewed"))
+    reference = reference.strip()[:300]
+    if why not in WHY:
+        raise ControlError(say("choose why it is reviewed"))
+    if why != "periodic" and not reference:
+        raise ControlError(say("name the record behind it, such as the CAPA, audit or change"))
+    if why != "periodic" and outcome == "postponed":
+        raise ControlError(say("only a periodic review is postponed"))
     if outcome not in OUTCOMES:
         raise ControlError(say("the outcome is no change, a change, or postponed"))
     if outcome == "change":
@@ -139,8 +151,9 @@ def record_review(conn, email: str, doc_id: int, outcome: str, note: str, *, tod
                         (doc_id,)).fetchone():
             raise ControlError(say("a review of this document is waiting for approval"))
         row = conn.execute("insert into doc_reviews (document_id, outcome, note, revision_id, next_due, reviewed_by, "
-                           "reviewed_on) values (%s, %s, %s, %s, %s, %s, %s) returning *",
-                           (doc_id, outcome, note.strip()[:2000], revision_id, due, email, today)).fetchone()
+                           "reviewed_on, why, reference) values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                           "returning *", (doc_id, outcome, note.strip()[:2000], revision_id, due, email, today, why,
+                                           reference)).fetchone()
         _log(conn, doc_id, email, "reviewed", say("{outcome}: {note}", outcome=say(OUTCOMES[outcome]),
                                                   note=note.strip()) if note.strip() else say(OUTCOMES[outcome]))
     return row
