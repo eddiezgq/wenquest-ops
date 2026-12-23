@@ -40,7 +40,9 @@ SYSTEM = (
     "it), otherwise 'ask'. Every characteristic has a quote: words copied exactly from the specification, at most 25 "
     "words. For a measured one of a table by item, quote the item's whole row, give the nominal from that row, and put "
     "the words with the tolerance (the column heading, for example) in tolerance_quote with minus and plus; when the "
-    "specification states limits, give lsl and usl instead. Never compute, convert or guess a number; leave out what "
+    "specification states limits, give lsl and usl instead. Take every dimension of the item's row that has a "
+    "tolerance. What the specification asks for without a number is an attribute, not measured. Never compute, "
+    "convert or guess a number; leave out what "
     "is not written. severity is how bad failing it is, only if the specification says so. List as defects the "
     "defects the specification classifies for the buyer's inspection, each in the specification's own short words, "
     "under the characteristic they belong to. Keep names under 60 characters and methods under 200. A person checks "
@@ -73,7 +75,7 @@ def draft(conn, user: dict, item_code: str, aql, model, *, also=(), chapters=Non
     try:
         text = "\n\n".join(f"=== {d['number']} revision {d['revision']}: {d['title']}\n{d['text']}" for d in docs)
         resp = model.create(SYSTEM, [{"role": "user", "content": f"Item: {item_code} ({spec['family']})\n\n{text}"}],
-                            [TOOL], 7000, tool_choice={"type": "tool", "name": "inspection_plan"})
+                            [TOOL], 14000, tool_choice={"type": "tool", "name": "inspection_plan"})
         if resp.get("stop_reason") == "max_tokens":
             raise L.LlmError(say("the model's answer was cut off"))
         use = next((b for b in resp.get("content", []) if b.get("type") == "tool_use"), None)
