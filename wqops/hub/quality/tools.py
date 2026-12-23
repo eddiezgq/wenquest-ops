@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 
 from wqops import i18n as I18N
 from wqops.hub.quality import iqc as I
+from wqops.hub.quality import layers as LY
 from wqops.hub.quality import measurements as ME
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import sampling as S
@@ -121,6 +122,10 @@ def pareto_for(conn, source: str, by: str, *, since=None, until=None,  # noqa: P
                     continue
                 v = rd["characteristic"] if by == "characteristic" else ins[by]
                 add(_key(v), 1, {"kind": "iqc", "id": ins["id"], "name": ins["name"], "title": rd["characteristic"]})
+            for d in LY.defects(conn, ins["id"]):               # inspected in layers: the defects found
+                what = d["defect"] or d["characteristic"]
+                add(_key(what if by == "characteristic" else ins[by]), 1,
+                    {"kind": "iqc", "id": ins["id"], "name": ins["name"], "title": what})
     elif source == "complaints":
         for r in conn.execute("select id, name, item_code, customer, source, description from complaints where status "
                               "<> 'cancelled' and received_on >= %s and received_on < %s order by id", (lo, hi)):

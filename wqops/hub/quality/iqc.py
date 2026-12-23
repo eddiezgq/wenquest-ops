@@ -26,6 +26,8 @@ from wqops.hub.quality import approval as AP
 from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import incoming as IN
+from wqops.hub.quality import layer_rules as LR
+from wqops.hub.quality import layers as LY
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import revision_gate as RG
 from wqops.hub.quality import sampling as S
@@ -96,7 +98,8 @@ def set_setting(conn, email: str, key: str, value) -> dict:
 # ---------------------------------------------------------------- the sampling table
 
 def rows(conn, active_only: bool = False) -> list[dict]:
-    used = {r["sampling_row_id"] for r in conn.execute("select distinct sampling_row_id from iqc_inspections")}
+    used = {r["sampling_row_id"] for r in conn.execute(
+        "select sampling_row_id from iqc_inspections union select sampling_row_id from iqc_layers")}
     out = []
     for r in conn.execute("select * from iqc_sampling_rows where active or not %s order by aql, level, lot_min, id",
                           (active_only,)).fetchall():
@@ -203,6 +206,13 @@ def _chars(raw) -> list[dict]:
             raise IqcError(say("{name}: skip-lot is yes or no", name=x["name"] or "?"))
         if c.get("skip_lot"):
             x["skip_lot"] = True                  # a general characteristic: may be tested on one lot in N (42f)
+        if c.get("layer"):                        # a plan in layers (ADR-0058)
+            x["layer"], x["severity"] = str(c["layer"]).strip()[:100], c.get("severity")
+            if c.get("defects") and c.get("kind") == "attribute":
+                if not isinstance(c["defects"], list) or not all(isinstance(d, dict) for d in c["defects"]):
+                    raise IqcError(say("{name}: each defect has a name and a severity", name=x["name"] or "?"))
+                x["defects"] = [{"name": str(d.get("name") or "").strip()[:200], "severity": d.get("severity")}
+                                for d in c["defects"]]
         for lim in ("lsl", "usl"):
             v = c.get(lim)
             x[lim] = None if v in (None, "") else _num(v, say("{name}: the limit", name=x["name"])
@@ -231,7 +241,8 @@ def enabled_plan(conn, item_code: str) -> dict | None:
                         (item_code,)).fetchone()
 
 
-def new_plan(conn, email: str, item_code: str, aql, characteristics, note: str = "") -> dict:  # noqa: PLR0917
+def new_plan(conn, email: str, item_code: str, aql, characteristics, note: str = "", *,  # noqa: PLR0917
+             layers: list | None = None, accept: dict | None = None) -> dict:
     item_code = str(item_code or "").strip()
     if not item_code:
         raise IqcError(say("which item is the plan for?"))
@@ -244,14 +255,35 @@ def new_plan(conn, email: str, item_code: str, aql, characteristics, note: str =
             raise IqcError(say("{item_code} already has a draft plan: change that one", item_code=item_code))
         v = conn.execute("select coalesce(max(version), 0) + 1 as v from iqc_plans where item_code = %s",
                          (item_code,)).fetchone()["v"]
-        row = conn.execute("insert into iqc_plans (item_code, version, aql, characteristics, note, created_by) "
-                           "values (%s, %s, %s, %s, %s, %s) returning *",
-                           (item_code, v, a, Jsonb(chars), note.strip()[:1000], email)).fetchone()
+        row = conn.execute("insert into iqc_plans (item_code, version, aql, characteristics, note, created_by, "
+                           "layers, accept) values (%s, %s, %s, %s, %s, %s, %s, %s) returning *",
+                           (item_code, v, a, Jsonb(chars), note.strip()[:1000], email,
+                            Jsonb(layers) if layers else None, Jsonb(accept) if layers else None)).fetchone()
         log(conn, "plan", row["id"], email, "drafted", say("{item_code} version {v}", item_code=item_code, v=v))
     return row
 
 
-def update_plan(conn, email: str, plan_id: int, *, aql=None, characteristics=None, note: str | None = None) -> dict:
+def copy_plan(conn, email: str, plan_id: int, item_codes) -> list[dict]:
+    """The same plan drafted for other items (sizes of one product): change what differs, then have each enabled."""
+    p = plan(conn, plan_id)
+    if not isinstance(item_codes, list) or not item_codes or len(item_codes) > 200:
+        raise IqcError(say("choose the items to copy the plan to"))
+    with conn.transaction():
+        return [new_plan(conn, email, code, float(p["aql"]), p["characteristics"], p["note"], layers=p["layers"],
+                         accept=p["accept"]) for code in dict.fromkeys(str(x).strip() for x in item_codes)]
+
+
+def _check_plan(p: dict) -> None:
+    errs = S.check_characteristics(p["characteristics"])
+    if p["layers"] and not errs:
+        errs = LR.check_layers(p["layers"], p["accept"]) or LR.check_chars(p["characteristics"], p["layers"])
+    if errs:
+        raise IqcError(Q.join(errs, "; "))
+
+
+def update_plan(conn, email: str, plan_id: int, *, aql=None, characteristics=None, note: str | None = None,
+                layers=None, accept=None) -> dict:
+    """``layers``: None leaves them, an empty list inspects the lot as one sample again."""
     p = plan(conn, plan_id)
     if p["status"] != "draft":
         raise IqcError(say("the plan is {status}: make a new version to change it", status=Q.word(p['status'])))
@@ -259,10 +291,12 @@ def update_plan(conn, email: str, plan_id: int, *, aql=None, characteristics=Non
     chars = p["characteristics"] if characteristics is None else _chars(characteristics)
     if float(a) <= 0:
         raise IqcError(say("the AQL is a number above 0"))
+    ls, acc = (p["layers"], p["accept"]) if layers is None else LY.clean(layers, accept)
     with conn.transaction():
-        row = conn.execute("update iqc_plans set aql = %s, characteristics = %s, note = %s, updated_at = now() "
-                           "where id = %s and status = 'draft' returning *",
-                           (a, Jsonb(chars), p["note"] if note is None else note.strip()[:1000], plan_id)).fetchone()
+        row = conn.execute("update iqc_plans set aql = %s, characteristics = %s, note = %s, layers = %s, accept = %s, "
+                           "updated_at = now() where id = %s and status = 'draft' returning *",
+                           (a, Jsonb(chars), p["note"] if note is None else note.strip()[:1000],
+                            Jsonb(ls) if ls else None, Jsonb(acc) if ls else None, plan_id)).fetchone()
         if row is None:
             raise IqcError(say("the plan changed meanwhile: open it again"))
         log(conn, "plan", plan_id, email, "changed")
@@ -272,6 +306,8 @@ def update_plan(conn, email: str, plan_id: int, *, aql=None, characteristics=Non
 def fingerprint(p: dict) -> str:
     body = {"item_code": p["item_code"], "version": p["version"], "aql": float(p["aql"]),
             "characteristics": p["characteristics"]}
+    if p.get("layers"):
+        body |= {"layers": p["layers"], "accept": p["accept"]}
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -281,15 +317,14 @@ def enable_plan(conn, user: dict, plan_id: int, password: str, seen: str | None 
     p = plan(conn, plan_id)
     if p["status"] != "draft":
         raise IqcError(say("the plan is {status}", status=Q.word(p['status'])))
-    errs = S.check_characteristics(p["characteristics"])
-    if errs:
-        raise IqcError(Q.join(errs, "; "))
+    _check_plan(p)
     if settings(conn)["plan_by_other"] and p["created_by"] == user["email"]:
         raise PermissionError(say("someone other than the person who drafted the plan enables it"))
-    if not conn.execute("select 1 from iqc_sampling_rows where active and aql = %s and level = 'normal'",
-                        (p["aql"],)).fetchone():
-        raise IqcError(say("the sampling table has no normal rows for AQL {aql}: add them first",
-                           aql=format(float(p['aql']), 'g')))
+    for a in LY.aqls(p):
+        if not conn.execute("select 1 from iqc_sampling_rows where active and aql = %s and level = 'normal'",
+                            (a,)).fetchone():
+            raise IqcError(say("the sampling table has no normal rows for AQL {aql}: add them first",
+                               aql=format(a, 'g')))
     Q.check_signer(conn, user, password)
     with conn.transaction():
         conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"wqo-iqc-plan:{p['item_code']}",))
@@ -328,7 +363,8 @@ def new_version(conn, email: str, plan_id: int) -> dict:
     p = plan(conn, plan_id)
     if p["status"] not in ("enabled", "retired"):
         raise IqcError(say("a new version is made from a plan that was in use"))
-    return new_plan(conn, email, p["item_code"], p["aql"], p["characteristics"], p["note"])
+    return new_plan(conn, email, p["item_code"], p["aql"], p["characteristics"], p["note"], layers=p["layers"],
+                    accept=p["accept"])
 
 
 # ---------------------------------------------------------------- inspection levels and switching
@@ -494,8 +530,40 @@ def _not_held(conn, item_code: str) -> None:
         raise IqcError(held)
 
 
+def _places(conn, ins: dict, p: dict, ys: list[dict] | None, sp: dict) -> str:
+    """The layers, or a reading for each sample unit and characteristic; what was sampled, in words."""
+    level = Q.word(ins["level"])
+    if ys is not None:
+        LY.make(conn, ins, p, ys)
+        return say("{level} inspection of {qty} in layers", level=level, qty=ins["lot_qty"]) + ": " + Q.join(
+            [f"{y['name']} {y['planned_n'] or '?'}" for y in ys])
+    with conn.cursor() as cur:
+        cur.executemany("insert into iqc_readings (inspection_id, sample, characteristic) values (%s, %s, %s)",
+                        [(ins["id"], i, c["name"]) for i in range(1, sp["n"] + 1) for c in p["characteristics"]
+                         if c["name"] not in ins["skipped"]])
+    return say("{level} inspection of {qty}: n {n}, Ac {ac}, Re {re} (every piece)" if sp["all"] else
+               "{level} inspection of {qty}: n {n}, Ac {ac}, Re {re}", level=level, qty=ins["lot_qty"], n=sp["n"],
+               ac=sp["ac"], re=sp["re"])
+
+
+def _planned(conn, p: dict, level: str, qty: int) -> tuple[list[dict] | None, dict | None, dict, bool]:
+    """The layers or the sampling table row, the sample, and whether a row used is not checked yet."""
+    try:
+        table = rows(conn, active_only=True)
+        if p["layers"]:
+            ys = LY.propose(table, p, level, qty)
+            # the largest sample known so far; what was sampled is final when the inspector signs
+            return ys, None, {"n": max((y["planned_n"] or 1) for y in ys), "ac": 0, "re": 1}, any(
+                y["row"] and y["row"]["verified_by"] is None for y in ys)
+        row = S.lookup(table, float(p["aql"]), level, qty)
+        return None, row, S.plan_for(row, qty), row["verified_by"] is None
+    except S.SamplingError as exc:
+        raise IqcError(str(exc)) from exc
+
+
 def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None = None,  # noqa: PLR0912
-          supplier: str | None = None, lot_no: str = "", today: dt.date | None = None) -> dict:
+          supplier: str | None = None, lot_no: str = "", today: dt.date | None = None,
+          po_no: str = "", mfg_date=None, exp_date=None) -> dict:
     """Begin the inspection of a lot: n, Ac and Re from the sampling table for the plan's AQL, the lot size and the
     supplier's inspection level; one reading per sample unit and characteristic."""
     item_code = str(item_code or "").strip()
@@ -512,6 +580,7 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
     qty = _int(lot_qty, say("the lot size"))
     if qty < 1:
         raise IqcError(say("the lot size is at least 1"))
+    made, expires = _dates(mfg_date, exp_date, today or dt.datetime.now(dt.UTC).date())
     standing = None
     entries = asl_entries(conn)
     if settings(conn)["asl_enforced"] and entries:      # the list is in use once it has entries
@@ -520,11 +589,7 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
             raise IqcError(say("{why}: approve the supplier first (Approved suppliers)", why=st['why']))
         standing = st["why"] if st["outcome"] == "flag" else "approved"
     level = level_of(conn, supplier, item_code)["level"]
-    try:
-        row = S.lookup(rows(conn, active_only=True), float(p["aql"]), level, qty)
-    except S.SamplingError as exc:
-        raise IqcError(str(exc)) from exc
-    sp = S.plan_for(row, qty)
+    ys, row, sp, unchecked = _planned(conn, p, level, qty)
     skipped = []
     sk = skip_state(conn, supplier, item_code)
     if not SK.due(sk["every"], sk["since_tested"]):
@@ -539,19 +604,15 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
         name = Q._next_name(conn, "iqc_inspections", "IQC")
         ins = conn.execute(
             "insert into iqc_inspections (name, plan_id, item_code, receipt, supplier, lot_no, lot_qty, level, "
-            "sampling_row_id, n, ac, re, unverified, supplier_standing, created_by, drawing_rev, spec_id, skipped) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
-            (name, p["id"], item_code, receipt, supplier, str(lot_no or "").strip()[:100], qty, level, row["id"],
-             sp["n"], sp["ac"], sp["re"], row["verified_by"] is None, standing, email,
-             *RG.current_revision(conn, item_code), skipped)).fetchone()
-        with conn.cursor() as cur:
-            cur.executemany("insert into iqc_readings (inspection_id, sample, characteristic) values (%s, %s, %s)",
-                            [(ins["id"], i, c["name"]) for i in range(1, sp["n"] + 1) for c in p["characteristics"]
-                             if c["name"] not in skipped])
-        parts = [say("{level} inspection of {qty}: n {n}, Ac {ac}, Re {re} (every piece)" if sp["all"] else
-                     "{level} inspection of {qty}: n {n}, Ac {ac}, Re {re}", level=Q.word(level), qty=qty,
-                     n=sp["n"], ac=sp["ac"], re=sp["re"])]
-        if row["verified_by"] is None:
+            "sampling_row_id, n, ac, re, unverified, supplier_standing, created_by, drawing_rev, spec_id, skipped, "
+            "layered, po_no, mfg_date, exp_date) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+            "%s, %s, %s, %s, %s, %s, %s) returning *",
+            (name, p["id"], item_code, receipt, supplier, str(lot_no or "").strip()[:100], qty, level,
+             row["id"] if row else None, sp["n"], sp["ac"], sp["re"], unchecked, standing, email,
+             *RG.current_revision(conn, item_code), skipped, ys is not None, str(po_no or "").strip()[:100], made,
+             expires)).fetchone()
+        parts = [_places(conn, ins, p, ys, sp)]
+        if unchecked:
             parts.append(say("the sampling table row is not checked"))
         if skipped:
             parts.append(say("skip-lot: {list} not tested on this lot (one lot in {every})",
@@ -564,6 +625,79 @@ def start(conn, email: str, item_code: str, lot_qty=None, *, receipt: str | None
             parts.append(say("lot {lot_no} from {supplier} has another inspection", lot_no=lot_no, supplier=supplier))
         log(conn, "inspection", ins["id"], email, "started", Q.join(parts, "; "))
     return ins
+
+
+def _dates(made, expires, today: dt.date) -> tuple[dt.date | None, dt.date | None]:
+    """The lot's dates as printed on it: typed wrong ones are caught here."""
+    try:
+        a, b = (dt.date.fromisoformat(str(v)) if v not in (None, "") else None for v in (made, expires))
+    except ValueError:
+        raise IqcError(say("the dates are written year-month-day")) from None
+    if a and a > today:
+        raise IqcError(say("the lot is made on {date}: that day is still to come", date=a.isoformat()))
+    if a and b and b <= a:
+        raise IqcError(say("the lot expires on {exp}, not after it was made on {made}", exp=b.isoformat(),
+                           made=a.isoformat()))
+    return a, b
+
+
+def start_many(conn, email: str, lines, **lot) -> list[dict]:
+    """One lot delivered in several items (sizes): an inspection for each, all or none."""
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 200 or not all(isinstance(x, dict) for x in lines):
+        raise IqcError(say("give the items and their quantities"))
+    codes = [str(x.get("item_code") or "").strip() for x in lines]
+    twice = sorted({c for c in codes if codes.count(c) > 1})
+    if twice:
+        raise IqcError(say("{list} is there twice", list=Q.join(twice)))
+    out, errs = [], []
+    with conn.transaction():
+        for code, x in zip(codes, lines, strict=True):
+            try:
+                with conn.transaction():
+                    out.append(start(conn, email, code, x.get("lot_qty"), **lot))
+            except (IqcError, S.SamplingError) as exc:
+                errs.append(f"{code or '?'}: {exc}")
+        if errs:
+            raise IqcError(Q.join(errs, "; "))
+    return out
+
+
+def set_lot(conn, email: str, ins_id: int, data: dict, *, today: dt.date) -> dict:
+    """The lot number, purchase order and dates of an inspection in progress."""
+    ins = get(conn, ins_id)
+    if ins["status"] != "in_progress":
+        raise IqcError(say("the inspection is {status}", status=Q.word(ins["status"])))
+    new = {"lot_no": str(data.get("lot_no", ins["lot_no"]) or "").strip()[:100],
+           "po_no": str(data.get("po_no", ins["po_no"]) or "").strip()[:100]}
+    new["mfg_date"], new["exp_date"] = _dates(data.get("mfg_date", ins["mfg_date"]),
+                                              data.get("exp_date", ins["exp_date"]), today)
+    with conn.transaction():
+        row = conn.execute("update iqc_inspections set lot_no = %s, po_no = %s, mfg_date = %s, exp_date = %s where "
+                           "id = %s and status = 'in_progress' returning *", (*new.values(), ins_id)).fetchone()
+        if row is None:
+            raise IqcError(say("the inspection changed meanwhile: open it again"))
+        log(conn, "inspection", ins_id, email, "changed", Q.join([f"{v}" for v in new.values() if v]))
+    return row
+
+
+def layer_step(conn, email: str, ins_id: int, what: str, data: dict) -> None:
+    """One step in an inspection in layers: how many were sampled, all checked, a defect, a defect struck out."""
+    ins = get(conn, ins_id)
+    if not ins["layered"]:
+        raise IqcError(say("this inspection is not in layers"))
+    p = plan(conn, ins["plan_id"])
+    with conn.transaction():
+        if what == "n":
+            note = LY.set_n(conn, ins, p, data.get("layer"), data.get("n"), data.get("reason") or "")
+        elif what == "checked":
+            note = LY.set_checked(conn, email, ins, data.get("layer"), data.get("checked") is True)
+        elif what == "defects":
+            note = LY.add_defects(conn, email, ins, p, data)
+        elif what == "strike":
+            note = LY.strike(conn, email, ins, data.get("ids"))
+        else:
+            raise KeyError(what)
+        log(conn, "inspection", ins_id, email, "changed", note)
 
 
 def get(conn, ins_id: int) -> dict:
@@ -687,9 +821,13 @@ def sign(conn, user: dict, ins_id: int, password: str, *, today: dt.date | None 
                         (ins_id,)).fetchone()["status"] != "in_progress":
             raise IqcError(say("the inspection changed meanwhile: open it again"))
         try:
-            j = S.judge(chars, readings(conn, ins_id), ins["n"], ins["ac"], ins["re"])
+            j = LY.judge(conn, ins, plan(conn, ins["plan_id"]), readings(conn, ins_id)) if ins["layered"] else \
+                S.judge(chars, readings(conn, ins_id), ins["n"], ins["ac"], ins["re"])
         except S.SamplingError as exc:
             raise IqcError(str(exc)) from exc
+        if ins["layered"]:
+            conn.execute("update iqc_inspections set n = %s, ac = %s, re = %s where id = %s",
+                         (j["n"], j["ac"], j["ac"] + 1, ins_id))
         _check_gauges(conn, ins, chars, today or dt.datetime.now(dt.UTC).date())
         row = conn.execute("update iqc_inspections set status = 'judged', result = %s, defectives = %s, "
                            "signed_by = %s, signed_at = now() where id = %s and status = 'in_progress' returning *",
@@ -698,6 +836,7 @@ def sign(conn, user: dict, ins_id: int, password: str, *, today: dt.date | None 
             raise IqcError(say("the inspection changed meanwhile: open it again"))
         Q._sign(conn, user, say("Incoming inspection signed"), "iqc", ins_id, ins["name"])
         log(conn, "inspection", ins_id, user["email"], "signed",
+            f"{LY.words(j['layers'])}: {Q.word(j['result'])}" if ins["layered"] else
             say("{failed} of {n} sample units failed (Ac {ac}, Re {re}): {result}", failed=j["defectives"],
                 n=ins["n"], ac=ins["ac"], re=ins["re"], result=Q.word(j["result"])))
     return row
@@ -728,25 +867,35 @@ def decide(conn, user: dict, ins_id: int, password: str, note: str = "", *, toda
         Q._sign(conn, user, say("Lot released") if accept else say("Lot rejected"), "iqc", ins_id, ins["name"])
         log(conn, "inspection", ins_id, user["email"], "released" if accept else "rejected", note.strip())
 
+        p = plan(conn, ins["plan_id"])
+
         def what() -> str:
+            if ins["layered"]:
+                return say("{name}: {layers} ({level} inspection, lot of {lot_qty})", name=ins["name"],
+                           level=Q.word(ins["level"]), lot_qty=ins["lot_qty"], layers=LY.words(
+                               [{"name": y["name"], "n": y["n"], **y["result"]} for y in LY.of(conn, ins_id)]))
             return say("{name}: {failed} of {n} sample units failed (Ac {ac}, Re {re}, {level} inspection, lot of "
                        "{lot_qty})", name=ins["name"], failed=ins["defectives"], n=ins["n"], ac=ins["ac"],
                        re=ins["re"], level=Q.word(ins["level"]), lot_qty=ins["lot_qty"])
 
         ncr = None
         if not accept:
-            chars = {c["name"]: c for c in plan(conn, ins["plan_id"])["characteristics"]}
-            bad = [say("sample {sample} {characteristic}", sample=r["sample"], characteristic=r["characteristic"])
+            chars = {c["name"]: c for c in p["characteristics"]}
+            found = LY.rates(conn, ins, p, readings(conn, ins_id)) if ins["layered"] else []
+            bad = [] if ins["layered"] else [
+                   say("sample {sample} {characteristic}", sample=r["sample"], characteristic=r["characteristic"])
                    for r in readings(conn, ins_id)
                    if S.conforms(chars[r["characteristic"]], r["value"], r["passed"]) is False]
-            desc = say("Incoming inspection {what}. Failed: {failed}.", what=what(), failed=Q.join(bad[:20]))
+            desc = f"{say('Incoming inspection {what}.', what=what())}\n{LY.rate_lines(found)}" if ins["layered"] \
+                else say("Incoming inspection {what}. Failed: {failed}.", what=what(), failed=Q.join(bad[:20]))
             if ins["lot_no"]:
                 desc += say(" Lot {lot_no}.", lot_no=ins["lot_no"])
             ncr = Q.create_ncr(conn, user["email"], title=say("Rejected {item_code} ({name})",
                                                               item_code=ins["item_code"], name=ins["name"]),
                                description=desc,
                                item_code=ins["item_code"], receipt=ins["receipt"], supplier=ins["supplier"],
-                               quantity=ins["lot_qty"])
+                               quantity=ins["lot_qty"],
+                               severity="major" if any(r["severity"] != "minor" for r in found) else "minor")
             conn.execute("update iqc_inspections set ncr_id = %s where id = %s", (ncr["id"], ins_id))
         draft = None
         if ins["receipt"]:
@@ -794,6 +943,12 @@ def view(conn, ins_id: int, today: dt.date | None = None) -> dict:
     p = plan(conn, ins["plan_id"])
     row = conn.execute("select * from iqc_sampling_rows where id = %s", (ins["sampling_row_id"],)).fetchone()
     rd = readings(conn, ins_id)
+    layered = {}
+    if ins["layered"]:
+        ys = LY.of(conn, ins_id)
+        rd = LY.readings_in(rd, p, ys)
+        layered = {"layers": [_iso(y) for y in ys], "defects": [_iso(d) for d in LY.defects(conn, ins_id, True)],
+                   "rates": LY.rates(conn, ins, p, rd)}
     chars = {c["name"]: c for c in p["characteristics"]}
     for r in rd:
         r["conforms"] = S.conforms(chars[r["characteristic"]], r["value"], r["passed"])
@@ -801,7 +956,7 @@ def view(conn, ins_id: int, today: dt.date | None = None) -> dict:
                          (ins["draft_id"],)).fetchone() if ins["draft_id"] else None
     ncr = conn.execute("select id, name, status from ncr_records where id = %s",
                        (ins["ncr_id"],)).fetchone() if ins["ncr_id"] else None
-    return {**_iso(ins), "plan": _iso(p), "sampling_row": _iso(row), "readings": rd,
+    return {**_iso(ins), **layered, "plan": _iso(p), "sampling_row": _iso(row), "readings": rd,
             "gauges": {k: _iso(v) for k, v in _gauges(conn, ins_id).items()},
             "gauge_choices": [_iso(g) for g in CAL.usable_gauges(conn, today or dt.datetime.now(dt.UTC).date())]
             if ins["status"] == "in_progress" else [],
@@ -896,9 +1051,18 @@ def receipt_supplier(conn, receipt: str) -> str | None:
 
 
 def items(conn) -> list[dict]:
-    """Items there are, for choosing what a plan is for."""
-    return [{"item_code": o["key"], "name": o["props"].get("item_name") or o["key"],
-             "inspect": bool(o["props"].get("inspection_required"))} for o in M._objs(conn, "Item")]
+    """Items there are, for choosing what a plan is for: ERPNext's, or without it those the specifications in the
+    document library name (ADR-0058)."""
+    out = [{"item_code": o["key"], "name": o["props"].get("item_name") or o["key"],
+            "inspect": bool(o["props"].get("inspection_required"))} for o in M._objs(conn, "Item")]
+    return out or [{"item_code": i, "name": s["family"] or s["key"], "inspect": True}
+                   for i, s in sorted({i: s for s in _specified(conn) for i in s["items"]}.items())]
+
+
+def _specified(conn) -> list[dict]:
+    from wqops.hub.docs import sets as SETS  # noqa: PLC0415 - the library, read only when there is no ERPNext
+
+    return [s for s in SETS.sets(conn) if s["in_effect"]]
 
 
 def suppliers(conn) -> list[dict]:
@@ -907,6 +1071,8 @@ def suppliers(conn) -> list[dict]:
     for r in conn.execute("select distinct dst_key from ont_links where src_type = 'PurchaseReceipt' and "
                           "type = 'supplier'"):
         names.setdefault(r["dst_key"], r["dst_key"])
+    if not names:                                 # no ERPNext: the suppliers the specifications name
+        names = {s["supplier"]: s["supplier"] for s in _specified(conn) if s["supplier"]}
     return [{"key": k, "name": v} for k, v in sorted(names.items(), key=lambda x: x[1])]
 
 

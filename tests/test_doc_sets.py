@@ -12,6 +12,7 @@ from wqops.hub.app import create_app
 from wqops.hub.docs import control as CTL
 from wqops.hub.docs import library as LIB
 from wqops.hub.docs import sets as S
+from wqops.hub.quality import iqc as I
 
 
 def cover(no, chapter, items="SKUs: 1210, 1220", rev="01"):
@@ -105,3 +106,16 @@ def test_by_product_through_the_web(db_url, world):  # noqa: F811
 def test_shapes_that_cannot_work(world, bad):  # noqa: F811
     with pytest.raises(CTL.ControlError):
         S.set_shape(world, DANA, bad)
+
+
+def test_items_to_inspect_without_erpnext(world):  # noqa: F811
+    """ADR-0058: a company without ERPNext inspects the items its specifications name, from their suppliers."""
+    world.execute("delete from ont_links")
+    world.execute("update ont_objects set deleted = true")
+    assert I.items(world) == [] and I.suppliers(world) == []
+    add(world, "SP-CL-C01", "01: Purpose", status="draft")
+    assert I.items(world) == []                                     # not in effect yet
+    add(world, "SP-CL-C02", "02: Drawings")
+    assert [(x["item_code"], x["name"]) for x in I.items(world)] == [("1210", "Test Clamps"), ("1220", "Test Clamps")]
+    assert I.suppliers(world) == [{"key": "Harbor Tools Inc. (a fictional company)",
+                                   "name": "Harbor Tools Inc. (a fictional company)"}]

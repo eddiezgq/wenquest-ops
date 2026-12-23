@@ -21,6 +21,7 @@ from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import cam_ops as CO
 from wqops.hub.quality import iqc as I
+from wqops.hub.quality import layers as LY
 from wqops.hub.quality import meas_rules as MR
 from wqops.hub.quality import probe as PB
 from wqops.hub.quality import records as Q
@@ -40,7 +41,7 @@ def _open(conn, ins_id: int, lock: bool = False) -> tuple[dict, list[dict]]:
     if ins["status"] != "in_progress":
         raise MeasurementError(say("{name} is {status}: readings can no longer be imported",
                                    name=ins['name'], status=ins['status'].replace('_', ' ')))
-    return ins, I.plan(conn, ins["plan_id"])["characteristics"]
+    return {**ins, "n": LY.sampled(conn, ins)}, I.plan(conn, ins["plan_id"])["characteristics"]
 
 
 def _first_free(conn, ins: dict, chars: set[str]) -> int:
@@ -141,10 +142,12 @@ def import_file(conn, user: dict, ins_id: int, file_name: str, raw: bytes, passw
              g["id"] if g else None, g["code"] if g else None, user["email"])).fetchone()
         now = dt.datetime.now(dt.UTC)
         for r in p["readings"]:
-            conn.execute("update iqc_readings set value = %s, passed = null, entered_by = %s, entered_at = %s, "
-                         "import_id = %s, inbox_id = null where inspection_id = %s and sample = %s and "
-                         "characteristic = %s",
-                         (r["value"], user["email"], now, row["id"], ins_id, r["sample"], r["characteristic"]))
+            if not conn.execute("update iqc_readings set value = %s, passed = null, entered_by = %s, entered_at = %s, "
+                                "import_id = %s, inbox_id = null where inspection_id = %s and sample = %s and "
+                                "characteristic = %s", (r["value"], user["email"], now, row["id"], ins_id, r["sample"],
+                                                        r["characteristic"])).rowcount:
+                raise MeasurementError(say("there is no sample {sample} for {characteristic}", sample=r["sample"],
+                                           characteristic=r["characteristic"]))
         if g:
             for ch in p["measured"]:                     # only what the file gave values for
                 I.set_gauge(conn, user["email"], ins_id, ch, g["id"], today=today)

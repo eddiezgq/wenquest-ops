@@ -85,6 +85,10 @@ blocks:
     test: tests/test_iqc.py::test_inspection_from_receipt_to_erpnext
   - text: 转移检验等级需要写明理由，而且不能从放宽检验直接转到加严检验。
     test: tests/test_iqc.py::test_switching_is_suggested_and_confirmed
+  - text: 分层的计划里，只要有一层没人确认全部查过，就不能签字；有一件致命或主要缺陷，整批就拒收，除非计划允许。
+    test: tests/test_iqc_layers.py::test_only_what_is_wrong_is_entered_and_nothing_unchecked_passes
+  - text: 抽样数和计划不同要写理由。抽得比抽样表少时，表里的 Ac 不再算数。
+    test: tests/test_iqc_layers.py::test_another_sample_than_planned_says_why
 questions:
   - q: 样本量、Ac 和 Re 从哪里来？
     a: 来自公司的抽样表，依据检验计划的 AQL、批量和该供应商的检验等级确定。WenQuest Ops 不提供这些数值。
@@ -112,3 +116,8 @@ questions:
 - **检验等级**：转移规则根据当前等级下已决定的批次，建议把某个供应商的某个物料在正常、加严和放宽检验之间转移。
   由人来转移，并写明理由。初始规则只是默认值：请按您的程序文件进行设置。谁可以做什么（“须由其他人”这类规则）
   也可以在那里关闭。
+
+- **分层检验。** 外箱、内袋、单件各有各的抽样数时，在检验计划里点“分层检验”。给每层写抽样数怎么来（按抽样表、固定数，
+  或收货时定），给每个项目写在哪一层查、不合格算多重、有哪些常见缺陷。检验时只记不合格的，例如第 *1-15, 20* 件，
+  再确认这一层全部查过。尺寸仍逐件录入。每种缺陷的比例会写进不合格品报告。
+- **一批多个货号。** 用“一批多个货号一次开单”，每行一个货号，各开一份检验。同一产品的其他规格，可在计划页面把计划复制过去。
