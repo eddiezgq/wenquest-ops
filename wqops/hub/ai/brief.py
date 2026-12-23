@@ -32,8 +32,7 @@ SYSTEM = "brief@wenquest-ops"
 def facts(conn, today: dt.date) -> dict:
     rules = AN.load_rules()
     metrics = {}
-    trades = conn.execute("select 1 from ont_objects where not deleted limit 1").fetchone()   # else no ERP is read
-    for n in M.LABELS if trades else ():
+    for n in M.LABELS if OV.home(conn, ["owner"]) == "business" else ():      # else its orders are kept elsewhere
         r = M.compute(conn, n, today, 30)
         metrics[n] = {"label": M.LABELS[n], "value": r["value"], "unit": r["unit"]}
     since = dt.datetime.combine(today - dt.timedelta(days=1), dt.time(0), tzinfo=dt.UTC)

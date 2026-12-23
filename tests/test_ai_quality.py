@@ -75,7 +75,7 @@ def test_the_brief_and_the_causes_say_what_the_records_say(world):  # noqa: F811
     f = BR.facts(world, DAY)
     assert f["quality"]["complaints"] == 1 and f["metrics"]
     assert "1 complaints" in BR.text(f, "X") and "complaints" not in BR.text(BR.for_roles(f, ALEX["roles"]), "X")
-    world.execute("update ont_objects set deleted = true")                 # no ERP: its unknown figures are left out
+    world.execute("update ont_objects set deleted = true where type <> 'Item'")     # no ERP: no unknown figures
     assert BR.facts(world, DAY)["metrics"] == {} and "Last 30 days" not in BR.text(BR.facts(world, DAY), "X")
 
 
