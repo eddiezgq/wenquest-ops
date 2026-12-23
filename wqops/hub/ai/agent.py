@@ -25,6 +25,10 @@ MAX_RESULT = 20000
 # ASCII boundaries: in Chinese text a number sits right next to characters ("缺 63" or "缺63", "2026-10-26到货")
 DATE = re.compile(r"(?<![0-9A-Za-z])\d{4}-\d{2}-\d{2}(?![0-9A-Za-z])")
 NUM = re.compile(r"(?<![0-9A-Za-z_.])-?\d[\d,]*(?:\.\d+)?")
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+          "december")
+SAID = re.compile(r"\b(" + "|".join(f"{m[:3]}(?:{m[3:]})?" for m in MONTHS)
+                  + r")\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b", re.I)
 SMALL = 10  # small counts ("3 orders") may be counted by the model itself
 
 
@@ -50,6 +54,8 @@ def system_prompt(ctx: T.Ctx, page: dict | None = None) -> str:
         "Rules:\n"
         "- Get every fact from the tools. Never guess or invent numbers, names or dates; if the tools do not say, "
         "say it is unknown.\n"
+        "- Give numbers and dates as the tools write them. Do not work out totals, differences or percentages "
+        "yourself; a sentence with a number that is not in the data is marked as not checked.\n"
         "- Say what a procedure asks for only after reading it, and name the document.\n"
         "- Cite the objects you rely on exactly as the tools write them, e.g. [SalesOrder:SO-0042].\n"
         "- A metric value of null means unknown, not zero.\n"
@@ -58,6 +64,12 @@ def system_prompt(ctx: T.Ctx, page: dict | None = None) -> str:
         "- If the person's role cannot see something, say so rather than working around it."
         + page_line(page)
     )
+
+
+def _iso(m: re.Match) -> str:
+    """A date in words as the data writes it: March 14, 2026 is 2026-03-14."""
+    month = next(i for i, name in enumerate(MONTHS, 1) if name.startswith(m[1].lower()[:3]))
+    return f"{m[3]}-{month:02d}-{int(m[2]):02d}"
 
 
 def _numbers(text: str) -> list[str]:
@@ -73,6 +85,7 @@ def _value(n: str) -> float | None:
 
 def verify(answer: str, corpus: str) -> list[str]:
     """Sentences of the answer with a number that is not in the corpus (question and tool results)."""
+    answer, corpus = SAID.sub(_iso, answer), SAID.sub(_iso, corpus)
     dates = set(DATE.findall(corpus))
     known = [v for v in (_value(n) for n in NUM.findall(DATE.sub(" ", corpus))) if v is not None]
     known += [float(p) for d in dates for p in d.split("-")]
