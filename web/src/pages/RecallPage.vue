@@ -67,9 +67,10 @@ function saveContact(c) {
 
     <section class="scope wq-panel mb-5 p-5 text-sm">
       <h2 class="wq-h2">{{ t('Lots in scope') }}</h2>
-      <ul><li v-for="l in r.lots" :key="l.id"><RouterLink :to="`/quality/trace?record=${l.id}`" class="wq-link">{{ l.name }}</RouterLink> {{ t('{item} lot {lot}', { item: l.item_code, lot: l.lot_no }) }} · {{ t(l.status.replace('_', ' ')) }}</li></ul>
+      <ul><li v-for="l in r.lots" :key="l.id"><RouterLink :to="`/quality/trace?record=${l.id}`" class="wq-link">{{ l.name }}</RouterLink> {{ t('{item} lot {lot}', { item: l.item_code, lot: l.lot_no }) }} · {{ t(l.status.replace('_', ' ')) }}</li>
+        <li v-for="l in r.bought" :key="l.item_code + l.lot_no"><RouterLink :to="{ path: '/quality/trace', query: { lot: l.lot_no, item: l.item_code } }" class="wq-link">{{ t('{item} lot {lot}', { item: l.item_code, lot: l.lot_no }) }}</RouterLink></li></ul>
       <template v-if="r.status === 'draft'">
-        <p class="mt-3 text-ink-gray-7">{{ t('Opening takes these deliveries from ERPNext ({n}):', { n: r.preview.length }) }}</p>
+        <p class="mt-3 text-ink-gray-7">{{ t('Opening takes these deliveries from the records ({n}):', { n: r.preview.length }) }}</p>
         <ul><li v-for="p in r.preview" :key="`${p.delivery_note}:${p.line}:${p.lot_no}`">{{ p.delivery_note }} {{ p.posting_date }} · {{ p.customer_name || p.customer }} · {{ p.qty }} <Badge :theme="p.batch_match === 'batch' ? 'green' : 'amber'" :label="t(p.batch_match)" /></li></ul>
       </template>
     </section>

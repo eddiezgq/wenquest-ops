@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from wqops import i18n as I18N
 from wqops.hub import permissions as P
 from wqops.hub.ont import api as OA
+from wqops.hub.quality import lots_bought as LB
 from wqops.hub.quality import recall as RC
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import trace as TRC
@@ -49,6 +50,21 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     def can(u: dict) -> dict:
         return {"can_edit": P.allows(u["roles"], "quality:edit"),
                 "can_configure": P.allows(u["roles"], "qms:configure")}
+
+    @app.get("/api/trace/find")
+    def find(q: str = "", u=Depends(user_dep), c=Depends(conn_dep)):
+        """Lots by their number or item (ADR-0064): the exact lot first."""
+        need(u, "quality:view")
+        return LB.find(c, q)
+
+    @app.get("/api/trace/lot")
+    def lot(lot: str = "", item: str = "", u=Depends(user_dep), c=Depends(conn_dep)):
+        """Everything known about one lot, of one item or of all items that carry the number."""
+        need(u, "quality:view")
+        s = LB.story(c, lot, item or None)
+        if not s["found"]:
+            raise HTTPException(404, say("nothing is recorded about this lot"))
+        return s
 
     @app.get("/api/trace")
     def trace(record: int = 0, incoming: int = 0, complaint: int = 0, u=Depends(user_dep), c=Depends(conn_dep)):

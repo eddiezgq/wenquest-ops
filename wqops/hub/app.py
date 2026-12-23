@@ -42,6 +42,7 @@ from wqops.hub import permissions as P
 from wqops.hub import sync as Y
 from wqops.hub.ont import anomaly as AN
 from wqops.hub.ont import api as OA
+from wqops.hub.ont import overview as OVW
 from wqops.hub.ont import project as OP
 from wqops.i18n import say
 
@@ -681,7 +682,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
         return JSONResponse(I18N.table(lang), headers={"cache-control": "public, max-age=3600"})
 
     @app.get("/api/workspace")
-    def workspace(u=Depends(current_user)):
+    def workspace(u=Depends(current_user), k=Depends(conn)):
         """What the web workspace needs to start: who is signed in, the company, where ERPNext is."""
         m, _ = company()
         c = (m or {}).get("company", {})
@@ -695,7 +696,9 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
                 "departments": [{"id": d["id"], "name": d.get("name", d["id"])}
                                 for d in (m or {}).get("departments", [])],
                 "may": [P.describe(p) for p in sorted(P.of(u["roles"]))],
-                "modules": list((m or {}).get("modules") or [])}
+                "modules": list((m or {}).get("modules") or []),
+                "home": OVW.home(k, u["roles"]), "hidden": OVW.settings(k)["hidden"],
+                "can_configure": P.allows(u["roles"], "settings:edit")}
 
     @app.get("/api/sync/status")
     def sync_status(_=Depends(require("dashboard:view")), c=Depends(conn)):
@@ -801,7 +804,7 @@ def create_app(checks: dict[str, Callable[[], str]] | None = None,  # noqa: PLR0
     if has_web:
         for path in ("/objects", "/masterdata", "/o/{rest:path}", "/anomalies", "/anomalies/{rest:path}", "/drafts",
                      "/assistant",
-                     "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/people",
+                     "/quality", "/quality/{rest:path}", "/help", "/help/{rest:path}", "/account", "/menu", "/people",
                      "/documents", "/documents/{rest:path}", "/system", "/system/{rest:path}", "/wall", "/scan",
                      "/plm/{rest:path}", "/forms", "/forms/{rest:path}", "/todo", "/quotes", "/quotes/{rest:path}",
                      "/schedule",

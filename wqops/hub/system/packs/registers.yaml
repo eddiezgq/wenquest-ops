@@ -138,3 +138,15 @@ registers:
       ncr: {label: Nonconformance number, type: text, synonyms: [ncr, nc dr no, dr no]}
       adjusted: {label: Taken out of stock, type: yesno, synonyms: [adjusted out, stock adjusted, adjusted]}
       note: {label: Note, type: longtext, synonyms: [note, notes, comments]}
+  # Goods sent out, exported from an ERP that is not connected (ADR-0064): who received a lot.
+  shipments:
+    label: Goods sent to customers
+    fields:
+      item: {label: Item, type: text, required: true, synonyms: ["item #", item no, item number, item, sku, item code, part number]}
+      customer: {label: Customer, type: text, required: true, synonyms: [customer name, customer, ship to, sold to, consignee]}
+      sent_on: {label: Sent on, type: date, required: true, synonyms: [ship date, shipped on, shipped, invoice date, delivery date, date]}
+      lot: {label: Lot number, type: text, synonyms: ["lot #", lot no, lot number, lot, batch, batch no, serial/lot]}
+      qty: {label: How many, type: number, synonyms: [qty shipped, quantity shipped, qty, quantity]}
+      document: {label: Document number, type: text, synonyms: [shipment no, delivery note, order no, sales order, invoice no, invoice, document]}
+      product: {label: Product, type: text, synonyms: [product name, description, product]}
+      note: {label: Note, type: longtext, synonyms: [note, notes, comments]}

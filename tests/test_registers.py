@@ -62,7 +62,7 @@ def test_register_definitions_and_values():
     regs = RG.specs()
     assert RG.check_specs(regs) == [] and set(regs) == {"training", "calibration", "audits", "management_reviews",
                                                         "objectives", "risks", "complaints", "suppliers",
-                                                        "past_inspections", "retained_samples", "scrap"}
+                                                        "past_inspections", "retained_samples", "scrap", "shipments"}
     assert RG.check_specs({"Bad": {"label": "", "fields": {"x": {"type": "colour"}}, "key": ["y"]}}) == [
         "register Bad: a name of lower-case letters and a label", "register Bad, field x: a label and a type (text, "
         "longtext, number, date, choice, yesno)", "register Bad: key y is not a field"]

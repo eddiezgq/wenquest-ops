@@ -8,6 +8,7 @@ Plain code: no AI, no network (tests/test_isolation.py).
 from __future__ import annotations
 
 import datetime as dt
+import re
 from contextvars import ContextVar
 
 from wqops import i18n as I18N
@@ -224,6 +225,15 @@ def _overdue_quality(conn, as_of: dt.date) -> list[dict]:
     return out
 
 
+def standards(conn) -> list[dict]:
+    """The standards in use and how many of their points are met, from the latest check of each."""
+    return [{"standard": r["standard"], **{k: r["counts"].get(k, 0) for k in ("met", "not_met", "unknown",
+                                                                              "not_applicable")}}
+            for r in conn.execute("select distinct on (p.standard) p.standard, e.counts from qms_packs p join "
+                                  "qms_evaluations e on e.pack_id = p.id where p.status = 'enabled' order by "
+                                  "p.standard, e.id desc")]
+
+
 def quality(conn, as_of: dt.date, weeks: int, rules: dict) -> dict:
     ncr = M.open_nonconformances(conn, as_of, 30)
     overdue = _overdue_quality(conn, as_of)
@@ -231,12 +241,7 @@ def quality(conn, as_of: dt.date, weeks: int, rules: dict) -> dict:
                               "'cancelled')").fetchone()["n"]
     ncr_days = conn.execute("select (created_at at time zone %(tz)s)::date as d from ncr_records", {"tz": TZ.get()})
     opened = R.by_week(((r["d"], 1) for r in ncr_days), as_of, weeks)
-    iso = []
-    for r in conn.execute("select distinct on (p.standard) p.standard, e.counts from qms_packs p join "
-                          "qms_evaluations e on e.pack_id = p.id where p.status = 'enabled' order by p.standard, "
-                          "e.id desc"):
-        iso.append({"standard": r["standard"], **{k: r["counts"].get(k, 0) for k in ("met", "not_met", "unknown",
-                                                                                      "not_applicable")}})
+    iso = standards(conn)
     recalls = conn.execute("select count(*) as n from recalls where status = 'open'").fetchone()["n"]
     used = conn.execute("select exists (select 1 from capas) or exists (select 1 from complaints) or exists "
                         "(select 1 from gauges) as y").fetchone()["y"]
@@ -429,7 +434,22 @@ def _synced(conn) -> str | None:
     return r["t"].isoformat() if r["t"] else None
 
 
-SETTINGS = {"thresholds": {}, "visitor_mode": True}
+SETTINGS = {"thresholds": {}, "visitor_mode": True, "home": "auto", "hidden": []}
+HOMES = ("auto", "business", "quality")
+ALWAYS = {"/", "/people", "/account", "/help", "/menu"}      # never hidden: the way back is on them
+
+
+def home(conn, roles) -> str:
+    """The first page this person sees: the company's choice; by itself, the business page once orders, receipts or
+    deliveries were read from ERPNext (ADR-0063)."""
+    if not P.allows(roles, "quality:view"):
+        return "business"
+    want = settings(conn)["home"]
+    if want != "auto":
+        return want
+    return "business" if conn.execute(
+        "select exists (select 1 from ont_objects where type in ('PurchaseOrder', 'SalesOrder', 'DeliveryNote', "
+        "'PurchaseReceipt') and not deleted) as y").fetchone()["y"] else "quality"
 
 
 def settings(conn) -> dict:
@@ -447,6 +467,14 @@ def set_setting(conn, email: str, key: str, value) -> dict:
     elif key == "visitor_mode":
         if type(value) is not bool:
             raise ValueError(say("visitor mode is on or of"))
+    elif key == "home":
+        if value not in HOMES:
+            raise ValueError(say("the first page is one of: {list}", list=", ".join(HOMES)))
+    elif key == "hidden":
+        if not isinstance(value, list) or len(value) > 100 or not all(
+                isinstance(x, str) and re.fullmatch(r"/[a-z0-9/_-]{0,60}", x) for x in value):
+            raise ValueError(say("the hidden menu items are a list of page addresses"))
+        value = sorted(set(value) - ALWAYS)
     else:
         raise KeyError(key)
     conn.execute("insert into overview_settings (key, value, email) values (%s, %s, %s)", (key, Jsonb(value), email))

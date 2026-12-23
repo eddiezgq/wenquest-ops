@@ -1,7 +1,8 @@
 """Recalls, step 17i (ADR-0017; dee-qms PLAN-RECALL).
 
 A recall is drafted with its production lots in scope (from a trace, or chosen), its reason, classification and
-strategy, which people decide. Opening it (its owner or Quality) takes the consignee list from ERPNext's delivery
+strategy, which people decide; or with the lots of goods sold as they were bought (ADR-0064). Opening it (its owner
+or Quality) takes the consignee list from ERPNext's delivery
 notes and fixes the scope. While open, each consignee's notification, confirmation and the quantity returned or
 corrected are recorded; WenQuest Ops counts the effectiveness and lists any delivery of a lot in scope made after the
 recall opened. Quality closes it with a signature (not its owner, nor whoever raised or opened it) once every
@@ -20,12 +21,13 @@ from decimal import Decimal
 from psycopg.types.json import Jsonb
 
 from wqops import i18n as I18N
+from wqops.hub.quality import lots_bought as LB
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import trace as TRC
 from wqops.hub.quality import trace_rules as TR
 from wqops.i18n import say
 
-DRAFT_FIELDS = {"title", "reason", "owner", "classification", "regulatory_decision", "strategy", "scope"}
+DRAFT_FIELDS = {"title", "reason", "owner", "classification", "regulatory_decision", "strategy", "scope", "lots"}
 OPEN_FIELDS = {"owner", "classification", "regulatory_decision", "strategy", "effectiveness", "unconfirmed_note"}
 
 
@@ -57,7 +59,7 @@ def consignees(conn, rid: int) -> list[dict]:
                                           "posting_date, delivery_note, id", (rid,))]
 
 
-def _clean(conn, data: dict, allowed: set[str]) -> dict:
+def _clean(conn, data: dict, allowed: set[str]) -> dict:  # noqa: PLR0912 - one branch per field
     out = {}
     for k, v in data.items():
         if k not in allowed:
@@ -85,6 +87,8 @@ def _clean(conn, data: dict, allowed: set[str]) -> dict:
                 raise RecallError(say("no such production record: {list}",
                                       list=Q.join(map(str, sorted(set(ids) - found)))))
             out[k] = Jsonb(ids)
+        elif k == "lots":
+            out[k] = Jsonb(LB.checked(conn, v))
         else:
             out[k] = str(v or "").strip()[:4000]
     return out
@@ -133,7 +137,9 @@ def _scope(conn, r: dict) -> list[dict]:
 
 def preview(conn, r: dict) -> list[dict]:
     """Who would be on the list if it opened now."""
-    return TRC.shipped(conn, _scope(conn, r))
+    dns = TRC.notes(conn)
+    return sorted(TRC.shipped(conn, _scope(conn, r), dns) + LB.shipped(conn, r["lots"] or [], dns),
+                  key=lambda x: (str(x["posting_date"] or ""), x["delivery_note"], x["line"]))
 
 
 def open_recall(conn, user: dict, rid: int, *, today: dt.date) -> dict:
@@ -164,7 +170,7 @@ def open_recall(conn, user: dict, rid: int, *, today: dt.date) -> dict:
         conn.execute("select set_config('wqo.recall_opening', '', true)")
         row = conn.execute("update recalls set status = 'open', opened_by = %s, opened_at = now(), opened_on = %s, "
                            "updated_at = now() where id = %s returning *", (user["email"], today, rid)).fetchone()
-        log(conn, rid, user["email"], "opened", say("{n} consignee lines from ERPNext delivery notes", n=len(rows)))
+        log(conn, rid, user["email"], "opened", say("{n} consignee lines from the delivery records", n=len(rows)))
     return row
 
 
@@ -295,7 +301,7 @@ def view(conn, rid: int) -> dict:
     r = get(conn, rid)
     rows = consignees(conn, rid)
     lots = _scope(conn, r)
-    return {**_iso(r), "classes": TR.CLASSES,
+    return {**{k: v for k, v in _iso(r).items() if k != "lots"}, "classes": TR.CLASSES, "bought": r["lots"],
             "lots": [{"id": x["id"], "name": x["name"], "item_code": x["item_code"], "lot_no": x["lot_no"],
                       "status": x["status"]} for x in lots],
             "consignees": [_iso(x) for x in rows],

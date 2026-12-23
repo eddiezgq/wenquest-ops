@@ -14,6 +14,7 @@ import { lang, setLang, t, useCompanyLanguage } from './i18n'
 import Tour from './components/Tour.vue'
 import ChatPanel from './components/ChatPanel.vue'
 import FeedbackButton from './components/FeedbackButton.vue'
+import { GROUPS, MENU, mayShow } from './ui/menu'
 
 const route = useRoute()
 const ws = ref(null)
@@ -58,9 +59,11 @@ async function signOut() {
 const can = (p) => ws.value?.user.permissions.includes(p)
 // what is installed (ADR-0039): the quality pages only where 问渠质量 is installed; older hubs do not say, so all
 const hasQ = computed(() => !ws.value?.installed || ws.value.installed.includes('quality'))
+const shown = computed(() => Object.keys(GROUPS).map((key) => ({ key, items: MENU.filter((x) => x.group === key && mayShow(x, { can, hasQ: hasQ.value, modules: ws.value?.modules }) && !ws.value?.hidden?.includes(x.route)) })).filter((g) => g.items.length))
 const menu = computed(() => [
   { label: t('My account'), icon: 'lucide-user', route: '/account' },
   { label: t('Help'), icon: 'lucide-circle-help', route: '/help' },
+  ...(ws.value?.can_configure ? [{ label: t('Choose the menu'), icon: 'lucide-list-filter', route: '/menu' }] : []),
   { label: t('Take the guided tour'), icon: 'lucide-map', onClick: () => startTour() },
   { label: lang.value === 'zh' ? 'English' : '中文', icon: 'lucide-languages', onClick: () => setLang(lang.value === 'zh' ? 'en' : 'zh') },
   { label: t('Sign out'), icon: 'lucide-log-out', onClick: signOut },
@@ -76,52 +79,10 @@ const menu = computed(() => [
         <Sidebar class="bg-surface-sidebar border-e border-outline-gray-1">
           <SidebarHeader :title="ws.company" :subtitle="ws.demo ? t('Fictional demo') : 'WenQuest Ops'" :menu-items="menu" />
           <div class="flex-1 overflow-y-auto">
-            <SidebarItem :label="t('Dashboard')" icon="lucide-layout-dashboard" route="/" :active="route.path === '/'" />
-            <SidebarItem :label="t('Assistant')" icon="lucide-sparkles" route="/assistant" />
-            <SidebarItem :label="t('Anomalies')" icon="lucide-triangle-alert" route="/anomalies" />
-            <SidebarItem :label="t('Drafts')" icon="lucide-file-pen-line" route="/drafts" />
-            <SidebarItem :label="t('To do')" icon="lucide-list-todo" route="/todo" />
-            <SidebarItem :label="t('Forms and approvals')" icon="lucide-stamp" route="/forms" />
-            <SidebarItem v-if="can('sales:quote')" :label="t('Estimates and quotes')" icon="lucide-calculator" route="/quotes" />
-            <SidebarItem v-if="can('inventory:view')" :label="t('Scheduling board')" icon="lucide-calendar-range" route="/schedule" />
-            <SidebarItem :label="t('Scan')" icon="lucide-scan-line" route="/scan" />
-            <template v-if="ws.modules?.includes('plm') && can('plm:view')">
-              <SidebarLabel divider>{{ t('Engineering') }}</SidebarLabel>
-              <SidebarItem :label="t('Parts')" icon="lucide-cog" route="/plm/parts" />
-              <SidebarItem :label="t('Design data')" icon="lucide-inbox" route="/plm/intake" />
+            <template v-for="g in shown" :key="g.key">
+              <SidebarLabel v-if="g.key !== 'day'" divider>{{ t(GROUPS[g.key]) }}</SidebarLabel>
+              <SidebarItem v-for="x in g.items" :key="x.route" :label="t(x.label)" :icon="x.icon" :route="x.route" :active="x.route === '/' ? route.path === '/' : undefined" />
             </template>
-            <SidebarLabel divider>{{ t('Records') }}</SidebarLabel>
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality')" icon="lucide-shield-check" route="/quality" />
-            <SidebarItem v-if="hasQ && (can('quality:report') || can('quality:edit'))" :label="t('Report on the floor')" icon="lucide-camera" route="/quality/report" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Complaints')" icon="lucide-message-square-warning" route="/quality/complaints" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality tools')" icon="lucide-chart-column" route="/quality/tools" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process flow')" icon="lucide-workflow" route="/quality/flow" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Control plans')" icon="lucide-clipboard-list" route="/quality/control-plans" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process data')" icon="lucide-activity" route="/quality/process" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Process FMEA')" icon="lucide-list-tree" route="/quality/fmea" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Characteristic lists')" icon="lucide-list-checks" route="/quality/characteristics" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Lot genealogy')" icon="lucide-git-fork" route="/quality/lots" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Work reports')" icon="lucide-timer" route="/quality/work" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('CAM programs')" icon="lucide-file-code" route="/quality/programs" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Incoming inspection')" icon="lucide-scan-search" route="/quality/iqc" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Approved suppliers')" icon="lucide-badge-check" route="/quality/suppliers" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('From machines')" icon="lucide-inbox" route="/quality/inbox" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Measuring equipment')" icon="lucide-ruler" route="/quality/gauges" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Temperature and humidity')" icon="lucide-thermometer" route="/quality/environment" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Changes')" icon="lucide-git-pull-request-arrow" route="/quality/changes" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Risk')" icon="lucide-triangle-alert" route="/quality/risk" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Production')" icon="lucide-factory" route="/quality/production" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Trace and recalls')" icon="lucide-route" route="/quality/recalls" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Management reviews')" icon="lucide-presentation" route="/quality/reviews" />
-            <SidebarItem v-if="hasQ && can('quality:view')" :label="t('Quality system')" icon="lucide-list-checks" route="/system" />
-            <SidebarItem v-if="can('documents:view')" :label="t('Documents')" icon="lucide-folder-open" route="/documents" />
-            <SidebarItem :label="t('My reading')" icon="lucide-book-open-check" route="/documents/control" />
-            <SidebarItem :label="t('Objects')" icon="lucide-boxes" route="/objects" />
-            <SidebarItem v-if="can('inventory:view')" :label="t('Master data')" icon="lucide-database" route="/masterdata" />
-            <SidebarLabel divider>{{ t('Workspace') }}</SidebarLabel>
-            <SidebarItem v-if="can('users:view')" :label="t('People')" icon="lucide-users" route="/people" />
-            <SidebarItem v-if="can('integrations:manage')" :label="t('Integration centre')" icon="lucide-cable" route="/integrations" />
-            <SidebarItem :label="t('Help')" icon="lucide-circle-help" route="/help" />
             <SidebarItem v-if="ws.erp_url" label="ERPNext" icon="lucide-external-link" :href="ws.erp_url + '/login'"
                          target="_blank" rel="noopener" />
           </div>
