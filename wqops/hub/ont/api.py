@@ -15,6 +15,7 @@ from wqops import i18n as I18N
 from wqops.hub import permissions as P
 from wqops.hub.ont import metrics as M
 from wqops.hub.ont import overview as OV
+from wqops.hub.ont import quality_home as QH
 from wqops.hub.ont import schema as S
 from wqops.i18n import say
 
@@ -151,7 +152,7 @@ def today(manifest: dict | None) -> dt.date:
     return dt.datetime.now(tz).date()
 
 
-def mount_dashboard(app: FastAPI, conn_dep, user_dep, company) -> None:
+def mount_dashboard(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
     @app.get("/api/dashboard")
     def dashboard(days: int = 30, as_of: str = "", u=Depends(user_dep), c=Depends(conn_dep)):
         """The metrics this person may see (ADR-0007 items 3-4), with weekly trends."""
@@ -190,6 +191,18 @@ def mount_dashboard(app: FastAPI, conn_dep, user_dep, company) -> None:
             "visitor_mode": st["visitor_mode"],
             "thresholds": I18N.localize(OV.R.thresholds(st["thresholds"]), {"what"}),
             "threshold_note": I18N.label(OV.R.NOTE), "can_configure": P.allows(u["roles"], "settings:edit")}
+
+    @app.get("/api/home-setting")
+    def home_setting(u=Depends(user_dep), c=Depends(conn_dep)):
+        return {"home": OV.settings(c)["home"]}
+
+    @app.get("/api/quality-home")
+    def quality_home(u=Depends(user_dep), c=Depends(conn_dep)):
+        """The first page of a company whose ERP is not connected (ADR-0063)."""
+        if not P.allows(u["roles"], "quality:view"):
+            raise HTTPException(403, say("your role does not allow: {PERMISSIONS}",
+                                         PERMISSIONS=I18N.label(P.PERMISSIONS["quality:view"])))
+        return QH.build(c, u, _day(""), tz=_tz())
 
     @app.get("/api/overview/wall")
     def overview_wall(weeks: int = 8, u=Depends(user_dep), c=Depends(conn_dep)):

@@ -4558,5 +4558,17 @@
  "{name}: could not be opened": "{name}：打不开",
  "{name}: {n} lines could not be read": "{name}：{n} 行读不了",
  "the mail has no export attached": "邮件里没有导出文件",
- "The mail with the temperature and humidity report could not be read": "温湿度报告的邮件没能读入"
+ "The mail with the temperature and humidity report could not be read": "温湿度报告的邮件没能读入",
+ "no inspection, delivery or production record of {item_code} lot {lot_no}": "没有 {item_code} 批号 {lot_no} 的检验、发货或生产记录",
+ "{n} consignee lines from the delivery records": "发货记录中的 {n} 条收货人",
+ "nothing is recorded about this lot": "这一批没有任何记录",
+ "the first page is one of: {list}": "首页只能是：{list}",
+ "the hidden menu items are a list of page addresses": "隐藏的菜单项是一列页面地址",
+ "line {n}": "第 {n} 行",
+ "{item}: {bad} defective; samples of {n}": "{item}：不良 {bad}；抽样 {n}",
+ "each lot has an item and a lot number": "每个批次都要有货号和批号",
+ "nothing is recorded about {item} lot {lot}": "没有 {item} 批号 {lot} 的记录",
+ "Goods sent to customers": "发给客户的货",
+ "Sent on": "发货日期",
+ "Document number": "单号"
 }

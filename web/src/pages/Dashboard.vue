@@ -2,7 +2,7 @@
 // The company at a glance (ADR-0018): the chain from purchase order to payment, a light for each part of the
 // business, weekly curves, and what waits for people. Every number is counted by WenQuest Ops from ERPNext and its
 // own records; click it to see where it comes from. The page refreshes itself after each ERPNext sync.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Badge, Button, Select, Tooltip } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { SEV } from '../ui/themes'
@@ -14,6 +14,7 @@ import Answer from '../components/Answer.vue'
 import EnvCard from '../components/EnvCard.vue'
 import FlowChain from '../components/FlowChain.vue'
 import OvChart from '../components/OvChart.vue'
+import QualityHome from '../components/QualityHome.vue'
 
 const weeks = ref(8)
 const v = ref(null)
@@ -45,7 +46,9 @@ async function load(quiet = false) {
     }
   } catch (e) { if (!quiet) error.value = e.message }
 }
-onMounted(() => { load(); timer = setInterval(() => load(true), 60_000) })
+const ws = inject('workspace')
+const quality = computed(() => ws.value?.home === 'quality')
+onMounted(() => { if (quality.value) return; load(); timer = setInterval(() => load(true), 60_000) })
 onBeforeUnmount(() => clearInterval(timer))
 watch(weeks, () => load())
 
@@ -76,6 +79,8 @@ const unitText = (r) => `${fmt(r.value)} ${r.value === 1 ? t(r.unit.replace('day
 </script>
 
 <template>
+  <template v-if="quality"><PageTop :title="t('Dashboard')" /><QualityHome /></template>
+  <template v-else>
   <PageTop :title="t('Dashboard')">
     <span v-if="v" data-help="dashboard-asof" class="hidden text-sm text-ink-gray-5 md:inline">{{ asOf() }}</span>
     <Select v-model="weeks" :options="periods" class="w-32" />
@@ -186,6 +191,7 @@ const unitText = (r) => `${fmt(r.value)} ${r.value === 1 ? t(r.unit.replace('day
         </li>
       </ul>
     </section>
+  </template>
   </template>
 </template>
 

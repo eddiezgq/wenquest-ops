@@ -106,7 +106,7 @@ def to_open(r: dict, shipped: int) -> list[str]:
     out = []
     if not (r.get("reason") or "").strip():
         out.append(say("the reason"))
-    if not r.get("scope"):
+    if not r.get("scope") and not r.get("lots"):
         out.append(say("at least one lot"))
     if r.get("classification") not in CLASSES:
         out.append(say("the classification"))

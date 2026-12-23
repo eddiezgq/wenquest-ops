@@ -72,7 +72,13 @@ blocks:
     test: tests/test_overview.py::test_review_fixes
   - text: 在访客模式下，大屏不显示任何金额，只显示占比、数量和曲线走势。
     test: tests/test_overview.py::test_wall_and_settings
+  - text: 质量首页每批只算一次，并写明哪些没能计入。
+    test: tests/test_lots_bought.py::test_the_quality_page_counts_and_says_what_it_left_out
+  - text: 每家企业自己选菜单；回到这个选择的入口不能隐藏。
+    test: tests/test_lots_bought.py::test_the_api_the_menu_and_the_first_page
 questions:
+  - q: 我们的首页是质量，不是订单和收款，为什么？
+    a: 还没有从 ERPNext 读到订单或发货。企业负责人可以在左上角菜单的“选择菜单”里选首页。
   - q: 为什么某盏灯是灰色的？
     a: 数据不足以判定，例如销售的订单不满 8 周，或生产还没有放行任何批次。
   - q: 数字有多新？

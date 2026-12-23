@@ -72,7 +72,13 @@ blocks:
     test: tests/test_overview.py::test_review_fixes
   - text: In visitor mode the big screen shows no amounts of money, only shares, counts and the shape of the curves.
     test: tests/test_overview.py::test_wall_and_settings
+  - text: The quality page counts each lot once and says what it could not count.
+    test: tests/test_lots_bought.py::test_the_quality_page_counts_and_says_what_it_left_out
+  - text: Each company chooses its menu; the way back to that choice cannot be hidden.
+    test: tests/test_lots_bought.py::test_the_api_the_menu_and_the_first_page
 questions:
+  - q: Our dashboard shows quality instead of orders and payments. Why?
+    a: "No orders or deliveries have been read from ERPNext. The owner can choose the first page under *Choose the menu*, in the menu at the top left."
   - q: Why is a light grey?
     a: There is not enough data to judge it, for example fewer than 8 weeks of orders for Sales, or no lots released for Production.
   - q: How fresh are the numbers?

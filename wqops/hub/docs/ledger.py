@@ -36,6 +36,7 @@ class Field:
     synonyms: tuple[str, ...] = ()
     help: str = ""
     zero: bool = False                         # a number field: 0 is a value (a price or cost), not a missing one
+    signed: bool = False                       # a number field: below 0 is a value too (goods that came back)
 
 
 NCR_STATUS = ("open", "closed", "cancelled")
@@ -370,7 +371,8 @@ def add_registers(regs: dict[str, dict]) -> None:
                                   "fields": {
             f: Field(x["label"], REGISTER_KINDS.get(x.get("type"), "text"), bool(x.get("required")),
                      tuple(x.get("choices") or ()),
-                     (*(x.get("synonyms") or ()), *ZH_REGISTER_SYNONYMS.get(name, {}).get(f, ())))
+                     (*(x.get("synonyms") or ()), *ZH_REGISTER_SYNONYMS.get(name, {}).get(f, ())),
+                     signed=bool(x.get("signed")))
             for f, x in r["fields"].items()}}
 
 
@@ -648,8 +650,23 @@ def check_mapping(target: str, t: Table, flds: dict[str, Field], proposal: dict)
 
 # ---------------------------------------------------------------- rows
 
-def parse_date(s: str) -> dt.date | None:
-    """A date, or None when it cannot be read or could be read two ways (03/04/2024: March 4 or 3 April)."""
+SLASHED = re.compile(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})")
+
+
+def date_order(column: list[str]) -> str | None:
+    """How a column writes its dates, when the column itself shows it: "month" (11/20/2026) or "day" (20/11/2026).
+    None when no date shows it, or some show the one and some the other."""
+    seen = set()
+    for s in column:
+        m = SLASHED.fullmatch(s.strip())
+        if m and (int(m[1]) > 12) != (int(m[2]) > 12):
+            seen.add("day" if int(m[1]) > 12 else "month")
+    return seen.pop() if len(seen) == 1 else None
+
+
+def parse_date(s: str, order: str | None = None) -> dt.date | None:
+    """A date, or None when it cannot be read or could be read two ways (03/04/2024: March 4 or 3 April). ``order``:
+    how the other dates of its column are written, which settles it."""
     s = s.strip()
     if not s:
         return None
@@ -657,12 +674,15 @@ def parse_date(s: str) -> dt.date | None:
         return dt.date.fromisoformat(s[:10])
     except ValueError:
         pass
-    m = re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", s)
+    m = SLASHED.fullmatch(s)
     if m:
         a, b, y = (int(x) for x in m.groups())
         if a <= 12 and b <= 12 and a != b:
-            return None                         # day and month cannot be told apart
-        month, day = (a, b) if b > 12 or a == b else (b, a)
+            if order is None:
+                return None                     # day and month cannot be told apart
+            month, day = (a, b) if order == "month" else (b, a)
+        else:
+            month, day = (a, b) if b > 12 or a == b else (b, a)
         try:
             return dt.date(y, month, day)
         except ValueError:
@@ -684,7 +704,10 @@ def rows(t: Table, flds: dict[str, Field], mapping: dict, values: dict) -> list[
     """Every data row as {"row": n, "values": {field: value}, "problems": [...], "ok": bool}. Missing or
     unreadable values stay out (unknown) and are named in the problems; a row without a required field is not ok."""
     out = []
-    for n, r in t.data():
+    data = list(t.data())
+    order = {f: date_order([r.get(mapping[f]["column"], "") for _n, r in data]) for f, spec in flds.items()
+             if spec.kind == "date" and "column" in (mapping.get(f) or {})}
+    for n, r in data:
         vals, problems, raws = {}, [], {}
         for f, spec in flds.items():
             m = mapping.get(f)
@@ -695,7 +718,7 @@ def rows(t: Table, flds: dict[str, Field], mapping: dict, values: dict) -> list[
                 continue
             raws[f] = raw
             if spec.kind == "date":
-                d = parse_date(raw)
+                d = parse_date(raw, order.get(f))
                 if d is None:
                     problems.append(say("{field}: {value} is not a date that can be read one way only",
                                         field=field_name(spec), value=repr(raw)))
@@ -703,7 +726,7 @@ def rows(t: Table, flds: dict[str, Field], mapping: dict, values: dict) -> list[
                     vals[f] = d.isoformat()
             elif spec.kind == "number":
                 x = parse_number(raw)
-                if x is None or x < 0 or (x == 0 and not spec.zero):
+                if x is None or (x < 0 and not spec.signed) or (x == 0 and not spec.zero):
                     problems.append(say("{field}: {value} is not a number of 0 or more", field=field_name(spec),
                                         value=repr(raw)) if spec.zero else
                                     say("{field}: {value} is not a quantity above 0", field=field_name(spec),

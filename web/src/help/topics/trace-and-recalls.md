@@ -77,7 +77,13 @@ blocks:
     test: tests/test_recall.py::test_trace_and_recall
   - text: A closed recall cannot be changed, and recalls are never deleted.
     test: tests/test_recall.py::test_trace_and_recall
+  - text: A complaint about goods you bought and sold leads to their inspections, nonconformances and customers.
+    test: tests/test_lots_bought.py::test_a_complaint_leads_to_the_whole_lot
+  - text: A delivery line without a lot number is listed too, because it may hold the lot.
+    test: tests/test_lots_bought.py::test_a_recall_of_bought_lots
 questions:
+  - q: Our ERP is another program. How does the trace know who received a lot?
+    a: "Export the list of goods sent (item, customer, date, lot, quantity) and bring it in under *Documents*, as the register *Goods sent to customers*."
   - q: What does "item only" mean on a delivery?
     a: The delivery note line has the item but no batch number, so it may hold the lot. Record batch numbers on delivery notes in ERPNext to narrow this.
   - q: Does tracing change anything?
@@ -104,3 +110,11 @@ the lots made in ERPNext after the recall opened. Download the list as a CSV. Qu
 password, someone who does not own it and did not raise or open it, once every consignee is notified, with the
 effectiveness conclusion, a note on anyone who did not confirm, and the regulatory decision. A draft is cancelled
 with a reason; nothing is deleted.
+
+## Goods you buy and sell
+
+On the *Trace* page, enter a lot number or an item number. You see the lot's life in order of time: inspections, also
+those in your old log, nonconformances, retained and scrapped pieces, who received it, complaints and recalls. The first
+page of the quality system has the same search.
+
+A recall can start from there. It names the item and lot, and its list of customers comes from the delivery records.

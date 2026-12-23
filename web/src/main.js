@@ -83,6 +83,7 @@ import DocRequests from './pages/DocRequests.vue'
 import ProductDocs from './pages/ProductDocs.vue'
 import DocRequestPage from './pages/DocRequestPage.vue'
 import Environment from './pages/Environment.vue'
+import MenuPage from './pages/MenuPage.vue'
 import EnvironmentDay from './pages/EnvironmentDay.vue'
 import InForcePage from './pages/InForcePage.vue'
 import DocControlPage from './pages/DocControlPage.vue'
@@ -132,6 +133,7 @@ const router = createRouter({
     { path: '/quality/flow/:id', component: FlowPage, meta: { title: 'Flow chart' } },
     { path: '/quality/complaints', component: Complaints, meta: { title: 'Complaints' } },
     { path: '/quality/complaints/:id', component: ComplaintPage, meta: { title: 'Complaint' } },
+    { path: '/menu', component: MenuPage, meta: { title: 'Choose the menu' } },
     { path: '/quality/environment', component: Environment, meta: { title: 'Temperature and humidity' } },
     { path: '/quality/environment/:day', component: EnvironmentDay, meta: { title: 'Temperature and humidity' } },
     { path: '/quality/gauges', component: Gauges, meta: { title: 'Measuring equipment' } },

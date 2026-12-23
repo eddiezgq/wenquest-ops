@@ -68,12 +68,21 @@ def _summary(recs: list[dict], ships: list[dict], comps: list[dict]) -> dict:
             "item_only": sum(1 for s in ships if s["batch_match"] != "batch")}
 
 
+def _bought(conn, lot_no: str, item_code: str | None) -> dict:
+    from wqops.hub.quality import lots_bought as LB  # noqa: PLC0415 - it reads this module's deliveries
+
+    return LB.story(conn, lot_no, item_code)
+
+
 def from_incoming(conn, inspection_id: int) -> dict:
     ins = conn.execute("select id, name, item_code, lot_no, supplier, lot_qty, status from iqc_inspections where "
                        "id = %s", (inspection_id,)).fetchone()
     if ins is None:
         raise KeyError(inspection_id)
     recs = _records(conn, "id in (select record_id from prod_materials where inspection_id = %s)", (inspection_id,))
+    if not recs and ins["lot_no"].strip():               # sold as it was bought (ADR-0064)
+        return {**_bought(conn, ins["lot_no"], ins["item_code"]), "start": {"kind": "incoming", **_iso(ins),
+                                                                            "used_qty": 0.0}}
     used = conn.execute("select coalesce(sum(m.qty), 0) as q from prod_materials m join prod_records r on r.id = "
                         "m.record_id where m.inspection_id = %s and r.status <> 'cancelled'",
                         (inspection_id,)).fetchone()["q"]
@@ -121,8 +130,12 @@ def from_complaint(conn, cid: int) -> dict:
                 **_summary([], [], [])}
     recs = _records(conn, "item_code = %s and lower(btrim(lot_no)) = %s", (c["item_code"], TR.lot_key(c["lot_no"])))
     if not recs:
+        story = _bought(conn, c["lot_no"], c["item_code"])
+        if story["found"]:
+            return {**story, "start": start}
         return {"start": start,
-                "note": say("no production record of {item_code} lot {lot_no}", item_code=c["item_code"],
+                "note": say("no inspection, delivery or production record of {item_code} lot {lot_no}",
+                            item_code=c["item_code"],
                             lot_no=c["lot_no"]),
                 **_summary([], [], [])}
     back = from_record(conn, recs[0]["id"])
