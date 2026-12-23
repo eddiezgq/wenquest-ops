@@ -171,7 +171,7 @@ def _run_tool(ctx, tools, name, args, calls, corpus):  # noqa: PLR0917 - interna
     except T.ToolError as exc:
         result, ok = {"error": str(exc)}, False
     text = json.dumps(result, default=str, ensure_ascii=False)[:MAX_RESULT]
-    corpus.append(text)
+    corpus.append(re.sub(r"\\[nrt]", " ", text))       # a number at the start of a line is a number too, not "n86"
     calls.append({"tool": name, "args": args, "ok": ok, "summary": _summary(result)})
     return text, ok
 

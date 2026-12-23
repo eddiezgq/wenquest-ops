@@ -110,3 +110,10 @@ def test_a_date_in_words_is_checked_like_the_date_in_the_data():
     data = '{"on": "2026-03-14", "text": "Effective October 5, 2025"}'
     assert AG.verify("Found on March 14, 2026.", data) == [] == AG.verify("In force since 2025-10-05.", data)
     assert AG.verify("Found on Mar 15, 2026.", data) and AG.verify("Found on March 14, 2027.", data)
+
+
+def test_a_number_at_the_start_of_a_line_is_in_the_data(world):  # noqa: F811
+    tool = QT.T.Tool("read", "x", {"properties": {}}, lambda _c: {"text": "Upper limit:\n86\n\t50"})
+    corpus: list[str] = []
+    AG._run_tool(ctx(world, DANA), {"read": tool}, "read", {}, [], corpus)
+    assert AG.verify("Between 50 and 86.", corpus[0]) == [] and AG.verify("Up to 87.", corpus[0])
