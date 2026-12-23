@@ -91,6 +91,8 @@ blocks:
     test: tests/test_iqc_layers.py::test_another_sample_than_planned_says_why
   - text: A limit is filled in only when the specification's own words hold it; a missing tolerance or severity is left open, and the plan cannot be enabled until a person fills it.
     test: tests/test_iqc_spec.py::test_what_the_words_do_not_hold_is_left_open
+  - text: Old log rows come in as they were written; the log only says what looks wrong, it corrects nothing.
+    test: tests/test_quality_logs.py::test_the_old_log_comes_in_as_it_is
 questions:
   - q: Where do the sample size, Ac and Re come from?
     a: From the company's sampling table, for the plan's AQL, the lot size and the supplier's inspection level. WenQuest Ops does not supply these numbers.
@@ -137,3 +139,9 @@ To inspect by plan and sampling table instead, use **Incoming inspection** in th
   AI reads the chapters you choose and drafts the layers, checks, limits and defects, with the words each stands on. A
   value those words do not hold is left open. The other items of the product take their numbers from their own row of
   the same table, by code. When the specification gets a new revision, the plan says so.
+
+- **Logs.** The inspection log and the nonconformance log are made from the records when you download them, with a
+  column saying what looks wrong in a row. Bring in the old spreadsheets under *Documents*: open the file and import it
+  as *Register: Incoming inspections before this system*, *Retained samples* or *Scrapped pieces*. Rows are taken as
+  they are; rows without an item or a quantity are listed and left out. From an inspection you can record what was kept
+  or scrapped, with the item and lot filled in.
