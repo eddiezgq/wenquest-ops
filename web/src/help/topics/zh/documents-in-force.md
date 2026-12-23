@@ -26,6 +26,8 @@ try:
         text: 勾选的文件一起签一次字，并写明原批准记录在哪里。
         elsewhere: 有文件等待、且您的角色可以签字时，才显示这个框。
 blocks:
+  - text: 上传或确认过这些文件的人自己签时，要写明为什么一个人就够，理由随签字留存；新版本仍由别人批准。
+    test: tests/test_documents_in_force.py::test_one_person_may_sign_and_says_why
   - text: 上传或确认过某份文件的人，不能为它签字。
     test: tests/test_documents_in_force.py::test_one_signature_brings_the_list_in_force
   - text: 带提示的文件（例如封面印着另一个版本）要写明原因才能入库，原因留在它的历史里。

@@ -184,3 +184,19 @@ def test_the_api(world, db_url):  # noqa: F811
     assert "spec" in c.get("/api/docs/meta").json()["controlled"]
     with DB.connect(db_url) as conn:
         assert LIB.controlled(conn) >= {"spec"}
+
+
+def test_one_person_may_sign_and_says_why(world):  # noqa: F811
+    ids, _got = drafts(world, [A, B])
+    a = take(world, ids, who=DANA, alone="approved and in use already")
+    assert (a["signed_by"], a["alone"]) == (DANA, "approved and in use already")
+    d = LIB.get(world, ids[0])
+    assert d["status"] == "effective" and "the same person: approved and in use already" in \
+        LIB.history(world, ids[0])[-1]["note"]
+    # nothing is said where it was not needed, and a new revision still needs somebody else
+    more, _g = drafts(world, [("0200.01 Licences.txt", cover("0200", "01", "Licences", "May 5, 2025"))])
+    assert take(world, more, alone="x")["alone"] == ""
+    new = LIB.new_revision(world, DANA, ids[0], name="0100.09.txt", data=b"new", revision="09")
+    LIB.submit(world, DANA, new["id"])
+    with pytest.raises(PermissionError):
+        LIB.approve(world, u(world, DANA), new["id"], PW, AS_OF)

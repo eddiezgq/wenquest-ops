@@ -113,18 +113,20 @@ def state(conn, email: str, today: dt.date) -> dict:
 
 
 def adopt(conn, user: dict, ids: list[int], *, basis: str, accepted: str, password: str,
-          today: dt.date) -> dict:
-    """Take the listed documents in as they are in force, under one signature."""
+          today: dt.date, alone: str = "") -> dict:
+    """Take the listed documents in as they are in force, under one signature. ``alone``: why the person who uploaded
+    or confirmed them signs too; they were approved before, so this is a check of a list, not an approval."""
     ids = sorted(set(ids))
-    basis, accepted = basis.strip()[:2000], accepted.strip()[:2000]
+    basis, accepted, alone = basis.strip()[:2000], accepted.strip()[:2000], alone.strip()[:1000]
 
-    def allowed(lock: bool = False) -> tuple[list[dict], dict[int, dict]]:
+    def allowed(lock: bool = False) -> tuple[list[dict], dict[int, dict], list[int]]:
         if not is_open(conn):
             raise LIB.DocError(say("taking in documents already in force is closed; new documents go for approval"))
         docs = _waiting(conn, ids, lock)
         if not ids or {d["id"] for d in docs} != set(ids):
             raise LIB.DocError(say("the list changed: open it again"))
-        if any(user["email"] in LIB.involved(conn, d) for d in docs):
+        own = [d["id"] for d in docs if user["email"] in LIB.involved(conn, d)]
+        if own and not alone:
             raise PermissionError(say("the signature must come from someone who did not upload or confirm them"))
         j = _judge(conn, docs, today)
         stopped = next((d for d in docs if j[d["id"]]["stops"]), None)
@@ -132,16 +134,17 @@ def adopt(conn, user: dict, ids: list[int], *, basis: str, accepted: str, passwo
             raise LIB.DocError(f"{LIB.name_of(stopped)}: {j[stopped['id']]['stops'][0]}")
         if any(x["remarks"] for x in j.values()) and not accepted:
             raise LIB.DocError(say("some documents have a remark: say why they are taken as they are"))
-        return docs, j
+        return docs, j, own
 
     if not basis:
         raise LIB.DocError(say("say where the original approvals are and which list you compared this one with"))
     allowed()
     Q.check_signer(conn, user, password)             # outside the transaction: a failed attempt stays recorded
     with conn.transaction():
-        docs, j = allowed(lock=True)
-        a = conn.execute("insert into doc_adoptions (signed_by, basis, accepted, documents) values (%s, %s, %s, %s) "
-                         "returning *", (user["email"], basis, accepted, len(docs))).fetchone()
+        docs, j, own = allowed(lock=True)
+        a = conn.execute("insert into doc_adoptions (signed_by, basis, accepted, documents, alone) values (%s, %s, %s, "
+                         "%s, %s) returning *",
+                         (user["email"], basis, accepted, len(docs), alone if own else "")).fetchone()
         Q._sign(conn, user, say("Documents already in force confirmed"), "doc_adoption", a["id"],
                 say("{n} documents; {basis}", n=len(docs), basis=basis)[:300])
         for d in docs:
@@ -152,6 +155,8 @@ def adopt(conn, user: dict, ids: list[int], *, basis: str, accepted: str, passwo
             note = say("fingerprint {fingerprint}", fingerprint=d["sha256"][:12]) + f"; {basis}"
             if j[d["id"]]["remarks"]:
                 note += "; " + "; ".join(j[d["id"]]["remarks"]) + f": {accepted}"
+            if d["id"] in own:
+                note += "; " + say("confirmed and signed by the same person: {reason}", reason=alone)
             LIB.log(conn, d["id"], user["email"], "taken in as already in force", note)
     return a
 

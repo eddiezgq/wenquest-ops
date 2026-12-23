@@ -26,6 +26,8 @@ try:
         text: One signature for all the ticked documents. It names where the original approvals are.
         elsewhere: The box is there when a document waits and your role may sign.
 blocks:
+  - text: Whoever uploaded or confirmed the documents signs for them only with a reason, which stays with the signature; new revisions are still approved by someone else.
+    test: tests/test_documents_in_force.py::test_one_person_may_sign_and_says_why
   - text: Whoever uploaded or confirmed a document cannot sign for it.
     test: tests/test_documents_in_force.py::test_one_signature_brings_the_list_in_force
   - text: A document with a remark, such as another version printed on its cover, comes in only with a reason. The reason stays in its history.

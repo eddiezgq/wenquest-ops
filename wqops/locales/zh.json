@@ -4354,5 +4354,6 @@
  "only some people open this document; ask Quality if you need it": "这份文件只给指定的人打开；需要的话请找质量部",
  "choose roles and people of this company": "请选本公司的角色和人员",
  "say who may open them": "请写明谁能打开",
- "Send the files of a folder into the document library, for people to confirm (ADR-0056)": "把一个文件夹的文件传进资料库，由人确认（ADR-0056）"
+ "Send the files of a folder into the document library, for people to confirm (ADR-0056)": "把一个文件夹的文件传进资料库，由人确认（ADR-0056）",
+ "confirmed and signed by the same person: {reason}": "同一个人确认并签字：{reason}"
 }
