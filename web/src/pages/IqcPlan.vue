@@ -69,6 +69,8 @@ async function copy() {
     copied.value = v.copied; copyTo.value = ''; done.value = t('{n} draft plans made. Change what differs, then have each enabled.', { n: v.copied.length })
   } catch (e) { error.value = e.message } finally { busy.value = false }
 }
+const noSeverity = computed(() => chars.value.filter((c) => !c.severity).length)
+const fillSeverity = (s) => chars.value.forEach((c) => { c.severity ||= s })
 const src = (c) => p.value?.sources?.chars?.[c.name] || null
 const byLayer = computed(() => (p.value?.layers ? p.value.layers.map((x) => ({ ...x, chars: p.value.characteristics.filter((c) => c.layer === x.name) })) : [{ name: null, chars: p.value?.characteristics || [] }]))
 const sampleText = (x) => x.how === 'fixed' ? t('{n} pieces', { n: x.n }) : x.how === 'ask' ? t('set when the lot arrives') : x.aql ? t('from the sampling table, AQL {aql}', { aql: x.aql }) : t('from the sampling table')
@@ -96,6 +98,8 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
           <label class="wq-field grow">{{ t('Note') }}<input v-model="note" class="wq-input"></label>
         </div>
         <PlanLayers v-model:layers="layers" v-model:accept="accept" />
+        <p v-if="layers.length && noSeverity" class="fill mb-3 flex flex-wrap items-center gap-2 text-sm text-ink-gray-7">{{ t('{n} checks do not say how bad failing them is. Set all of them to', { n: noSeverity }) }}
+          <Button v-for="s in ['critical', 'major', 'minor']" :key="s" size="sm" :label="t(`defect::${s}`)" @click="fillSeverity(s)" /></p>
         <div class="overflow-x-auto"><table class="chars wq-table text-sm">
           <thead><tr><th>{{ t('Characteristic') }}</th><th v-if="layers.length">{{ t('Layer') }}</th><th v-if="layers.length">{{ t('If it fails') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Lower limit') }}</th><th>{{ t('Upper limit') }}</th><th>{{ t('Unit') }}</th><th>{{ t('Method') }}</th><th :title="t('A general characteristic may be tested on one lot in N once the supplier earns it (skip-lot rule, Incoming inspection page)')">{{ t('Skip-lot') }}</th><th /></tr></thead>
           <tbody><tr v-for="(c, i) in chars" :key="i">

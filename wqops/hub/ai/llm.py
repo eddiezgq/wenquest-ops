@@ -69,6 +69,9 @@ def from_env(env=None):
     return DeepSeek(env=env) if cn or asked == "deepseek" else Anthropic(env=env)
 
 
+THINKING = 8000             # tokens a thinking model may spend before it answers
+
+
 class Anthropic:
     name = "claude"
 
@@ -84,6 +87,7 @@ class Anthropic:
         self.key = key if key is not None else (env.get("WQO_ANTHROPIC_API_KEY") or env.get("ANTHROPIC_API_KEY", ""))
         self.model = model or env.get("WQO_AI_MODEL") or DEFAULT_MODEL
         self.http = httpx.Client(timeout=float(env.get("WQO_AI_TIMEOUT", "90")), transport=transport)
+        self.can_force = True             # until the model says it does not take a forced tool
 
     def configured(self) -> bool:
         return bool(self.key)
@@ -94,22 +98,40 @@ class Anthropic:
         body = {"model": self.model, "max_tokens": max_tokens, "system": with_language(system), "messages": messages,
                 "tools": tools}
         if tool_choice:
-            body["tool_choice"] = tool_choice
+            body |= {"tool_choice": tool_choice} if self.can_force else _ask_for(tool_choice, body)
+        r = self._post(body, body["max_tokens"])
+        if r.status_code == 400 and self.can_force and tool_choice and "tool_choice" in _message(r):
+            self.can_force = False              # it picks its tools itself: ask in words from now on
+            r = self._post(body | _ask_for(tool_choice, body), max_tokens + THINKING)
+        if r.status_code >= 400:
+            raise LlmError(say("model error {status_code}: {msg}", status_code=r.status_code, msg=_message(r)[:300]))
+        return r.json()
+
+    def _post(self, body: dict, max_tokens: int) -> httpx.Response:
         try:
-            r = self.http.post(
+            return self.http.post(
                 API,
                 headers={"x-api-key": self.key, "anthropic-version": VERSION, "content-type": "application/json"},
                 json=body, timeout=_wait(self.http, max_tokens),
             )
         except httpx.HTTPError as exc:
             raise LlmError(say("could not reach the model: {name}", name=type(exc).__name__)) from exc
-        if r.status_code >= 400:
-            try:
-                msg = r.json().get("error", {}).get("message", r.text)
-            except ValueError:
-                msg = r.text
-            raise LlmError(say("model error {status_code}: {msg}", status_code=r.status_code, msg=str(msg)[:300]))
-        return r.json()
+
+
+def _message(r: httpx.Response) -> str:
+    try:
+        return str(r.json().get("error", {}).get("message", r.text))
+    except (ValueError, AttributeError):
+        return r.text
+
+
+def _ask_for(tool_choice: dict, body: dict) -> dict:
+    """The same wish in words, for a model that cannot be made to use a tool. Such a model thinks first, and what it
+    thinks counts against the length of its answer: leave room for both."""
+    name = tool_choice.get("name")
+    return {"tool_choice": {"type": "auto"}, "max_tokens": body["max_tokens"] + THINKING,
+            "system": f"{body['system']}\n\nAnswer only by calling the tool "
+            f"{name or 'that fits'}, once, with everything in it; write no other text."}
 
 
 def _text(content) -> str:

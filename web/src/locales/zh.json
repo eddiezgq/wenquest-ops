@@ -3489,5 +3489,6 @@
  "Scrapped pieces": "报废",
  "Nonconformance log (Excel)": "不合格台账（Excel）",
  "Record retained samples": "登记留样",
- "Record scrapped pieces": "登记报废"
+ "Record scrapped pieces": "登记报废",
+ "{n} checks do not say how bad failing them is. Set all of them to": "有 {n} 项没写不合格算多重。全部设为"
 }
