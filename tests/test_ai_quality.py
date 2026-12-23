@@ -6,6 +6,7 @@ import datetime as dt
 import pytest
 
 from tests.test_ai import ALEX, DANA, ctx, world  # noqa: F401 - the fixture
+from wqops.hub.ai import agent as AG
 from wqops.hub.ai import brief as BR
 from wqops.hub.ai import quality_tools as QT
 from wqops.hub.ai import record_tool as RT
@@ -103,3 +104,9 @@ def test_a_file_decided_by_a_person_is_left_as_it_is(world, tmp_path, monkeypatc
     AIC.run(world, DANA, imp["id"], Slow(), today=DAY)
     assert (LIB.get(world, ids[0])["title"], LIB.get(world, ids[0])["status"]) == ("Mine", "effective")
     assert LIB.get(world, ids[1])["status"] == "to_review"
+
+
+def test_a_date_in_words_is_checked_like_the_date_in_the_data():
+    data = '{"on": "2026-03-14", "text": "Effective October 5, 2025"}'
+    assert AG.verify("Found on March 14, 2026.", data) == [] == AG.verify("In force since 2025-10-05.", data)
+    assert AG.verify("Found on Mar 15, 2026.", data) and AG.verify("Found on March 14, 2027.", data)
