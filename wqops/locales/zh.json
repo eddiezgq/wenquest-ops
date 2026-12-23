@@ -4546,5 +4546,17 @@
  "Taken out on": "取出日期",
  "Scrapped on": "报废日期",
  "Why": "原因",
- "Taken out of stock": "已出库"
+ "Taken out of stock": "已出库",
+ "the reports are signed by the day, the week or the month": "签字周期只能是每天、每周或每月",
+ "how often a sensor should report is 1 to 1440 minutes, or empty": "上报间隔填 1 到 1440 分钟，或不填",
+ "Temperature and humidity: {result}, ready to sign": "温湿度：{result}，可以签了",
+ "there is nothing to sign for this week": "这一周没有要签的",
+ "the reports are signed by the week: open the week": "现在按周签字：请打开这一周",
+ "{sensor}: a reading every {n} minutes; it should be every {m}": "{sensor}：每 {n} 分钟上报一次，应为每 {m} 分钟",
+ "Sensors that report less often than they should:": "上报太少的传感器：",
+ "this installation does not receive email": "这套系统没有开通收邮件",
+ "{name}: could not be opened": "{name}：打不开",
+ "{name}: {n} lines could not be read": "{name}：{n} 行读不了",
+ "the mail has no export attached": "邮件里没有导出文件",
+ "The mail with the temperature and humidity report could not be read": "温湿度报告的邮件没能读入"
 }

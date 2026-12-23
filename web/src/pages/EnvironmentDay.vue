@@ -57,9 +57,11 @@ const signs = computed(() => d.value?.can_sign && d.value.result !== 'unknown')
           <Button type="submit" variant="solid" icon-left="lucide-pen-line" :loading="busy" :disabled="!f.password || (d.result !== 'pass' && !f.note.trim())" :label="t('Sign')" /></div>
       </form>
     </section>
+    <p v-else-if="d.week" class="mb-5 text-base"><RouterLink :to="`/quality/environment?tab=week&week=${d.week}`" class="wq-link">{{ t('Signed with its week: open the week') }}</RouterLink></p>
     <p v-else-if="d.config" class="wq-muted mb-5">{{ t('Waits for the signature of {names}.', { names: d.config.signers.join(', ') }) }}</p>
     <p v-for="e in d.earlier" :key="e.revision" class="wq-muted mb-2">{{ t('Earlier revision {n}, signed by {who}: {note}. Data that came later changed the day.', { n: e.revision, who: e.signed_by, note: e.note || '—' }) }}</p>
 
+    <ul v-if="d.slow.length" class="mb-5 ms-5 list-disc text-base text-ink-gray-7"><li v-for="s in d.slow" :key="s">{{ s }}</li></ul>
     <section v-for="k in kinds" :key="k" class="mb-5"><h2 class="wq-h2">{{ k }}</h2>
       <div class="wq-panel max-w-4xl overflow-x-auto"><table class="wq-table text-sm"><thead><tr><th>{{ t('Sensor') }}</th><th class="text-right">{{ t('Lowest') }}</th><th class="text-right">{{ t('Highest') }}</th><th class="text-right">{{ t('Readings') }}</th><th></th></tr></thead>
         <tbody><tr v-for="s in d.content.sensors.filter((x) => x.kind === k)" :key="s.sensor"><td>{{ s.sensor }}</td><td class="text-right">{{ s.low ?? '—' }}</td><td class="text-right">{{ s.high ?? '—' }} {{ s.unit }}</td><td class="text-right">{{ s.readings }}</td>

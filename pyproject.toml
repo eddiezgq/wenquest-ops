@@ -29,6 +29,7 @@ hub = [
     "pillow>=10.1",
     "pytesseract>=0.3.10",
     "reportlab>=4.4,<5",
+    "aiosmtpd>=1.4.6,<2",
 ]
 dev = [
     "wenquest-ops[hub]",

@@ -75,6 +75,9 @@ def week(w: dict, company: str) -> bytes:
         if w["missing"]:
             days = ", ".join(d.isoformat() for d in w["missing"])
             story.append(Paragraph(esc(say("No data for: {days}", days=days)), base))
+    if w["slow"]:
+        story.append(Paragraph(esc(say("Sensors that report less often than they should:")), head))
+        story += [Paragraph(esc(E.slow_line(s)), base) for s in w["slow"]]
     story.append(Paragraph(esc(say("Review of each day")), head))
     rows = [[say("Day"), say("Result"), say("Reviewed by"), say("Reviewed on"), say("What was found and done")]]
     for r in w["reports"]:

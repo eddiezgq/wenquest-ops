@@ -45,6 +45,7 @@ PYTHON = {
     "psycopg": ("LGPL-3.0-only", "https://github.com/psycopg/psycopg"),
     "python-multipart": ("Apache-2.0", "https://github.com/Kludex/python-multipart"),
     "pyjwt": ("MIT", "https://github.com/jpadilla/pyjwt"),
+    "aiosmtpd": ("Apache-2.0", "https://github.com/aio-libs/aiosmtpd"),
     "pypdf": ("BSD-3-Clause", "https://github.com/py-pdf/pypdf"),
     "pypdfium2": ("Apache-2.0 or BSD-3-Clause", "https://github.com/pypdfium2-team/pypdfium2"),
     "python-docx": ("MIT", "https://github.com/python-openxml/python-docx"),

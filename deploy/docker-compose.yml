@@ -86,6 +86,7 @@ services:
       WQO_SECRET: ${WQO_SECRET:?}
       WQO_ERP_PUBLIC_URL: https://${WQO_ERP_DOMAIN:?}
       WQO_PUBLIC_URL: https://${WQO_DOMAIN:?}
+      WQO_MAIL_DOMAIN: ${WQO_MAIL_DOMAIN:-}           # set by mail-in.sh: this company may receive mail (ADR-0062)
       WQO_ERP_SSO_SECRET: ${WQO_ERP_SSO_SECRET:?}    # ERPNext signs people in through WenQuest Ops (ADR-0005)
       # Microsoft 365 / Google sign-in (docs/ops/README.md); empty = not offered
       WQO_OIDC_MICROSOFT_TENANT: ${WQO_OIDC_MICROSOFT_TENANT:-}
