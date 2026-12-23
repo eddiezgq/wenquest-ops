@@ -3512,5 +3512,6 @@
  "{n} new readings": "{n} 条新读数",
  "not read": "没有读入",
  "Signed with its week: open the week": "按周签字：打开这一周",
- "{n} reports for you to sign": "有 {n} 份报告等您签"
+ "{n} reports for you to sign": "有 {n} 份报告等您签",
+ "{n} sensors report less often than they should": "{n} 个传感器上报太少"
 }

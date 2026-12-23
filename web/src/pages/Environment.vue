@@ -87,7 +87,7 @@ const tone = (k, x) => { const c = v.value.config?.kinds.find((q) => q.name === 
           <li v-for="g in w.gaps.slice(0, 20)" :key="g.sensor + g.from">{{ t('{sensor}: no reading from {from} to {to}', { sensor: g.sensor, from: g.from.replace('T', ' ').slice(5, 16), to: g.to.replace('T', ' ').slice(5, 16) }) }}</li>
           <li v-if="w.gaps.length > 20">{{ t('{n} more gaps', { n: w.gaps.length - 20 }) }}</li>
           <li v-if="w.missing.length">{{ t('No data yet for {days}', { days: w.missing.join(', ') }) }}</li>
-          <li v-for="s in w.slow" :key="s">{{ s }}</li></ul>
+          <li v-if="w.slow.length"><details><summary class="cursor-pointer">{{ t('{n} sensors report less often than they should', { n: w.slow.length }) }}</summary><ul class="ms-4 list-disc text-ink-gray-7"><li v-for="s in w.slow" :key="s">{{ s }}</li></ul></details></li></ul>
         <p v-else class="mb-3 text-base text-ink-gray-7">{{ t('Nothing stood out.') }}</p>
         <p v-for="n in ncrs" :key="n" class="mb-2 text-base"><RouterLink :to="`/quality/ncr/${n}`" class="wq-link">{{ t('Open the investigation') }}</RouterLink></p>
         <form v-if="w.can_sign" @submit.prevent="sign"><label class="wq-field">{{ w.due.result === 'pass' ? t('Note (optional)') : t('What was found and what was done') }}<textarea v-model="f.note" rows="3" class="wq-textarea" /></label>
