@@ -8,7 +8,7 @@ import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { api, objectPath } from '../api'
 import { ago } from '../format'
-import { setStandard, standard } from '../standard'
+import { setStandard, standard, theCompanys } from '../standard'
 import { t } from '../i18n'
 
 const ws = inject('workspace')
@@ -40,6 +40,7 @@ const stds = ref([])
 let asked = 0                     // only the latest load is shown, so a slow answer for another standard is dropped
 async function load() {
   const mine = ++asked
+  await theCompanys()
   error.value = ''
   try {
     const q = route.query.evaluation ? `?evaluation=${route.query.evaluation}` : route.query.day ? `?day=${route.query.day}` : ''

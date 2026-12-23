@@ -7,7 +7,7 @@ import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { api, objectPath } from '../api'
 import { ago } from '../format'
-import { standard } from '../standard'
+import { standard, theCompanys } from '../standard'
 import { t } from '../i18n'
 
 const route = useRoute()
@@ -22,6 +22,7 @@ const S = { met: { theme: 'green', label: 'met' }, not_met: { theme: 'red', labe
 const sb = (s) => ({ theme: S[s].theme, label: t(S[s].label) })
 async function load() {
   error.value = ''
+  await theCompanys()
   try { cl.value = await api(`/api/qms/${standard.value}/checklist${process.value ? `?process=${process.value}` : ''}`) } catch (e) { error.value = e.message }
 }
 watch(process, (p) => { router.replace({ query: p ? { process: p } : {} }); load() }, { immediate: true })

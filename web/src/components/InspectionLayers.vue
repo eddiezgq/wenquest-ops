@@ -47,7 +47,7 @@ const result = (y, s) => y.result?.by?.[s]
       <Badge v-else-if="y.checked_by" theme="green" :label="t('all checked')" />
       <span v-if="y.checked_by" class="text-sm text-ink-gray-5">{{ y.checked_by }} {{ ago(y.checked_at) }}</span>
     </div>
-    <p v-if="y.reason" class="mb-2 text-sm text-ink-gray-6">{{ t('The plan asks for {n}. Reason for another number: {why}', { n: y.planned_n, why: y.reason }) }}</p>
+    <p v-if="y.reason" class="mb-2 text-sm text-ink-gray-6">{{ y.planned_n ? t('The plan asks for {n}. Reason for another number: {why}', { n: y.planned_n, why: y.reason }) : t('Number chosen at the inspection: {why}', { why: y.reason }) }}</p>
     <p v-if="y.result" class="mb-2 text-sm">
       <span v-for="s in ['critical', 'major', 'minor']" :key="s" class="me-4">{{ t('{severity}: {failed} failed, {allowed} allowed', { severity: t(`defect::${s}`), failed: result(y, s).failed, allowed: result(y, s).allowed }) }}</span></p>
 

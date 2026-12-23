@@ -8,6 +8,7 @@ import datetime as dt
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from tests.test_iqc import AS_OF, DANA, DEMO, JORDAN, PW, approved, receipts, table, u
 from tests.test_quality_data import business
@@ -191,3 +192,14 @@ def test_tools_api(db_url):
     assert c.get("/api/quality/tools/scatter?source=x&item_code=A&x=a&y=b").status_code == 409
     assert c.post(f"/api/quality/check-sheets/forms/{fid}/active", json={"active": False}).json()["active"] is False
     assert len(c.get("/api/quality/check-sheets").json()["sheets"]) == 1
+
+
+def test_a_report_of_several_items_counts_for_each_item(world):  # noqa: F811
+    n = Q.create_ncr(world, JORDAN, title="Rejected items of one order", description="Two items")["id"]
+    for no, items in ((1, ("BOLT-B", "BOLT-S")), (2, ("BOLT-B",))):
+        world.execute("insert into ncr_lines (ncr_id, no, description, severity, rates, updated_by) values "
+                      "(%s, %s, 'Dirt', 'major', %s, %s)",
+                      (n, no, Jsonb([{"item_code": i, "failed": 1, "n": 5} for i in items]
+                                    + [{"item_code": "BOLT-L", "failed": 0, "n": 5}]), JORDAN))
+    bars = {b["key"]: b["count"] for b in TL.pareto_for(world, "ncr", "item_code")["bars"]}
+    assert bars == {"BOLT-B": 1, "BOLT-S": 1}

@@ -66,7 +66,8 @@ const label = (s) => s.replaceAll('_', ' ')
   <template v-if="n">
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr] [&>*]:min-w-0">
       <section class="wq-panel p-5">
-        <p class="whitespace-pre-line text-p-base text-ink-gray-9">{{ n.description }}</p>
+        <details v-if="n.lines?.length && n.description.length > 600"><summary class="cursor-pointer text-base text-ink-gray-8">{{ t('Facts from the inspections, as they were entered') }}</summary><p class="mt-2 whitespace-pre-line text-p-base text-ink-gray-9">{{ n.description }}</p></details>
+        <p v-else class="whitespace-pre-line text-p-base text-ink-gray-9">{{ n.description }}</p>
         <dl class="wq-dl mt-4">
           <template v-if="n.item_code"><dt>{{ t('Item') }}</dt><dd><RouterLink :to="objectPath('Item', n.item_code)" class="wq-link">{{ n.item_code }}</RouterLink></dd></template>
           <template v-if="n.supplier"><dt>{{ t('Supplier') }}</dt><dd><RouterLink :to="objectPath('Supplier', n.supplier)" class="wq-link">{{ n.supplier }}</RouterLink></dd></template>
