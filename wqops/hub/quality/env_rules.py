@@ -9,16 +9,20 @@ silent for too long, else ``warning`` when a reading reached a warning level, el
 from __future__ import annotations
 
 import datetime as dt
+from itertools import pairwise
+from statistics import median
 
 RESULTS = ("unknown", "pass", "warning", "incomplete", "fail")
 NUMBERS = ("min", "warn_low", "warn_high", "max")
+SIGN = ("day", "week", "month")                        # how often the reports are signed (ADR-0062)
+SLOW = 1.25                                             # this much longer than asked is a setting to correct
 
 
 class EnvError(ValueError):
     pass
 
 
-def check_config(c) -> str | None:  # noqa: PLR0911 - one reason after another
+def check_config(c) -> str | None:  # noqa: PLR0911, PLR0912 - one reason after another
     """Why the settings cannot be used, as a message key, or None."""
     if not isinstance(c, dict) or not isinstance(c.get("kinds"), list) or not c["kinds"]:
         return "name at least one kind of sensor with its limits"
@@ -48,6 +52,11 @@ def check_config(c) -> str | None:  # noqa: PLR0911 - one reason after another
     hour = c.get("report_hour", 7)
     if type(hour) is not int or not 0 <= hour <= 23:
         return "the hour of the daily report is 0 to 23"
+    if c.get("sign", "day") not in SIGN:
+        return "the reports are signed by the day, the week or the month"
+    every = c.get("expected_minutes")
+    if every is not None and (type(every) is not int or not 1 <= every <= 1440):
+        return "how often a sensor should report is 1 to 1440 minutes, or empty"
     return None
 
 
@@ -68,7 +77,7 @@ def judge(value: float, k: dict) -> str:
     return "pass"
 
 
-def _worse(value: float, than: float, k: dict) -> bool:
+def worse(value: float, than: float, k: dict) -> bool:
     """Further out than the other reading, on the side it is on."""
     lo = k.get("warn_low") if k.get("warn_low") is not None else k.get("min")
     hi = k.get("warn_high") if k.get("warn_high") is not None else k.get("max")
@@ -95,8 +104,55 @@ def events(name: str, readings: list[tuple[dt.datetime, float]], k: dict) -> lis
         cur["to"], cur["readings"] = at, cur["readings"] + 1
         if j == "fail":
             cur["result"] = "fail"
-        if _worse(value, cur["worst"], k):
+        if worse(value, cur["worst"], k):
             cur["worst"], cur["worst_at"] = value, at
+    return out
+
+
+def pace(times: list[dt.datetime]) -> float | None:
+    """The usual minutes between two readings; None with fewer than three."""
+    return median((b - a).total_seconds() / 60 for a, b in pairwise(times)) if len(times) > 2 else None
+
+
+def sunday(day: dt.date) -> dt.date:
+    """The first day of the week people file: Sunday to Saturday."""
+    return day - dt.timedelta(days=(day.weekday() + 1) % 7)
+
+
+def periods(days: list[dict], sign: str, today: dt.date) -> list[dict]:
+    """What is to be signed now (ADR-0062). ``days``: every day's latest report with ``day``, ``result``, ``open``
+    (not signed yet), in order. By the week: a week whose seven days are all reported. By the month: weeks without a
+    finding wait until the last Saturday of their month is over and are signed together; the others are due at once."""
+    if sign == "day":
+        return [{"start": d["day"], "end": d["day"], "result": d["result"], "weeks": []}
+                for d in days if d["open"] and d["result"] != "unknown"]
+    weeks: dict[dt.date, list[dict]] = {}
+    for d in days:
+        weeks.setdefault(sunday(d["day"]), []).append(d)
+    first = days[0]["day"] if days else None
+    out: list[dict] = []
+    months: dict[tuple[int, int], dict] = {}
+    for start, got in sorted(weeks.items()):
+        end = start + dt.timedelta(days=6)
+        result = max((d["result"] for d in got), key=RESULTS.index)
+        whole = len(got) == 7 or (start < first and len(got) == (end - first).days + 1)     # the first may begin late
+        if not whole or end >= today or not any(d["open"] for d in got) or any(d["result"] == "unknown" for d in got):
+            continue
+        p = {"start": start, "end": end, "result": result, "weeks": [start]}
+        if sign == "week" or result != "pass":
+            out.append(p)
+            continue
+        last = end
+        while (last + dt.timedelta(days=7)).month == end.month:
+            last += dt.timedelta(days=7)
+        if last >= today:
+            continue                                                                  # the month is not over yet
+        m = months.setdefault((end.year, end.month), p)
+        if m is p:
+            out.append(p)
+        else:
+            m["end"] = end
+            m["weeks"].append(start)
     return out
 
 
@@ -104,8 +160,9 @@ def day(sensors: list[str], readings: dict[str, list[tuple[dt.datetime, float]]]
         config: dict | None) -> dict:
     """The report of the day from ``start`` to ``end``. ``sensors``: the ones in use; readings are in order of time."""
     if config is None:
-        return {"result": "unknown", "sensors": [], "events": [], "gaps": [], "unread": []}
-    rows, evs, gaps, unread, result = [], [], [], [], "pass"
+        return {"result": "unknown", "sensors": [], "events": [], "gaps": [], "unread": [], "slow": []}
+    rows, evs, gaps, unread, slow, result = [], [], [], [], [], "pass"
+    every = config.get("expected_minutes")
     for name in sorted(sensors):
         k = kind_of(name, config)
         if k is None:
@@ -120,6 +177,9 @@ def day(sensors: list[str], readings: dict[str, list[tuple[dt.datetime, float]]]
         silent = [(a, b) for a, b in zip([start, *(t for t, _v in got)], [*(t for t, _v in got), end], strict=True)
                   if (b - a).total_seconds() / 60 > config["max_gap_minutes"]]
         gaps += [{"sensor": name, "from": a, "to": b} for a, b in silent]
+        usual = pace([t for t, _v in got])
+        if every and usual and usual > every * SLOW:
+            slow.append({"sensor": name, "minutes": round(usual), "expected": every})
         mine = events(name, got, k)
         evs += mine
         values = [v for _t, v in got]
@@ -132,4 +192,4 @@ def day(sensors: list[str], readings: dict[str, list[tuple[dt.datetime, float]]]
     if not rows or (unread and result != "fail"):
         result = "unknown"
     return {"result": result, "sensors": rows, "events": sorted(evs, key=lambda e: (e["from"], e["sensor"])),
-            "gaps": gaps, "unread": unread}
+            "gaps": gaps, "unread": unread, "slow": slow}

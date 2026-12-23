@@ -2,7 +2,7 @@
 title: Temperature and humidity
 group: Quality
 order: 60
-summary: One report a day from your warehouse sensors, judged by your limits and signed by the person you name.
+summary: Reports from your warehouse sensors, judged by your limits and signed by the day, the week or the month.
 needs: quality:view
 try:
   - id: limits
@@ -20,7 +20,13 @@ blocks:
     test: tests/test_environment.py::test_the_named_person_signs_and_a_warning_needs_words
   - text: A reading out of limits opens an investigation by itself and tells the people you named.
     test: tests/test_environment.py::test_out_of_limits_opens_an_investigation_and_tells_people
+  - text: By the week, one signature covers all seven days.
+    test: tests/test_environment.py::test_a_week_is_signed_once
+  - text: The weekly mail of the monitoring system is read like a file you load.
+    test: tests/test_environment.py::test_the_weekly_mail_is_read_like_a_file
 questions:
+  - q: The weekly mail came but nothing was read. Why?
+    a: "Under *Settings*, *Weekly report by email* shows the last mails and the reason. The export has to be attached as a CSV file."
   - q: Does AI decide whether a day passes?
     a: No. Fixed rules compare each reading with your limits.
   - q: What if readings arrive after a day was signed?
@@ -37,6 +43,26 @@ harm. When a day is over, its report appears on the dashboard and in the to-do l
 - **Incomplete data**: a sensor sent nothing, or was silent longer than you allow.
 - **Failed**: a reading is out of limits. The investigation is a nonconformance report with the sensor, times and readings
   filled in.
+
+## How often you sign
+
+Under *Settings*, choose how often the reports are signed. Every day is still judged by the same rules.
+
+- **Every day**: each day waits for a signature.
+- **Once a week**: the week runs from Sunday to Saturday and can be signed when all its data are here. One password and
+  one note cover the seven days. If data are still missing on Tuesday, those days are reported as incomplete.
+- **Once a month**: weeks without a finding wait until the month is over and are signed together. A week with a warning,
+  a failure or missing data is signed at once.
+
+A reading out of limits opens an investigation as soon as it is known, however often you sign.
+
+If your sensors should report at a fixed interval, enter it there too. Sensors that report less often are listed in the
+report, for example after a calibration reset their settings.
+
+## The weekly report by email
+
+If your system can receive email, make an address under *Settings*, *Weekly report by email*, and add it as a recipient of
+the weekly report in your monitoring system. The CSV file attached to the mail is loaded by itself.
 
 ## Readings that arrive by themselves
 

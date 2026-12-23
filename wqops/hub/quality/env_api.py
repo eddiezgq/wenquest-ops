@@ -5,22 +5,31 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import secrets
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from starlette.datastructures import UploadFile
 
 from wqops import i18n as I18N
 from wqops.hub import integration as IG
 from wqops.hub import permissions as P
 from wqops.hub.ont import api as OA
+from wqops.hub.quality import env_mail as ENV_MAIL
 from wqops.hub.quality import env_pdf as PDF
+from wqops.hub.quality import env_rules as R
 from wqops.hub.quality import environment as E
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
 MAX_BYTES = 30 * 1024 * 1024
+PUSH, MAIL = "Temperature and humidity sensors", "Temperature and humidity weekly mail"
+
+
+def mail_domain() -> str:
+    """Where this installation receives mail (ADR-0062), or "": it does not."""
+    return os.environ.get("WQO_MAIL_DOMAIN", "").strip().lower()
 
 
 def _iso(x):
@@ -72,6 +81,19 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
     def words(r: dict) -> dict:
         return _iso(r) | {"word": say(E.WORD[r["result"]])}
 
+    def sender(c, name: str):
+        return _iso(c.execute("select id, name, created_at, last_used_at from integration_tokens where name = %s and "
+                              "revoked_at is null", (name,)).fetchone())
+
+    def renew(c, u, name: str, secret: str | None = None) -> str:
+        def work():
+            with c.transaction():
+                for t in c.execute("select id from integration_tokens where name = %s and revoked_at is null",
+                                   (name,)).fetchall():
+                    IG.revoke(c, u["email"], t["id"], "replaced")
+                return IG.new_token(c, u["email"], name, ["readings:send"], secret=secret)[1]
+        return run(work)
+
     def overview(c, u, days: int = 35) -> dict:
         E.refresh(c, zone(), E.over(c, dt.datetime.now(zone())))
         cfg = E.config(c)
@@ -79,7 +101,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
         rows = [{k: v for k, v in words(r).items() if k != "content"} | {
                     "events": len(r["content"]["events"]), "gaps": len(r["content"]["gaps"])}
                 for r in E.days(c, end - dt.timedelta(days=days), end)]
-        return {"config": cfg, "days": rows[::-1], "waiting": _iso(E.waiting(c, u["email"])),
+        return {"config": cfg, "days": rows[::-1], "waiting": _iso(E.waiting(c, u["email"], today())),
                 "can_sign": bool(cfg and u["email"] in cfg["signers"]),
                 "can_import": P.allows(u["roles"], "quality:edit"),
                 "can_configure": P.allows(u["roles"], "qms:configure")}
@@ -91,8 +113,9 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
             "sensors": c.execute("select id, code, name, active, changed from env_sensors order by name").fetchall(),
             "imports": _iso(c.execute("select id, at, email, file_name, readings, new, refused from env_imports "
                                       "order by id desc limit 10").fetchall()),
-            "sender": _iso(c.execute("select id, name, created_at, last_used_at from integration_tokens where scopes = "
-                                     "'{readings:send}' and revoked_at is null order by id desc limit 1").fetchone()),
+            "sender": sender(c, PUSH), "mailbox": sender(c, MAIL), "mail_domain": mail_domain(),
+            "mails": _iso(c.execute("select at, sender, subject, files, new, note from env_mails order by id desc "
+                                    "limit 5").fetchall()),
             "last_reading": _iso(c.execute("select max(at) as at from env_readings").fetchone()["at"]),
             "can_connect": P.allows(u["roles"], "integrations:manage"),
             "people": [r["email"] for r in c.execute("select email from users where active order by email")],
@@ -123,18 +146,33 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
     def address(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
         """The address the monitoring system sends its readings to. Shown once; a new one replaces the old."""
         need(u, "integrations:manage")
-        name = "Temperature and humidity sensors"
-
-        def work():
-            with c.transaction():
-                for t in c.execute("select id from integration_tokens where scopes = '{readings:send}' and revoked_at "
-                                   "is null").fetchall():
-                    IG.revoke(c, u["email"], t["id"], "replaced")
-                return IG.new_token(c, u["email"], name, ["readings:send"])[1]
-
-        token = run(work)
+        token = renew(c, u, PUSH)
         base = os.environ.get("WQO_PUBLIC_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
         return {"address": f"{base}/api/integration/v1/environment/monnit/{token}"}
+
+    @app.post("/api/quality/environment/mailbox", status_code=201)
+    def mailbox(u=Depends(user_dep), c=Depends(conn_dep)):
+        """The email address the weekly report is sent to (ADR-0062). Shown once; a new one replaces the old."""
+        need(u, "integrations:manage")
+        if not mail_domain():
+            raise HTTPException(409, say("this installation does not receive email"))
+        token = renew(c, u, MAIL, secrets.token_hex(16))       # mail systems may change the case of an address
+        return {"address": f"readings-{token.removeprefix(IG.PREFIX)}@{mail_domain()}"}
+
+    @app.post("/api/integration/v1/environment/mail/{token}")
+    async def mail_in(token: str, request: Request, c=Depends(conn_dep)):
+        """A mail to that address, handed over by the mail receiver as it came."""
+        tok = IG.authenticate(c, IG.PREFIX + token.lower())
+        path = "/api/integration/v1/environment/mail/…"
+        if tok is None or tok["name"] != MAIL:
+            IG.called(c, None, "POST", path, 401)
+            return JSONResponse({"detail": say("this address is not valid (any more)")}, 401)
+        data = await request.body()
+        if len(data) > ENV_MAIL.MAX_BYTES:
+            return JSONResponse({"detail": say("too large")}, 413)
+        out = ENV_MAIL.receive(c, data, tz=zone(), today=E.over(c, dt.datetime.now(zone())))
+        IG.called(c, tok["id"], "POST", path, 200)
+        return out
 
     @app.put("/api/quality/environment/settings")
     async def settings(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -168,9 +206,21 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
     def week(start: str, u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:view")
         w = E.week(c, date(start))
-        return _iso(w) | {"word": say(E.WORD[w["result"]]), "mail": E.mail(w),
+        cfg = E.config(c)
+        mine = next((p for p in E.due(c, today()) if w["start"] in p["weeks"]), None)
+        return _iso(w) | {"word": say(E.WORD[w["result"]]), "mail": E.mail(w), "sign": E.by(cfg),
+                          "due": _iso(mine), "can_sign": bool(mine and cfg and u["email"] in cfg["signers"]),
+                          "slow": [E.slow_line(s) for s in w["slow"]],
                           "events": [_iso(e) | {"line": E.line(e)} for e in w["events"]],
                           "reports": [{k: v for k, v in words(r).items() if k != "content"} for r in w["reports"]]}
+
+    @app.post("/api/quality/environment/week/{start}/sign")
+    async def sign_week(start: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:view")
+        d = await body(request)
+        run(lambda: E.sign_period(c, u, date(start), str(d.get("password") or ""), str(d.get("note") or ""),
+                                  today=today()))
+        return week(start, u, c)
 
     @app.get("/api/quality/environment/week/{start}/pdf")
     def week_pdf(start: str, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -188,7 +238,10 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915
         earlier = c.execute("select revision, result, note, signed_by, signed_at from env_days where day = %s and "
                             "id <> %s order by revision", (d, r["id"])).fetchall()
         return words(r) | {"lines": [{"result": e["result"], "text": E.line(e)} for e in r["content"]["events"]],
-                           "can_sign": bool(cfg and u["email"] in cfg["signers"]) and not r["signed_at"],
+                           "can_sign": bool(cfg and u["email"] in cfg["signers"]) and not r["signed_at"] and
+                           E.by(cfg) == "day",
+                           "week": R.sunday(d).isoformat() if E.by(cfg) != "day" else None,
+                           "slow": [E.slow_line(s) for s in r["content"].get("slow", [])],
                            "near": _iso(near), "signatures": Q.signatures(c, "env_day", r["id"]), "config": cfg,
                            "earlier": _iso(earlier)}
 

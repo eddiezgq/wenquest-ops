@@ -67,7 +67,8 @@ def _iso(row: dict | None) -> dict | None:
 
 # ---------------------------------------------------------------- tokens
 
-def new_token(conn, email: str, name: str, scopes: list[str], acts_for: str | None = None) -> tuple[dict, str]:
+def new_token(conn, email: str, name: str, scopes: list[str], acts_for: str | None = None, *,
+              secret: str | None = None) -> tuple[dict, str]:
     """A new access token; the token itself is returned once and never stored. An AI agent's token (mcp:*) acts for
     one active person: ``acts_for``, or the person making it."""
     name = str(name or "").strip()[:100]
@@ -83,7 +84,7 @@ def new_token(conn, email: str, name: str, scopes: list[str], acts_for: str | No
         person = str(acts_for or email).strip().lower()
         if not conn.execute("select 1 from users where email = %s and active", (person,)).fetchone():
             raise IntegrationError(say("{o} is not a person in the company", o=person))
-    token = PREFIX + secrets.token_urlsafe(32)
+    token = PREFIX + (secret or secrets.token_urlsafe(32))
     try:
         row = conn.execute("insert into integration_tokens (name, scopes, token_hash, prefix, created_by, acts_for) "
                            "values (%s, %s, %s, %s, %s, %s) returning *",

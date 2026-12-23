@@ -35,6 +35,11 @@ on:
         type: choice
         options: [keep, "on", "off"]
         default: keep
+      mail:
+        description: "With tenant: keep = as it is; on = this company can receive the weekly sensor report by email (port 25, ADR-0062); off = no address"
+        type: choice
+        options: [keep, "on", "off"]
+        default: keep
 
 concurrency:
   group: deploy-us
@@ -140,6 +145,7 @@ jobs:
         env:
           TENANT: ${{ inputs.tenant }}
           AI: ${{ inputs.ai }}
+          MAIL: ${{ inputs.mail }}
           PILOT_AI_KEY: ${{ secrets.PILOT_ANTHROPIC_API_KEY }}
         run: |
           set -euo pipefail
@@ -160,12 +166,13 @@ jobs:
             printf '%s\n' "$PILOT_AI_KEY" | ssh us "cd '$td' && ./ai-key.sh --stdin"
           fi
           # shellcheck disable=SC2029
-          ssh us "TAG='$TAG' TD='$td' TENANT='$TENANT' bash -s" <<'EOF' 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          ssh us "TAG='$TAG' TD='$td' TENANT='$TENANT' MAIL='$MAIL' bash -s" <<'EOF' 2>&1 | tee "$RUNNER_TEMP/deploy.log"
           set -euo pipefail
           exec 9>/tmp/wenquest-deploy.lock
           flock -w 1500 9 || { echo "the deploy lock stayed taken for 25 minutes"; exit 1; }
           cd "$TD"
           WQO_DIR="$TD" ./upgrade.sh "$TAG" </dev/null
+          case "$MAIL" in on|off) WQO_DIR="$TD" ./mail-in.sh "$MAIL" </dev/null ;; *) WQO_DIR="$TD" ./mail-in.sh renew </dev/null ;; esac
           # its nightly backup, kept 14 nights (tenant.sh writes the same line when a company is opened)
           line="16 4 * * * cd $TD && WQO_KEEP=14 ./backup.sh >> $TD/backups/cron.log 2>&1"
           { crontab -l 2>/dev/null | grep -vF "cd $TD && " || true; echo "$line"; } | crontab -

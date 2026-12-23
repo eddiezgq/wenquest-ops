@@ -21,6 +21,7 @@ from wqops.hub.quality import records as Q
 from wqops.i18n import say
 
 EnvError = R.EnvError
+WAIT_DAYS = 2                                          # days after the week in which its export may still come
 MAX_LINES = 200_000
 COLUMNS = {"message": "DataMessageGUID", "code": "SensorID", "name": "Sensor Name", "at": "Date", "value": "Value"}
 FORMATS = ("%m/%d/%Y %I:%M %p", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
@@ -33,6 +34,11 @@ WORD = {"pass": "PASSED", "warning": "PASSED with Warning", "incomplete": "Incom
 def config(conn) -> dict | None:
     r = conn.execute("select config from env_settings order by id desc limit 1").fetchone()
     return r["config"] if r else None
+
+
+def by(cfg: dict | None) -> str:
+    """How often the reports are signed: day, week or month."""
+    return (cfg or {}).get("sign") or "day"
 
 
 def set_config(conn, email: str, raw: dict, reason: str) -> dict:
@@ -56,7 +62,8 @@ def set_config(conn, email: str, raw: dict, reason: str) -> dict:
     kinds = [{x: (k[x].strip() if isinstance(k.get(x), str) else k.get(x)) for x in
               ("name", "match", "unit", *R.NUMBERS, "limit_fails")} for k in raw["kinds"]]
     c = {"kinds": kinds, "max_gap_minutes": raw["max_gap_minutes"], "daily": raw.get("daily", False),
-         "report_hour": raw.get("report_hour", 7), **people}
+         "report_hour": raw.get("report_hour", 7), "sign": raw.get("sign", "day"),
+         "expected_minutes": raw.get("expected_minutes"), **people}
     conn.execute("insert into env_settings (email, reason, config) values (%s, %s, %s)",
                  (email, reason.strip()[:1000], Jsonb(c)))
     return c
@@ -142,6 +149,7 @@ def take(conn, email: str, name: str, data: bytes, *, tz: ZoneInfo, today: dt.da
                             Jsonb(bad[:200]))).fetchone()
         fresh, _ids = _store(conn, rows, imp["id"])
         report(conn, sorted({r["at"].astimezone(tz).date() for r in fresh}), tz, today)
+        _announce(conn, today)
     return {"import": imp, "days": sorted({r["at"].astimezone(tz).date() for r in rows})}
 
 
@@ -162,7 +170,13 @@ def refresh(conn, tz: ZoneInfo, today: dt.date, everything: bool = False) -> Non
             due |= {r["day"] for r in conn.execute(
                 "select g::date as day from generate_series((select min(day) from env_days), %s::date - 1, '1 day') g "
                 "where not exists (select 1 from env_days d where d.day = g::date)", (today,))}
+        elif cfg and by(cfg) != "day":               # the week's export did not come, or not all of it
+            until = R.sunday(today - dt.timedelta(days=WAIT_DAYS)) - dt.timedelta(days=1)
+            due |= {r["day"] for r in conn.execute(
+                "select g::date as day from generate_series((select min(day) from env_days), %s::date, '1 day') g "
+                "where not exists (select 1 from env_days d where d.day = g::date)", (until,))}
         report(conn, sorted(due), tz, today)
+        _announce(conn, today)
 
 
 def over(conn, now: dt.datetime) -> dt.date:
@@ -313,7 +327,8 @@ def report(conn, days: list[dt.date], tz: ZoneInfo, today: dt.date) -> None:
                                 old["ncr_id"] if old else None)).fetchone()
         if row["result"] == "fail" and row["ncr_id"] is None:
             _investigate(conn, row, cfg)
-        elif (old is None or old["result"] != row["result"]) and row["result"] in ("warning", "incomplete"):
+        elif by(cfg) == "day" and (old is None or old["result"] != row["result"]) and \
+                row["result"] in ("warning", "incomplete"):
             for p in cfg["signers"]:
                 N.notify(conn, p, "alert", say("Temperature and humidity: {result}", result=say(WORD[row["result"]])),
                          d.isoformat(), f"/quality/environment/{d.isoformat()}")
@@ -362,8 +377,69 @@ def latest(conn, day: dt.date) -> dict:
     return r
 
 
+def due(conn, today: dt.date) -> list[dict]:
+    """What is to be signed now, oldest first, by the day, the week or the month as the company chose."""
+    rows = conn.execute("select distinct on (day) day, result, signed_at is null as open from env_days "
+                        "order by day, revision desc").fetchall()
+    return R.periods(rows, by(config(conn)), today)
+
+
+def link(p: dict) -> str:
+    return f"/quality/environment/{p['start'].isoformat()}" if not p["weeks"] else \
+        f"/quality/environment?tab=week&week={p['start'].isoformat()}"
+
+
+def span(p: dict) -> str:
+    return p["start"].isoformat() if p["start"] == p["end"] else f"{p['start'].isoformat()} – {p['end'].isoformat()}"
+
+
+def _announce(conn, today: dt.date) -> None:
+    """By the week or the month: one notice when a report can be signed, and one more when its result changed."""
+    cfg = config(conn)
+    if by(cfg) == "day":
+        return
+    for p in due(conn, today):
+        title = say("Temperature and humidity: {result}, ready to sign", result=say(WORD[p["result"]]))
+        for who in cfg["signers"]:
+            if not conn.execute("select 1 from notices where email = %s and link = %s and title = %s",
+                                (who, link(p), title)).fetchone():
+                N.notify(conn, who, "alert", title, span(p), link(p))
+
+
+def sign_period(conn, user: dict, start: dt.date, password: str, note: str, *, today: dt.date) -> dict:
+    """One password and one note for every day of the period that is not signed yet (ADR-0062)."""
+    note = note.strip()[:2000]
+
+    def ready() -> dict:
+        cfg = config(conn)
+        if not cfg or user["email"] not in cfg["signers"]:
+            raise PermissionError(say("you are not named to sign this report"))
+        p = next((x for x in due(conn, today) if x["weeks"] and x["start"] == start), None)
+        if p is None:
+            raise EnvError(say("there is nothing to sign for this week"))
+        if p["result"] != "pass" and not note:
+            raise EnvError(say("write what was found and what was done"))
+        return p
+
+    ready()
+    Q.check_signer(conn, user, password)             # outside the transaction: a failed attempt stays recorded
+    with conn.transaction():
+        conn.execute("select pg_advisory_xact_lock(hashtext('wqo-environment'))")
+        p = ready()
+        rows = [r for w in p["weeks"] for r in days(conn, w, w + dt.timedelta(days=6)) if r["signed_at"] is None]
+        about = [r for r in rows if r["result"] != "pass"] or rows[-1:]             # the days the note speaks of
+        for r in rows:
+            conn.execute("update env_days set note = %s, signed_by = %s, signed_at = now() where id = %s",
+                         (note if r in about else "", user["email"], r["id"]))
+            Q._sign(conn, user, say("Temperature and humidity reviewed"), "env_day", r["id"],
+                    f"{r['day'].isoformat()} {say(WORD[r['result']])} ({span(p)})")
+    return p
+
+
 def sign(conn, user: dict, day: dt.date, password: str, note: str) -> dict:
     cfg = config(conn)
+    if by(cfg) != "day":
+        raise EnvError(say("the reports are signed by the week: open the week"))
 
     def allowed(r: dict) -> None:
         if not cfg or user["email"] not in cfg["signers"]:
@@ -388,20 +464,19 @@ def sign(conn, user: dict, day: dt.date, password: str, note: str) -> dict:
     return latest(conn, day)
 
 
-def waiting(conn, email: str) -> list[dict]:
+def waiting(conn, email: str, today: dt.date) -> list[dict]:
     """Reports this person has to sign, oldest first."""
     cfg = config(conn)
     if not cfg or email not in cfg["signers"]:
         return []
-    return conn.execute("select d.day, d.result from env_days d where d.signed_at is null and d.result <> 'unknown' "
-                        "and d.revision = (select max(revision) from env_days x where x.day = d.day) "
-                        "order by d.day").fetchall()
+    return [p | {"day": p["end"], "link": link(p), "span": span(p)} for p in due(conn, today)]
 
 
 def days(conn, start: dt.date, end: dt.date) -> list[dict]:
-    return conn.execute("select d.day, d.revision, d.result, d.note, d.signed_by, d.signed_at, d.ncr_id, d.content "
-                        "from env_days d where d.day between %s and %s and d.revision = (select max(revision) from "
-                        "env_days x where x.day = d.day) order by d.day", (start, end)).fetchall()
+    return conn.execute("select d.id, d.day, d.revision, d.result, d.note, d.signed_by, d.signed_at, d.ncr_id, "
+                        "d.content from env_days d where d.day between %s and %s and "
+                        "d.revision = (select max(revision) from env_days x where x.day = d.day) order by d.day",
+                        (start, end)).fetchall()
 
 
 # ---------------------------------------------------------------- the week
@@ -425,11 +500,47 @@ def week(conn, start: dt.date) -> dict:
     res = "incomplete" if missing else "pass"
     for r in got.values():
         res = "unknown" if "unknown" in (res, r["result"]) else max(res, r["result"], key=R.RESULTS.index)
-    evs = [e for d in span if d in got for e in got[d]["content"]["events"]]
+    evs = _join(conn, [e for d in span if d in got for e in got[d]["content"]["events"]], config(conn))
     return {"start": start, "end": span[-1], "days": span, "missing": missing, "result": res,
             "kinds": list(kinds.values()),
             "events": evs, "gaps": [g for d in span if d in got for g in got[d]["content"]["gaps"]],
+            "slow": _slow([got[d]["content"] for d in span if d in got]),
             "reports": [got[d] for d in span if d in got], "config": config(conn)}
+
+
+def _join(conn, evs: list[dict], cfg: dict | None) -> list[dict]:
+    """The days cut an event at midnight; for the week it is one again when no reading lies between the parts."""
+    out: list[dict] = []
+    last: dict[str, dict] = {}
+    for e in evs:
+        p, k = last.get(e["sensor"]), R.kind_of(e["sensor"], cfg) if cfg else None
+        if p and k and p["to"][:10] < e["from"][:10] and not conn.execute(
+                "select 1 from env_readings r join env_sensors s on s.id = r.sensor_id where s.name || ' (' || s.code "
+                "|| ')' = %s and r.at > %s::timestamptz + interval '1 minute' and r.at < %s::timestamptz limit 1",
+                (e["sensor"], p["to"], e["from"])).fetchone():
+            p["to"], p["readings"] = e["to"], p["readings"] + e["readings"]
+            p["result"] = "fail" if "fail" in (p["result"], e["result"]) else p["result"]
+            if R.worse(e["worst"], p["worst"], k):
+                p["worst"], p["worst_at"] = e["worst"], e["worst_at"]
+            continue
+        last[e["sensor"]] = dict(e)
+        out.append(last[e["sensor"]])
+    return out
+
+
+def _slow(contents: list[dict]) -> list[dict]:
+    """Sensors that report less often than they should, each once with its longest usual time."""
+    out: dict[str, dict] = {}
+    for c in contents:
+        for s in c.get("slow", []):
+            if s["sensor"] not in out or s["minutes"] > out[s["sensor"]]["minutes"]:
+                out[s["sensor"]] = s
+    return [out[k] for k in sorted(out)]
+
+
+def slow_line(s: dict) -> str:
+    return say("{sensor}: a reading every {n} minutes; it should be every {m}", sensor=s["sensor"], n=s["minutes"],
+               m=s["expected"])
 
 
 def mail(w: dict) -> dict:
@@ -446,4 +557,6 @@ def mail(w: dict) -> dict:
                                                for g in w["gaps"][:50])]
     if w["missing"]:
         body += ["", say("No data for: {days}", days=", ".join(d.isoformat() for d in w["missing"]))]
+    if w["slow"]:
+        body += ["", say("Sensors that report less often than they should:"), *(f"- {slow_line(s)}" for s in w["slow"])]
     return {"subject": subject, "body": "\n".join(body)}
