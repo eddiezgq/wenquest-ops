@@ -41,7 +41,8 @@ def trade(world):  # noqa: F811
     book(world, "shipments", sent("T-1", "Harbor Clinic", "2026-03-10", "A77", 40, "S-1"),
          sent("t-1", "Bay Vets", "2026-03-11", " a77", 5, "S-2"), sent("T-1", "Hill Vets", "2026-03-12", "", 6, "S-3"),
          sent("T-1", "Early Vets", "2026-01-05", "", 6, "S-0"),
-         sent("T-1", "Other Vets", "2026-03-10", "B10", 6, "S-4"))
+         sent("T-1", "Other Vets", "2026-03-10", "B10", 6, "S-4"),
+         sent("T-1", "Harbor Clinic", "2026-03-20", "A77", -3, "R-1"))                       # came back: not a delivery
     return world
 
 

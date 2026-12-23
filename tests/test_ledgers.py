@@ -330,3 +330,16 @@ def test_sheets_unknowns_copies_and_links(world):
     assert not world.execute("select 1 from capa_ncrs").fetchone()          # two NCRs are 001: no guessed link
     assert "more than one NCR has that number" in capa["description"]
     assert "Status not given in the ledger; starts as a draft" in capa["description"]
+
+
+def test_a_column_shows_how_its_dates_are_written():
+    assert LG.date_order(["11/20/2026", "06/01/2026", ""]) == "month" and LG.date_order(["20.11.2026", "x"]) == "day"
+    assert LG.date_order(["06/01/2026"]) is None and LG.date_order(["11/20/2026", "20/11/2026"]) is None
+    assert LG.parse_date("06/01/2026", "month").month == 6 and LG.parse_date("06/01/2026", "day").month == 1
+    head = ["Item", "Ship to", "Ship date", "Qty"]
+    t = LG.Table(["S"], "S", [(1, head), (2, ["T-1", "Harbor", "06/01/2026", "1,200"]),
+                              (3, ["T-1", "Bay", "06/20/2026", "-3"])], 1, head)
+    flds = LG.TARGETS["reg_shipments"]["fields"]
+    got = LG.rows(t, flds, {"item": {"column": "Item"}, "customer": {"column": "Ship to"},
+                            "sent_on": {"column": "Ship date"}, "qty": {"column": "Qty"}}, {})
+    assert [(r["values"]["sent_on"], r["values"]["qty"]) for r in got] == [("2026-06-01", 1200), ("2026-06-20", -3)]

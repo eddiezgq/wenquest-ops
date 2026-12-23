@@ -146,7 +146,7 @@ registers:
       customer: {label: Customer, type: text, required: true, synonyms: [customer name, customer, ship to, sold to, consignee]}
       sent_on: {label: Sent on, type: date, required: true, synonyms: [ship date, shipped on, shipped, invoice date, delivery date, date]}
       lot: {label: Lot number, type: text, synonyms: ["lot #", lot no, lot number, lot, batch, batch no, serial/lot]}
-      qty: {label: How many, type: number, synonyms: [qty shipped, quantity shipped, qty, quantity]}
+      qty: {label: How many, type: number, signed: true, synonyms: [qty shipped, quantity shipped, qty, quantity]}
       document: {label: Document number, type: text, synonyms: [shipment no, delivery note, order no, sales order, invoice no, invoice, document]}
       product: {label: Product, type: text, synonyms: [product name, description, product]}
       note: {label: Note, type: longtext, synonyms: [note, notes, comments]}
