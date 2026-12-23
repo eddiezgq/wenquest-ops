@@ -10,6 +10,7 @@ import { ago, fmt } from '../format'
 import { t } from '../i18n'
 import ControlChart from '../components/ControlChart.vue'
 import Workflow from '../components/Workflow.vue'
+import ReviewBoard from '../components/ReviewBoard.vue'
 
 const ws = inject('workspace')
 const route = useRoute()
@@ -195,5 +196,6 @@ const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
   <template v-if="tab === 'workflows' && flows">
     <p class="wq-muted mb-4 max-w-3xl">{{ t('How nonconformance reports and corrective actions move, step by step. The workflow is configuration: these are the rules WenQuest Ops checks before every step. Signing, approval by someone else and the record history cannot be switched off.') }}</p>
     <Workflow v-for="(d, k) in flows" :key="k" :data="d" :kind="k" />
+    <ReviewBoard />
   </template>
 </template>

@@ -240,15 +240,25 @@ def submit_disposition(conn, ncr_id: int, email: str, code: str, quantity: float
     return row
 
 
-def approve_disposition(conn, ncr_id: int, user: dict, password: str) -> dict:
+def approve_disposition(conn, ncr_id: int, user: dict, password: str, note: str = "") -> dict:
+    """Signed by someone other than who submitted it; by everyone on the review board if there is one, and by two
+    people when a critical nonconformity is used as it is (ADR-0059). The last signature approves it."""
+    from wqops.hub.quality import ncr_lines as NL  # noqa: PLC0415 - ncr_lines imports this module
+
     row = ncr(conn, ncr_id)
     cfg, _ = _step(conn, "ncr", row, "approve", user["email"])
     check_signer(conn, user, password)
     with conn.transaction():
+        row = conn.execute("select * from ncr_records where id = %s for update", (ncr_id,)).fetchone()
+        _need(row, "pending_approval")
+        if not NL.sign(conn, row, user, note):
+            _sign(conn, user, W.signed(cfg, "approve"), "ncr", ncr_id, row["name"])
+            log(conn, "ncr", ncr_id, user["email"], "disposition signed, others still to sign", note)
+            return row
         row = _set(conn, "ncr_records", ncr_id, status=W.target(cfg, "approve"), approved_by=user["email"],
                    approved_at=dt.datetime.now(dt.UTC))
         _sign(conn, user, W.signed(cfg, "approve"), "ncr", ncr_id, row["name"])
-        log(conn, "ncr", ncr_id, user["email"], "disposition approved")
+        log(conn, "ncr", ncr_id, user["email"], "disposition approved", note)
     return row
 
 

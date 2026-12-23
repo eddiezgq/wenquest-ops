@@ -10,6 +10,7 @@ import OwnFields from '../components/OwnFields.vue'
 import CauseLinks from '../components/CauseLinks.vue'
 import Containment from '../components/Containment.vue'
 import WriteBack from '../components/WriteBack.vue'
+import NcrLines from '../components/NcrLines.vue'
 import { STATUS } from '../ui/themes'
 import { api, objectPath } from '../api'
 import { ago, fmt } from '../format'
@@ -25,6 +26,9 @@ const eight = ref({})
 const capa = ref({ kind: 'corrective', title: '', description: '', risk: 'medium' })
 const canEdit = computed(() => ws.value?.user.permissions.includes('quality:edit'))
 const me = computed(() => ws.value?.user.email)
+const onBoard = computed(() => (n.value?.nc.board || []).some((b) => b.email === me.value))
+const lined = computed(() => (n.value?.lines || []).some((x) => !x.withdrawn))
+const iSigned = computed(() => (n.value?.nc.signed || []).some((s) => s.email === me.value))
 const activeTypes = computed(() => Object.entries(n.value?.dispositions || {}).filter(([, d]) => d.active))
 
 async function load() {
@@ -37,7 +41,7 @@ function set(v) {
 }
 async function step(s, body = {}) {
   error.value = ''
-  try { set(await api(`/api/quality/ncrs/${n.value.id}/${s}`, { method: 'POST', body })) } catch (e) { error.value = e.message }
+  try { set(await api(`/api/quality/ncrs/${n.value.id}/${s}`, { method: 'POST', body })); return true } catch (e) { error.value = e.message; return false }
 }
 async function newCapa() {
   error.value = ''
@@ -60,12 +64,13 @@ const label = (s) => s.replaceAll('_', ' ')
   </PageTop>
   <p v-if="error" class="wq-error mb-4">{{ error }}</p>
   <template v-if="n">
-    <div class="grid gap-6 lg:grid-cols-[3fr_2fr]">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[3fr_2fr] [&>*]:min-w-0">
       <section class="wq-panel p-5">
-        <p class="text-p-base text-ink-gray-9">{{ n.description }}</p>
+        <p class="whitespace-pre-line text-p-base text-ink-gray-9">{{ n.description }}</p>
         <dl class="wq-dl mt-4">
           <template v-if="n.item_code"><dt>{{ t('Item') }}</dt><dd><RouterLink :to="objectPath('Item', n.item_code)" class="wq-link">{{ n.item_code }}</RouterLink></dd></template>
           <template v-if="n.supplier"><dt>{{ t('Supplier') }}</dt><dd><RouterLink :to="objectPath('Supplier', n.supplier)" class="wq-link">{{ n.supplier }}</RouterLink></dd></template>
+          <template v-if="n.po_no"><dt>{{ t('Purchase order') }}</dt><dd>{{ n.po_no }}</dd></template>
           <template v-if="n.receipt"><dt>{{ t('Receipt') }}</dt><dd><RouterLink :to="objectPath('PurchaseReceipt', n.receipt)" class="wq-link">{{ n.receipt }}</RouterLink></dd></template>
           <template v-if="n.inspection"><dt>{{ t('Inspection') }}</dt><dd><RouterLink :to="objectPath('QualityInspection', n.inspection)" class="wq-link">{{ n.inspection }}</RouterLink></dd></template>
           <template v-if="n.quantity !== null"><dt>{{ t('Quantity') }}</dt><dd>{{ fmt(n.quantity) }}</dd></template>
@@ -83,7 +88,7 @@ const label = (s) => s.replaceAll('_', ' ')
         <p class="mt-4 text-sm"><RouterLink :to="objectPath('Nonconformance', n.name)" class="wq-link">{{ t('Object page and links') }}</RouterLink></p>
       </section>
 
-      <section v-if="canEdit && !['closed', 'cancelled'].includes(n.status)" data-help="ncr-next-step" class="wq-panel h-fit p-5">
+      <section v-if="(canEdit || (onBoard && n.status === 'pending_approval')) && !['closed', 'cancelled'].includes(n.status)" data-help="ncr-next-step" class="wq-panel h-fit p-5">
         <template v-if="n.status === 'open'">
           <h3 class="text-base font-semibold text-ink-gray-9">{{ t('Contain') }}</h3><p class="wq-muted mt-1">{{ t('What was done so bad parts go no further?') }}</p>
           <div class="mt-3 grid gap-2"><input v-model="f.containment" class="wq-input" :placeholder="t('e.g. lot moved to QC Hold, open orders checked')">
@@ -91,7 +96,8 @@ const label = (s) => s.replaceAll('_', ' ')
         </template>
         <template v-if="n.status === 'contained'">
           <h3 class="text-base font-semibold text-ink-gray-9">{{ t('Disposition') }}</h3>
-          <div class="mt-3 grid gap-2"><select v-model="f.disposition" class="wq-select"><option value="" disabled>{{ t('Type') }}</option>
+          <p v-if="lined" class="wq-muted mt-1">{{ t('Decide each nonconformity below, then submit them together.') }}</p>
+          <div v-else class="mt-3 grid gap-2"><select v-model="f.disposition" class="wq-select"><option value="" disabled>{{ t('Type') }}</option>
             <option v-for="[k, d] in activeTypes" :key="k" :value="k">{{ d.requires_approval ? t('{name} (needs approval)', { name: d.name }) : d.name }}</option></select>
             <input v-model="f.quantity" class="wq-input" type="number" min="0" step="any" :placeholder="t('Quantity')">
             <input v-model="f.reason" class="wq-input" :placeholder="t('Reason')">
@@ -99,9 +105,15 @@ const label = (s) => s.replaceAll('_', ' ')
         </template>
         <template v-if="n.status === 'pending_approval'">
           <h3 class="text-base font-semibold text-ink-gray-9">{{ t('Approve the disposition') }}</h3>
-          <p v-if="n.disposition_by === me" class="wq-muted mt-1">{{ t('You submitted it; someone else must approve it.') }}</p>
-          <div v-else class="mt-3 grid gap-2"><input v-model="f.password" class="wq-input" type="password" :placeholder="t('Your password to sign')" autocomplete="current-password">
-            <div><Button variant="solid" icon-left="lucide-pen-line" :label="t('Approve (sign)')" @click="step('approve', { password: f.password })" /></div>
+          <ul v-if="n.nc.signed.length || n.nc.waiting_for?.board" class="mt-2 text-sm">
+            <li v-for="s in n.nc.signed" :key="s.email" class="text-ink-green-7">{{ t('{who} signed {when}', { who: s.function || s.email, when: ago(s.at) }) }}{{ s.note ? `: ${s.note}` : '' }}</li>
+            <li v-for="p in n.nc.waiting_for.people" :key="p.email" class="text-ink-gray-6">{{ t('{who} still signs', { who: p.function ? `${p.function} (${p.email})` : p.email }) }}</li></ul>
+          <p v-if="n.nc.waiting_for?.more > 1" class="mt-1 text-sm text-ink-gray-6">{{ t('{n} signatures still needed.', { n: n.nc.waiting_for.more }) }}</p>
+          <p v-if="iSigned" class="wq-muted mt-1">{{ t('You signed. The others sign next.') }}</p>
+          <p v-else-if="n.nc.waiting_for?.people.length && !onBoard" class="wq-muted mt-1">{{ t('The review board signs this.') }}</p>
+          <p v-else-if="n.disposition_by === me" class="wq-muted mt-1">{{ t('You submitted it; someone else must approve it.') }}</p>
+          <div v-else class="mt-3 grid gap-2"><input v-model="f.note" class="wq-input" :placeholder="t('Note (optional)')"><input v-model="f.password" class="wq-input" type="password" :placeholder="t('Your password to sign')" autocomplete="current-password">
+            <div><Button variant="solid" icon-left="lucide-pen-line" :label="t('Approve (sign)')" @click="step('approve', { password: f.password, note: f.note })" /></div>
             <input v-model="f.reason" class="wq-input mt-2" :placeholder="t('Reason, if not approving')"><div><Button :label="t('Not approved')" @click="step('reject-disposition', { reason: f.reason })" /></div></div>
         </template>
         <template v-if="n.status === 'dispositioned'">
@@ -109,11 +121,12 @@ const label = (s) => s.replaceAll('_', ' ')
           <div class="mt-3 grid gap-2"><input v-model="f.note" class="wq-input" :placeholder="t('Closing note')"><input v-model="f.password" class="wq-input" type="password" :placeholder="t('Your password to sign')" autocomplete="current-password">
             <div><Button variant="solid" icon-left="lucide-pen-line" :label="t('Close (sign)')" @click="step('close', { note: f.note, password: f.password })" /></div></div>
         </template>
-        <div class="mt-5 flex gap-2 border-t border-outline-gray-1 pt-4"><input v-model="f.cancel" class="wq-input flex-1" :placeholder="t('Reason to cancel')">
+        <div v-if="canEdit" class="mt-5 flex gap-2 border-t border-outline-gray-1 pt-4"><input v-model="f.cancel" class="wq-input min-w-0 flex-1" :placeholder="t('Reason to cancel')">
           <Button theme="red" :label="t('Cancel the report')" @click="step('cancel', { reason: f.cancel })" /></div>
       </section>
     </div>
 
+    <NcrLines :ncr="n" :can-edit="canEdit" :step="step" />
     <Containment :ncr="n" />
 
     <h2 data-help="ncr-8d" class="wq-h2 mt-8 flex items-center gap-2">8D <Badge v-if="n.eightd?.complete" theme="green" :label="t('complete')" /></h2>

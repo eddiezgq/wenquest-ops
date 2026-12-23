@@ -19,6 +19,7 @@ from wqops.hub import permissions as P
 from wqops.hub.ont import api as OA
 from wqops.hub.ont import project as OP
 from wqops.hub.quality import incoming as IN
+from wqops.hub.quality import ncr_lines as NL
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import workflow as W
 from wqops.hub.quality import workflow_admin as WA
@@ -63,8 +64,10 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                             "sections": {k: I18N.label(v) for k, v in Q.SECTIONS.items()},
                             "dispositions": {k: {"name": I18N.label(t["name"]),
                                                  "requires_approval": t["requires_approval"],
-                                                 "active": t["active"]} for k, t in types.items()},
-                            "workflow": wf_brief(c, "ncr", row), **own(c, "ncr", row)}
+                                                 "active": t["active"], "deviation": t["deviation"],
+                                                 "as_is": t["as_is"], "instructions": t["instructions"]}
+                                             for k, t in types.items()},
+                            "workflow": wf_brief(c, "ncr", row), **own(c, "ncr", row), **NL.view(c, row)}
 
     def own(c, kind: str, row: dict) -> dict:
         """The company's own fields and extra approvals on a record (ADR-0015, 15b)."""
@@ -108,7 +111,9 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
 
     @app.post("/api/quality/ncrs/{nid}/{step}")
     async def ncr_step(nid: int, step: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
-        need(u, "quality:edit")
+        # someone on the review board signs, or says no, without the right to edit (ADR-0059)
+        need(u, "quality:view" if step in ("approve", "reject-disposition") and NL.on_board(c, u["email"])
+             else "quality:edit")
         d = await body(request)
         pw = str(d.get("password", ""))
         qty = d.get("quantity")
@@ -119,7 +124,10 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             "disposition": lambda: Q.submit_disposition(c, nid, u["email"], str(d.get("disposition", "")),
                                                         None if qty in (None, "") else float(qty),
                                                         str(d.get("reason", ""))),
-            "approve": lambda: Q.approve_disposition(c, nid, u, pw),
+            "lines": lambda: NL.save(c, u["email"], nid, d.get("id"), d),
+            "withdraw-line": lambda: NL.withdraw(c, u["email"], nid, d.get("id"), str(d.get("reason") or "")),
+            "disposition-lines": lambda: NL.submit(c, nid, u["email"], str(d.get("reason") or "")),
+            "approve": lambda: Q.approve_disposition(c, nid, u, pw, str(d.get("note") or "")),
             "reject-disposition": lambda: Q.reject_disposition(c, nid, u["email"], str(d.get("reason", ""))),
             "close": lambda: Q.close_ncr(c, nid, u, pw, str(d.get("note", ""))),
             "cancel": lambda: Q.cancel_ncr(c, nid, u["email"], str(d.get("reason", ""))),
@@ -130,6 +138,20 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
             raise HTTPException(404, say("no step {step}", step=step))
         run(c, steps[step])
         return ncr_view(c, Q.ncr(c, nid))
+
+    @app.get("/api/quality/review-board")
+    def review_board(u=Depends(user_dep), c=Depends(conn_dep)):
+        """Who signs dispositions, and the company's risk scale (ADR-0059)."""
+        need(u, "quality:view")
+        return {**NL.settings(c), "can_configure": P.allows(u["roles"], "qms:configure"),
+                "people": [dict(r) for r in c.execute("select email, name from users where active order by name")]}
+
+    @app.put("/api/quality/review-board")
+    async def set_review_board(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        d = await body(request)
+        run(c, lambda: NL.set_settings(c, u["email"], d.get("board"), d.get("scale")))
+        return review_board(u, c)
 
     @app.get("/api/quality/dispositions")
     def dispositions(u=Depends(user_dep), c=Depends(conn_dep)):
