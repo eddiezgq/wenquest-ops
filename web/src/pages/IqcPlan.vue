@@ -69,6 +69,7 @@ async function copy() {
     copied.value = v.copied; copyTo.value = ''; done.value = t('{n} draft plans made. Change what differs, then have each enabled.', { n: v.copied.length })
   } catch (e) { error.value = e.message } finally { busy.value = false }
 }
+const src = (c) => p.value?.sources?.chars?.[c.name] || null
 const byLayer = computed(() => (p.value?.layers ? p.value.layers.map((x) => ({ ...x, chars: p.value.characteristics.filter((c) => c.layer === x.name) })) : [{ name: null, chars: p.value?.characteristics || [] }]))
 const sampleText = (x) => x.how === 'fixed' ? t('{n} pieces', { n: x.n }) : x.how === 'ask' ? t('set when the lot arrives') : x.aql ? t('from the sampling table, AQL {aql}', { aql: x.aql }) : t('from the sampling table')
 const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== null && c.lsl !== '' ? `≥ ${c.lsl}` : '', c.usl !== null && c.usl !== '' ? `≤ ${c.usl}` : ''].filter(Boolean).join(' ' + t('and') + ' ') + (c.unit ? ` ${c.unit}` : '')
@@ -87,6 +88,8 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
         <span class="text-sm text-ink-gray-5">{{ t('drafted by {who} {when}', { who: p.created_by, when: ago(p.created_at) }) }}<template v-if="p.enabled_by"> · {{ t('enabled by {who} {when}', { who: p.enabled_by, when: ago(p.enabled_at) }) }}
           · {{ t('fingerprint {fp}', { fp: p.fingerprint.slice(0, 12) + '…' }) }}</template></span>
       </div>
+      <p v-if="p.sources" class="mb-3 text-sm text-ink-gray-7">{{ t('Drafted from:') }} <RouterLink v-for="d in p.sources.docs" :key="d.id" :to="`/documents/${d.id}`" class="wq-link me-2">{{ d.number }}.{{ d.revision }}</RouterLink></p>
+      <p v-for="d in p.outdated" :key="d.number" class="mb-3 rounded-3 bg-surface-amber-1 px-3 py-2 text-sm text-ink-amber-8">{{ t('{number} is at revision {to} now; this plan was drafted from {from}. Check what changed and make a new version if needed.', { number: d.number, to: d.to, from: d.from }) }} <RouterLink :to="`/documents/${d.id}`" class="wq-link">{{ t('Open') }}</RouterLink></p>
       <template v-if="draft && p.can_edit">
         <div class="mb-3 flex flex-wrap items-end gap-3">
           <label class="wq-field">AQL<input v-model="aql" class="wq-input w-24" inputmode="decimal"></label>
@@ -96,7 +99,10 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
         <div class="overflow-x-auto"><table class="chars wq-table text-sm">
           <thead><tr><th>{{ t('Characteristic') }}</th><th v-if="layers.length">{{ t('Layer') }}</th><th v-if="layers.length">{{ t('If it fails') }}</th><th>{{ t('Kind') }}</th><th>{{ t('Lower limit') }}</th><th>{{ t('Upper limit') }}</th><th>{{ t('Unit') }}</th><th>{{ t('Method') }}</th><th :title="t('A general characteristic may be tested on one lot in N once the supplier earns it (skip-lot rule, Incoming inspection page)')">{{ t('Skip-lot') }}</th><th /></tr></thead>
           <tbody><tr v-for="(c, i) in chars" :key="i">
-            <td><input v-model="c.name" class="wq-input w-40"></td>
+            <td><input v-model="c.name" class="wq-input w-40">
+              <span v-if="src(c)?.problem" class="problem mt-1 block max-w-56 text-xs text-ink-amber-7">{{ src(c).problem }}</span>
+              <span v-else-if="src(c)?.typed_by" class="mt-1 block max-w-56 text-xs text-ink-gray-5">{{ t('limits typed by {who}', { who: src(c).typed_by }) }}</span>
+              <span v-if="src(c)?.quote" class="mt-1 block max-w-56 text-xs text-ink-gray-5"><RouterLink v-if="src(c).document_id" :to="`/documents/${src(c).document_id}`" class="wq-link">{{ src(c).number }}</RouterLink> “{{ src(c).quote }}”<template v-if="src(c).tolerance_quote"> “{{ src(c).tolerance_quote }}”</template></span></td>
             <td v-if="layers.length"><select v-model="c.layer" class="wq-select"><option value="" /><option v-for="x in layers" :key="x.name" :value="x.name">{{ x.name }}</option></select></td>
             <td v-if="layers.length"><select v-model="c.severity" class="wq-select"><option value="" /><option v-for="s in ['critical', 'major', 'minor']" :key="s" :value="s">{{ t(`defect::${s}`) }}</option></select>
               <textarea v-if="c.kind === 'attribute'" v-model="c.defectText" rows="3" class="wq-input mt-1 h-auto w-56" :aria-label="t('Known defects')" :placeholder="t('Known defects, one per line, for example major: Dirt inside')" /></td>
@@ -124,7 +130,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
         <div v-for="x in byLayer" :key="x.name || ''" class="mb-3">
           <h3 v-if="x.name" class="mb-1 text-base font-medium">{{ x.name }} <span class="font-normal text-ink-gray-5">{{ sampleText(x) }}</span></h3>
           <table class="wq-table text-sm"><thead><tr><th>{{ t('Characteristic') }}</th><th v-if="x.name">{{ t('If it fails') }}</th><th>{{ t('Limits') }}</th><th>{{ t('Method') }}</th></tr></thead>
-            <tbody><tr v-for="c in x.chars" :key="c.name"><td>{{ c.name }}<span v-if="c.skip_lot" class="wq-muted"> · {{ t('skip-lot') }}</span></td>
+            <tbody><tr v-for="c in x.chars" :key="c.name"><td>{{ c.name }}<span v-if="c.skip_lot" class="wq-muted"> · {{ t('skip-lot') }}</span><span v-if="src(c)?.quote" class="block text-xs text-ink-gray-5">{{ src(c).number }} “{{ src(c).quote }}”</span></td>
               <td v-if="x.name">{{ t(`defect::${c.severity}`) }}<span v-for="d in c.defects || []" :key="d.name" class="block text-ink-gray-5">{{ d.name }} ({{ t(`defect::${d.severity}`) }})</span></td><td>{{ limits(c) }}</td><td>{{ c.method }}</td></tr></tbody></table></div>
         <Button v-if="p.can_edit && p.status !== 'discarded' && !p.versions.some((v) => v.status === 'draft')" class="mt-3" :label="t('Make a new version')" @click="newVersion" />
       </template>

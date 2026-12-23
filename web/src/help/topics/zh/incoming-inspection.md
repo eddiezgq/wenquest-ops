@@ -89,6 +89,8 @@ blocks:
     test: tests/test_iqc_layers.py::test_only_what_is_wrong_is_entered_and_nothing_unchecked_passes
   - text: 抽样数和计划不同要写理由。抽得比抽样表少时，表里的 Ac 不再算数。
     test: tests/test_iqc_layers.py::test_another_sample_than_planned_says_why
+  - text: 只有规格书原文写着的限值才会填上；没写公差或严重程度的空着，要由人补齐才能启用。
+    test: tests/test_iqc_spec.py::test_what_the_words_do_not_hold_is_left_open
 questions:
   - q: 样本量、Ac 和 Re 从哪里来？
     a: 来自公司的抽样表，依据检验计划的 AQL、批量和该供应商的检验等级确定。WenQuest Ops 不提供这些数值。
@@ -121,3 +123,6 @@ questions:
   或收货时定），给每个项目写在哪一层查、不合格算多重、有哪些常见缺陷。检验时只记不合格的，例如第 *1-15, 20* 件，
   再确认这一层全部查过。尺寸仍逐件录入。每种缺陷的比例会写进不合格品报告。
 - **一批多个货号。** 用“一批多个货号一次开单”，每行一个货号，各开一份检验。同一产品的其他规格，可在计划页面把计划复制过去。
+
+- **从规格书起草计划。** 在“检验计划”里选货号、填 AQL，再点“从规格书起草”。AI 读您选的章节，起草分层、检查项、限值和缺陷，
+  每条附原文。原文里站不住的数值会空着。同一产品的其他货号，由程序从同一张表的本货号那一行取数。规格书有了新版本，计划上会提醒。

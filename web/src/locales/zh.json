@@ -3468,5 +3468,19 @@
  "Valid for": "适用范围",
  "How bad (S)": "严重度 S",
  "How often (O)": "发生度 O",
- "How hard to find (D)": "探测度 D"
+ "How hard to find (D)": "探测度 D",
+ "Draft it from the specification {name}": "从规格书 {name} 起草",
+ "The AI reads the chapters and drafts what to check, with the words each value stands on. Values the specification does not hold are left open. You check the draft; someone else enables it.": "AI 读这些章节，起草要查的项目，并附上每个数值依据的原文。规格书里站不住的数值会空着。您核对草稿，再由另一个人启用。",
+ "Also draft the other items of this specification ({n} chosen)": "同时起草这套规格的其他货号（已选 {n} 个）",
+ "All {n}": "全部 {n} 个",
+ "Reading, this takes a minute…": "正在读，约一分钟…",
+ "Draft from the specification": "从规格书起草",
+ "Give the AQL first.": "请先填 AQL。",
+ "The AI is not available to you here; write the plan yourself.": "这里您不能用 AI，请自己写计划。",
+ "Plan for {item}": "{item} 的计划",
+ "{n} values left open": "有 {n} 个数值空着",
+ "every value found": "数值都找到了",
+ "Drafted from:": "起草依据：",
+ "{number} is at revision {to} now; this plan was drafted from {from}. Check what changed and make a new version if needed.": "{number} 现在是 {to} 版，这份计划是按 {from} 版起草的。请核对改了什么，需要时做新版本。",
+ "limits typed by {who}": "限值由 {who} 填写"
 }
