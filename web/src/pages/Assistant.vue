@@ -1,12 +1,13 @@
 <script setup>
 // Ask the assistant (ADR-0008). It reads with your permissions and can only prepare drafts.
-import { inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { api } from '../api'
 import { ago } from '../format'
 import Answer from '../components/Answer.vue'
 import { t } from '../i18n'
+import { QUALITY } from '../ui/questions.js'
 
 const status = ref(null)
 const question = ref('')
@@ -15,7 +16,9 @@ const runs = ref([])
 const error = ref('')
 const chats = ref([])
 const openChat = inject('openChat')
-const EXAMPLES = ['Which orders are late, and why?', 'What is short for open orders?',
+const ws = inject('workspace')
+const EXAMPLES = computed(() => (ws.value?.home === 'quality' ? QUALITY : BUSINESS))
+const BUSINESS = ['Which orders are late, and why?', 'What is short for open orders?',
   'How are our suppliers doing on time?', 'What needs my attention today?']
 
 async function load() { runs.value = await api('/api/ai/runs?limit=20') }

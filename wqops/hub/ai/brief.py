@@ -21,6 +21,8 @@ from wqops.hub.ai import llm as L
 from wqops.hub.ai import tools as T
 from wqops.hub.ont import anomaly as AN
 from wqops.hub.ont import metrics as M
+from wqops.hub.ont import overview as OV
+from wqops.hub.ont import quality_home as QH
 from wqops.i18n import say
 
 AT = dt.time(7, 30)
@@ -30,7 +32,7 @@ SYSTEM = "brief@wenquest-ops"
 def facts(conn, today: dt.date) -> dict:
     rules = AN.load_rules()
     metrics = {}
-    for n in M.LABELS:
+    for n in M.LABELS if OV.home(conn, ["owner"]) == "business" else ():      # else its orders are kept elsewhere
         r = M.compute(conn, n, today, 30)
         metrics[n] = {"label": M.LABELS[n], "value": r["value"], "unit": r["unit"]}
     since = dt.datetime.combine(today - dt.timedelta(days=1), dt.time(0), tzinfo=dt.UTC)
@@ -49,7 +51,8 @@ def facts(conn, today: dt.date) -> dict:
         if M._submitted(o["props"]) and o["props"].get("status") not in AN.CLOSED_PO and \
                 o["props"].get("schedule_date") == str(today):
             due.append({"type": "PurchaseOrder", "key": o["key"], "title": o["title"]})
-    return {"day": str(today), "metrics": metrics, "anomalies": anomalies, "drafts": drafts, "due_today": due}
+    return {"day": str(today), "metrics": metrics, "anomalies": anomalies, "drafts": drafts, "due_today": due,
+            "quality": {**QH.open_counts(conn), "overdue": len(OV._overdue_quality(conn, today))}}
 
 
 def for_roles(f: dict, roles) -> dict:
@@ -61,7 +64,8 @@ def for_roles(f: dict, roles) -> dict:
     return {"day": f["day"], "metrics": {n: m for n, m in f["metrics"].items() if P.allows(roles, M.VIEW[n])},
             "anomalies": [a for a in f["anomalies"] if a["rule"] in seen],
             "drafts": [d for d in f["drafts"] if d["kind"] in kinds],
-            "due_today": [d for d in f["due_today"] if P.allows(roles, due_view[d["type"]])]}
+            "due_today": [d for d in f["due_today"] if P.allows(roles, due_view[d["type"]])],
+            "quality": (f.get("quality") or {}) if P.allows(roles, "quality:view") else {}}
 
 
 def _fmt(m: dict) -> str:
@@ -86,7 +90,11 @@ def text(f: dict, company: str) -> str:
                          n=len(f["anomalies"]), new=len(new), critical=len(crit)))
         lines += [say("- {severity}: {title}", severity=I18N.label(a["severity"]), title=a["title"])
                   for a in (crit + [a for a in new if a not in crit])[:8]]
-    else:
+    q = f.get("quality") or {}
+    if any(q.values()):
+        lines.append(say("Quality, still open: {ncrs} nonconformance reports, {capas} corrective actions, "
+                         "{complaints} complaints, {recalls} recalls; {overdue} overdue.", **q))
+    elif not f["anomalies"]:
         lines.append(say("No open problems."))
     if f["due_today"]:
         titles = ("、" if zh else ", ").join(d["title"] for d in f["due_today"])

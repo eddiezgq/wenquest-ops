@@ -11,6 +11,7 @@ from wqops.hub import permissions as P
 from wqops.hub.ai import agent as AG
 from wqops.hub.ai import brief as BR
 from wqops.hub.ai import drafting as DR
+from wqops.hub.ai import quality_tools as QT
 from wqops.hub.ai import record_tool as RT
 from wqops.hub.ai import tools as T
 from wqops.hub.ont import api as OA
@@ -46,7 +47,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
 
         def work():
             with DB.connect(db_url) as c:
-                return AG.ask(ctx(c, u), q, model, [*DR.DRAFT_TOOLS, RT.TOOL])
+                return AG.ask(ctx(c, u), q, model, [*DR.DRAFT_TOOLS, RT.TOOL, *QT.TOOLS])
 
         return await asyncio.to_thread(work)
 
@@ -108,7 +109,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         def work():
             with DB.connect(db_url) as c:
                 chat = chat_of(c, u, cid)
-                out = AG.ask(ctx(c, u), q, model, [*DR.DRAFT_TOOLS, RT.TOOL], chat_id=cid, page=page)
+                out = AG.ask(ctx(c, u), q, model, [*DR.DRAFT_TOOLS, RT.TOOL, *QT.TOOLS], chat_id=cid, page=page)
                 c.execute("update ai_chats set updated_at = now(), title = case when title = '' then %s else title "
                           "end where id = %s", (q[:80], chat["id"]))
                 return out

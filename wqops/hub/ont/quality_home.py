@@ -100,17 +100,20 @@ def _count(conn, sql: str, args=()) -> int:
     return conn.execute(sql, args).fetchone()["n"]
 
 
+def open_counts(conn) -> dict:
+    """The quality records not finished."""
+    return {"ncrs": _count(conn, "select count(*) as n from ncr_records where status not in ('closed', 'cancelled')"),
+            "capas": _count(conn, "select count(*) as n from capas where status not in ('closed', 'cancelled')"),
+            "complaints": _count(conn, "select count(*) as n from complaints where status not in ('closed', "
+                                       "'cancelled')"),
+            "recalls": _count(conn, "select count(*) as n from recalls where status = 'open'")}
+
+
 def build(conn, user: dict, today: dt.date, *, tz: str) -> dict:
     zone = ZoneInfo(tz)
     late = OV._overdue_quality(conn, today)
     out = {"as_of": today.isoformat(), "lots": lots(LG.inspections(conn, today, zone), today),
-           "open": {"ncrs": _count(conn, "select count(*) as n from ncr_records where status not in ('closed', "
-                                         "'cancelled')"),
-                    "capas": _count(conn, "select count(*) as n from capas where status not in ('closed', "
-                                          "'cancelled')"),
-                    "complaints": _count(conn, "select count(*) as n from complaints where status not in ('closed', "
-                                               "'cancelled')"),
-                    "recalls": _count(conn, "select count(*) as n from recalls where status = 'open'")},
+           "open": open_counts(conn),
            "late": {"count": len(late), "first": late[:5]},
            "defects": [dict(r) for r in conn.execute(
                "select coalesce(nullif(defect, ''), characteristic) as name, count(*) as pieces, count(distinct "

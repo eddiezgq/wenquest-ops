@@ -1,12 +1,13 @@
 <script setup>
 // The AI chat panel (ADR-0021): on every page, a conversation with the assistant that knows the page and the record
 // on it. Same rules as the Assistant page (ADR-0008): it reads with your role, cites, and only prepares drafts.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button } from 'frappe-ui'
 import { api } from '../api'
 import { t } from '../i18n'
 import Answer from './Answer.vue'
+import { QUALITY } from '../ui/questions.js'
 
 const props = defineProps({ open: Boolean })
 const emit = defineEmits(['update:open'])
@@ -48,8 +49,9 @@ const SUGGEST = {
   iqc: ['Summarize this inspection'], gauge: ['When is this gauge due, and what did it measure?'],
   risk_file: ['Summarize the hazards in this file'], change: ['Summarize this change'], document: ['Summarize this document'],
 }
+const ws = inject('workspace')
 const GENERAL = ['Which orders are late, and why?', 'What needs my attention today?', 'How are our suppliers doing on time?']
-const suggestions = computed(() => (record.value ? SUGGEST[record.value.kind] || ['Summarize this'] : GENERAL))
+const suggestions = computed(() => (record.value ? SUGGEST[record.value.kind] || ['Summarize this'] : ws.value?.home === 'quality' ? QUALITY : GENERAL))
 
 function page() {
   const title = document.querySelector('main h1')?.textContent?.trim() || document.title

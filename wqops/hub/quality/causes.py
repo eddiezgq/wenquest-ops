@@ -41,13 +41,20 @@ def log(conn, aid: int, email: str | None, action: str, note: str = "") -> None:
                  (aid, email, action, (note or "")[:2000]))
 
 
+def _about(item: str | None, lot: str | None) -> str:
+    """Which item and lot, said first: a person and the model both need it to compare records."""
+    said = ([f"item {item}"] if item else []) + ([f"lot {lot}"] if lot else [])
+    return f"[{', '.join(said)}] " if said else ""
+
+
 def subject(conn, kind: str, ref_id: int) -> dict:
     """The record analysed, as one text: what it says, and its item, supplier and root cause so far."""
     if kind == "ncr":
         r = Q.ncr(conn, ref_id)
         d8 = conn.execute("select sections, complete from eightd where ncr_id = %s", (ref_id,)).fetchone()
         return {"kind": kind, "id": r["id"], "name": r["name"], "status": r["status"], "title": r["title"],
-                "text": f"{r['title']}. {r['description']}", "item_code": r["item_code"], "supplier": r["supplier"],
+                "text": _about(r["item_code"], None) + f"{r['title']}. {r['description']}",
+                "item_code": r["item_code"], "supplier": r["supplier"],
                 "root_cause": ((d8 or {}).get("sections") or {}).get("d4") or "",
                 "locked": bool(d8 and d8["complete"]), "containment": r["containment"] or ""}
     if kind == "capa":
@@ -63,7 +70,8 @@ def subject(conn, kind: str, ref_id: int) -> dict:
     if kind == "complaint":
         r = CP.get(conn, ref_id)
         return {"kind": kind, "id": r["id"], "name": r["name"], "status": r["status"],
-                "title": r["description"][:120], "text": f"From {r['customer']}: {r['description']}",
+                "title": r["description"][:120],
+                "text": _about(r["item_code"], r["lot_no"]) + f"From {r['customer']}: {r['description']}",
                 "item_code": r["item_code"], "supplier": None, "root_cause": r["root_cause"] or "",
                 "locked": False, "lot_no": r["lot_no"], "containment": ""}
     raise CauseError(say("an analysis is on a nonconformance report, a CAPA or a complaint"))

@@ -3565,5 +3565,8 @@
  "Start from a production lot, an inspection or a complaint": "从生产批次、检验或投诉开始",
  "Opening takes these deliveries from the records ({n}):": "打开后名单取自这些发货记录（{n} 条）：",
  "Incoming inspections": "来料检验",
- "Document number": "单号"
+ "Document number": "单号",
+ "Which lots have open problems?": "哪些批次还有没解决的问题？",
+ "Which supplier has the most lots with defects?": "哪家供应商有不良的批次最多？",
+ "What do our procedures say about nonconforming goods?": "我们的程序文件对不合格品是怎么规定的？"
 }
