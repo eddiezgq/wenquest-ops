@@ -3085,7 +3085,7 @@
  "Open again.": "已重新打开。",
  "Closed. New documents go for approval.": "已关闭。新文件需要走批准。",
  "Documents already in force": "在用文件入库",
- "For documents approved before you started here, on paper or in another system. They are not approved again: compare this list with your master list, then sign once. Each file is kept as it is, with its own effective date. Someone other than the person who uploaded or confirmed them signs.": "用于开始使用本系统之前，已在纸上或别的系统里批准过的文件。它们不用再批准一次：把这份清单与您的主清单核对，然后签一次字。每个文件原样保留，生效日期不变。签字的人不能是上传或确认它们的人。",
+ "For documents approved before you started here, on paper or in another system. They are not approved again: compare this list with your master list, then sign once. Each file is kept as it is, with its own effective date. Someone other than the person who uploaded or confirmed them signs, or that person says why one is enough.": "用于开始使用本系统之前，已在纸上或别的系统里批准过的文件。它们不用再批准一次：把这份清单与您的主清单核对，然后签一次字。每个文件原样保留，生效日期不变。签字的人不能是上传或确认它们的人；同一个人也签时，写明为什么一个人就够。",
  "Closed on {date} by {who}: {reason}. New documents go for approval.": "{who} 于 {date} 关闭：{reason}。新文件需要走批准。",
  "No confirmed documents wait here. Import the files and confirm their details first.": "这里没有等待的文件。请先导入文件，并确认它们的信息。",
  "Select the {n} that can be signed": "选择可以签字的 {n} 份",
@@ -3351,5 +3351,9 @@
  "And these people": "以及这些人",
  "Restrict": "限制",
  "only some people open it": "只给指定的人打开",
- "Send the files of a folder into the document library, for people to confirm (ADR-0056)": "把一个文件夹的文件传进资料库，由人确认（ADR-0056）"
+ "Send the files of a folder into the document library, for people to confirm (ADR-0056)": "把一个文件夹的文件传进资料库，由人确认（ADR-0056）",
+ "I sign them myself: they were approved before": "我自己签：这些以前已经批准过",
+ "{n} you confirmed yourself: why one person is enough (kept with the signature)": "{n} 份是您自己确认的：为什么一个人就够（随签字留存）",
+ "For example: approved and in use already; trial of the system": "例如：早已批准在用；系统试用",
+ "Confirmed and signed by the same person: {reason}": "同一个人确认并签字：{reason}"
 }

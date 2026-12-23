@@ -759,7 +759,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         if not isinstance(ids, list) or not all(type(i) is int and 0 < i < 2**63 for i in ids):
             raise HTTPException(400, say("send the documents to take in"))
         run(lambda: AD.adopt(c, u, ids, basis=str(d.get("basis") or ""), accepted=str(d.get("accepted") or ""),
-                             password=str(d.get("password") or ""), today=today_()))
+                             password=str(d.get("password") or ""), today=today_(), alone=str(d.get("alone") or "")))
         rechecked(c, u)
         return in_force_view(c, u)
 
