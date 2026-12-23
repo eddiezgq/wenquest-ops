@@ -7,7 +7,7 @@ import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { api, objectPath } from '../api'
 import { ago } from '../format'
-import { standard } from '../standard'
+import { standard, theCompanys } from '../standard'
 import { t } from '../i18n'
 
 const router = useRouter()
@@ -21,6 +21,7 @@ const showClosed = ref(false)
 const S = { not_met: { theme: 'red', label: 'not met' }, unknown: { theme: 'gray', label: 'unknown' } }
 
 async function load() {
+  await theCompanys()
   try { g.value = await api(`/api/qms/${standard.value}/gaps`) } catch (e) { error.value = e.message }
 }
 load()

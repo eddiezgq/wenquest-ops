@@ -76,6 +76,16 @@ def _key(v) -> str:
     return v or TR.NOT_RECORDED
 
 
+def _of_lines(conn, ncr_id: int, by: str) -> list:
+    """The items, or the dispositions, of a report's own nonconformities (ADR-0059), each once; [None] without any."""
+    out = []
+    for x in conn.execute("select rates, disposition from ncr_lines where ncr_id = %s and withdrawn is null "
+                          "order by no", (ncr_id,)):
+        out += [x["disposition"]] if by == "disposition" else [q.get("item_code") for q in x["rates"]
+                                                               if q.get("failed")]
+    return list(dict.fromkeys(v for v in out if v)) or [None]
+
+
 def pareto_for(conn, source: str, by: str, *, since=None, until=None,  # noqa: PLR0912, PLR0915
                form_id: int | None = None) -> dict:
     if source not in SOURCES:
@@ -105,6 +115,10 @@ def pareto_for(conn, source: str, by: str, *, since=None, until=None,  # noqa: P
                               "order by id", (lo, hi)):
             records += 1
             v = (r["custom"] or {}).get(by[7:]) if by.startswith("custom:") else r[by]
+            if v in (None, "") and by in ("item_code", "disposition"):      # one report of a delivery of several items
+                for x in _of_lines(conn, r["id"], by):
+                    add(_key(x), 1, {"kind": "ncr", "id": r["id"], "name": r["name"], "title": r["title"]})
+                continue
             add(_key(v), 1, {"kind": "ncr", "id": r["id"], "name": r["name"], "title": r["title"]})
     elif source == "incoming":
         plans: dict[int, dict] = {}

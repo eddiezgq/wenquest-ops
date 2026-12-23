@@ -7,7 +7,7 @@ import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { api } from '../api'
 import { ago } from '../format'
-import { standard } from '../standard'
+import { standard, theCompanys } from '../standard'
 import { t } from '../i18n'
 
 const router = useRouter()
@@ -22,6 +22,7 @@ const prop = ref(null)
 const pw = ref({})
 
 async function load() {
+  await theCompanys()
   try {
     v.value = await api(`/api/qms/${standard.value}/setup`)
     form.value = { ...v.value.answers }
