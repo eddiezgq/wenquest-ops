@@ -58,6 +58,10 @@ try:
 blocks:
   - text: 面板只显示您的角色可以查看的记录；没有质量权限时问到质量记录，它会如实说明。
     test: tests/test_ai_chat.py::test_record_tool_and_rules
+  - text: 问到投诉、检验或某个批次时，它只统计和列出您的角色可以查看的内容。
+    test: tests/test_ai_quality.py::test_records_found_and_counted
+  - text: 它只查已生效的文件；只给部分人打开的文件，它不会读出内容。
+    test: tests/test_ai_quality.py::test_documents_in_force_and_who_may_open_them
   - text: 不能打开别人的对话。
     test: tests/test_ai_chat.py::test_chat_api
   - text: 助手只读取您的角色可以查看的内容，由 AI 模型回答时也是如此。
@@ -73,6 +77,8 @@ blocks:
 questions:
   - q: 没有 AI 模型时它能回答什么？
     a: 迟交订单、缺货物料、准时交付率、供应商准时交付率、库存价值、库存天数、未关闭的异常，以及按编号指定的订单、物料、采购订单或供应商出了什么问题。
+  - q: 质量方面可以问什么？
+    a: 有 AI 模型时，可以问某个物料或批次有几件投诉、几次检验，某个批次的全部情况和发给了谁，哪家供应商有不良的批次最多，以及已生效的程序文件怎么规定。它会写明用了哪些记录和文件。
   - q: AI 模型不可用时会怎样？
     a: 改由内置规则回答，回答会标为“规则（模型不可用）”。
   - q: 我能看到助手做了什么吗？

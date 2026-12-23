@@ -58,6 +58,10 @@ try:
 blocks:
   - text: The panel shows only the records your role may see; asked about a quality record without quality access, it says so.
     test: tests/test_ai_chat.py::test_record_tool_and_rules
+  - text: Asked about complaints, inspections or a lot, it counts and lists only what your role may see.
+    test: tests/test_ai_quality.py::test_records_found_and_counted
+  - text: It looks only in documents in force, and does not read out a document only some people may open.
+    test: tests/test_ai_quality.py::test_documents_in_force_and_who_may_open_them
   - text: Someone else's conversation cannot be opened.
     test: tests/test_ai_chat.py::test_chat_api
   - text: The assistant reads only what your role may see, also when an AI model answers.
@@ -73,6 +77,8 @@ blocks:
 questions:
   - q: What can it answer without an AI model?
     a: Late orders, items short, on-time delivery, supplier on-time, inventory value, days of inventory, open anomalies, and what is wrong with an order, item, purchase order or supplier named by its number.
+  - q: What can I ask about quality?
+    a: With an AI model, how many complaints or inspections there are for an item or lot, everything known about a lot and who received it, which supplier has the most lots with defects, and what a procedure in force says. It names the records and documents it used.
   - q: What happens if the AI model is not available?
     a: The built-in rules answer instead, and the answer is marked "rules (model unavailable)".
   - q: Can I see what the assistant did?

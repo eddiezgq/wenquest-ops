@@ -4570,5 +4570,9 @@
  "nothing is recorded about {item} lot {lot}": "没有 {item} 批号 {lot} 的记录",
  "Goods sent to customers": "发给客户的货",
  "Sent on": "发货日期",
- "Document number": "单号"
+ "Document number": "单号",
+ "Quality, still open: {ncrs} nonconformance reports, {capas} corrective actions, {complaints} complaints, {recalls} recalls; {overdue} overdue.": "质量未关闭：不合格报告 {ncrs} 份，纠正措施 {capas} 项，投诉 {complaints} 件，召回 {recalls} 起；逾期 {overdue} 项。",
+ "say which words to look for": "请说明要查找哪些词",
+ "these records have no item; look for words instead": "这类记录没有物料号，请按词查找",
+ "these records have no lot number; use lot_story": "这类记录没有批号，请用 lot_story"
 }

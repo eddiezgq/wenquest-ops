@@ -155,7 +155,10 @@ def run(conn, user: dict, import_id: int, model: L.Anthropic | None, *,  # noqa:
             if prop.get("process") not in procs:
                 prop.pop("process", None)
             checked = K.verify(prop, doc["original_name"], doc["path"], body)   # copies too: values may differ
-            LIB.propose(conn, doc["id"], checked, engine, ctx.run_id if engine == "ai" else None)
+            try:
+                LIB.propose(conn, doc["id"], checked, engine, ctx.run_id if engine == "ai" else None)
+            except LIB.DocError:                 # a person decided while the model was reading: their word stands
+                continue
             counts["ai" if engine == "ai" else "rules"] += 1
             calls.append({"tool": "record_classification", "args": {"document": doc["id"]}, "ok": engine == "ai",
                           "summary": json.dumps({k: checked.get(k) for k in ("doc_type", "process", "number", "title",

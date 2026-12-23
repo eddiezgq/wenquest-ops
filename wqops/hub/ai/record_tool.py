@@ -26,6 +26,7 @@ def _rows(conn, sql: str, rid: int) -> list[dict]:
 
 
 def _load(ctx: T.Ctx, kind: str, rid: int) -> dict:  # noqa: PLR0911 - one branch per kind
+    from wqops.hub.docs import access as ACC  # noqa: PLC0415
     from wqops.hub.docs import library as LIB  # noqa: PLC0415 - kept out of the tools' import time
     from wqops.hub.quality import asl as ASL  # noqa: PLC0415
     from wqops.hub.quality import calibration as CAL  # noqa: PLC0415
@@ -62,7 +63,10 @@ def _load(ctx: T.Ctx, kind: str, rid: int) -> dict:  # noqa: PLR0911 - one branc
         return dict(CAL.get(c, rid))
     if kind == "asl":
         return dict(ASL.get(c, rid))
-    return dict(LIB.get(c, rid))
+    d = dict(LIB.get(c, rid))
+    if ACC.may_open(c, ctx.user, d):
+        return d
+    return {k: d[k] for k in ("id", "number", "title", "revision", "status")}    # only some people open it (ADR-0055)
 
 
 def _clean(v):

@@ -50,6 +50,7 @@ def system_prompt(ctx: T.Ctx, page: dict | None = None) -> str:
         "Rules:\n"
         "- Get every fact from the tools. Never guess or invent numbers, names or dates; if the tools do not say, "
         "say it is unknown.\n"
+        "- Say what a procedure asks for only after reading it, and name the document.\n"
         "- Cite the objects you rely on exactly as the tools write them, e.g. [SalesOrder:SO-0042].\n"
         "- A metric value of null means unknown, not zero.\n"
         "- You cannot change anything in ERPNext and cannot send messages. You may only prepare drafts with the "
