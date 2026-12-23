@@ -3482,5 +3482,12 @@
  "every value found": "数值都找到了",
  "Drafted from:": "起草依据：",
  "{number} is at revision {to} now; this plan was drafted from {from}. Check what changed and make a new version if needed.": "{number} 现在是 {to} 版，这份计划是按 {from} 版起草的。请核对改了什么，需要时做新版本。",
- "limits typed by {who}": "限值由 {who} 填写"
+ "limits typed by {who}": "限值由 {who} 填写",
+ "Inspection log (Excel)": "检验台账（Excel）",
+ "Before this system": "本系统之前的",
+ "Retained samples": "留样",
+ "Scrapped pieces": "报废",
+ "Nonconformance log (Excel)": "不合格台账（Excel）",
+ "Record retained samples": "登记留样",
+ "Record scrapped pieces": "登记报废"
 }

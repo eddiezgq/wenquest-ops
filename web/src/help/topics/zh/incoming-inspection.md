@@ -91,6 +91,8 @@ blocks:
     test: tests/test_iqc_layers.py::test_another_sample_than_planned_says_why
   - text: 只有规格书原文写着的限值才会填上；没写公差或严重程度的空着，要由人补齐才能启用。
     test: tests/test_iqc_spec.py::test_what_the_words_do_not_hold_is_left_open
+  - text: 旧台账照原样带入；台账只指出哪里看着不对，不改数。
+    test: tests/test_quality_logs.py::test_the_old_log_comes_in_as_it_is
 questions:
   - q: 样本量、Ac 和 Re 从哪里来？
     a: 来自公司的抽样表，依据检验计划的 AQL、批量和该供应商的检验等级确定。WenQuest Ops 不提供这些数值。
@@ -126,3 +128,7 @@ questions:
 
 - **从规格书起草计划。** 在“检验计划”里选货号、填 AQL，再点“从规格书起草”。AI 读您选的章节，起草分层、检查项、限值和缺陷，
   每条附原文。原文里站不住的数值会空着。同一产品的其他货号，由程序从同一张表的本货号那一行取数。规格书有了新版本，计划上会提醒。
+
+- **台账。** 检验台账和不合格台账在下载时由记录生成，有一列写明这一行哪里看着不对。旧的 Excel 从“文件”带进来：打开文件，
+  按“登记册：本系统之前的来料检验”“留样”或“报废”导入。各行照原样带入；没有货号或数量的行会列出来，不带入。
+  在检验单上可以直接登记留样和报废，货号、批号已填好。

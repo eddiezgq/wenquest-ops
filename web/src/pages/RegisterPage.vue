@@ -27,7 +27,8 @@ const longs = computed(() => fields.value.filter(([, f]) => f.type === 'longtext
 const shown = computed(() => (r.value?.entries || []).filter((e) => showVoid.value || e.status !== 'void'))
 const STATUS = { open: { theme: 'gray', label: 'recorded' }, signed: { theme: 'green', label: 'approved' }, void: { theme: 'red', label: 'void' } }
 
-function blank() { form.value = Object.fromEntries(fields.value.map(([k]) => [k, ''])); editing.value = null }
+// a link from another page can bring values along: ?item=...&lot=...
+function blank() { form.value = Object.fromEntries(fields.value.map(([k]) => [k, String(route.query[k] ?? '')])); editing.value = null }
 async function load() {
   error.value = ''
   try { r.value = await api(`/api/registers/${route.params.name}`); blank() } catch (e) { error.value = e.message }

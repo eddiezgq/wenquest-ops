@@ -79,7 +79,7 @@ def master(conn, today: dt.date) -> dict[str, list[list]]:
 
 # ---------------------------------------------------------------- the workbooks
 
-def _book(sheets: list[tuple[str, list[str], list[list]]], company: str, today: dt.date) -> bytes:
+def book(sheets: list[tuple[str, list[str], list[list]]], company: str, today: dt.date) -> bytes:
     from openpyxl import Workbook  # noqa: PLC0415
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE  # noqa: PLC0415
     from openpyxl.styles import Alignment, Font, PatternFill  # noqa: PLC0415
@@ -122,7 +122,7 @@ def review_book(conn, company: str, today: dt.date) -> bytes:
     head = [say(x) for x in ("Previous Doc. ID", "Doc. ID", "Document title", "Version No.", "Effective date",
                              "Owning function", "Review type", "Review date", "Outcome", "Changes required (Y/N)",
                              "Reference (ECR/CAPA/Audit)", "Reviewer", "Approval (QA)", "Next review due", "Comments")]
-    return _book([(say("Review log"), head, review_log(conn, today))], company, today)
+    return book([(say("Review log"), head, review_log(conn, today))], company, today)
 
 
 def master_book(conn, company: str, today: dt.date) -> bytes:
@@ -134,7 +134,7 @@ def master_book(conn, company: str, today: dt.date) -> bytes:
     old = [*first, say("Why it is obsolete"), say("Obsolete since")]
     products = [say(x) for x in ("Specification", "Product", "Supplier", "Customer", "Items", "Number of items",
                                  "Chapters and versions")]
-    return _book([(say("In effect"), now, m["now"]), (say("Obsolete"), old, m["old"]),
+    return book([(say("In effect"), now, m["now"]), (say("Obsolete"), old, m["old"]),
                   (say("Products"), products, m["products"])], company, today)
 
 

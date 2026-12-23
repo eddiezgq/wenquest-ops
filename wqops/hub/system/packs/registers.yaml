@@ -88,3 +88,53 @@ registers:
       approved_on: {label: Approved or evaluated on, type: date, required: true, synonyms: [approved on, approved, evaluated, evaluation date, date]}
       next_review: {label: Next review, type: date, synonyms: [next review, re-evaluation, review due, due]}
       basis: {label: Basis, type: text, synonyms: [basis, method, certificate, criteria]}
+  # Incoming inspection's own books (ADR-0061). Inspections made here are records of their own; "inspections before
+  # this system" holds the old log as it was written.
+  past_inspections:
+    label: Incoming inspections before this system
+    fields:
+      item: {label: Item, type: text, required: true, synonyms: [item no, item number, sku item no, sku, item, item code]}
+      po: {label: Purchase order, type: text, synonyms: [p o, po no, po, "p o #", purchase order]}
+      lot: {label: Lot number, type: text, synonyms: [lot no, "lot #", lot, batch]}
+      product: {label: Product, type: text, synonyms: [product name, product, description]}
+      supplier: {label: Supplier, type: text, synonyms: [supplier name, supplier/ manufacturer, supplier/manufacturer, supplier, vendor name, vendor]}
+      inspected_on: {label: Inspected on, type: date, synonyms: [inspection date, inspected on, date]}
+      inspector: {label: Inspector, type: text, synonyms: [inspector, inspected by]}
+      kind: {label: First article or incoming, type: text, synonyms: [inspection type fai/iqc, inspection type, type]}
+      sample: {label: Sample size, type: text, synonyms: [sample size, sample, n]}
+      defective: {label: Number defective, type: text, synonyms: [qty of defective, defective, defects, qty defective]}
+      made_on: {label: Made on, type: date, synonyms: [mfg date, manufactured, made on]}
+      expires_on: {label: Expires on, type: date, synonyms: [exp date, expiry, expires on]}
+      ncr: {label: Nonconformance number, type: text, synonyms: [nc dr no if applicable, nc dr no, ncr no, ncr, dr no]}
+      capa: {label: Corrective action, type: text, synonyms: [capa / scar if applicable, capa, scar]}
+      received_on: {label: Received on, type: date, synonyms: [date received, received]}
+      note: {label: Note, type: longtext, synonyms: [comments, note, notes, comment]}
+  retained_samples:
+    label: Retained samples
+    fields:
+      item: {label: Item, type: text, required: true, synonyms: ["item #", item no, item, sku, item code]}
+      qty: {label: How many, type: number, required: true, synonyms: [qty, quantity]}
+      po: {label: Purchase order, type: text, synonyms: ["p o #", p o, po, po no]}
+      lot: {label: Lot number, type: text, synonyms: ["lot #", lot no, lot]}
+      product: {label: Product, type: text, synonyms: [product name, product]}
+      supplier: {label: Supplier, type: text, synonyms: [supplier name, supplier, vendor]}
+      place: {label: Where they are, type: text, synonyms: [location, place, shelf]}
+      put_on: {label: Put away on, type: date, synonyms: [date, put away, stored on]}
+      by: {label: Put away by, type: text, synonyms: [inspector, by, stored by]}
+      keep_until: {label: Keep until, type: date, synonyms: [keep until, dispose on, retention end]}
+      gone_on: {label: Taken out on, type: date, synonyms: [removed, disposed on, taken out]}
+      note: {label: Note, type: longtext, synonyms: [note, notes, comments]}
+  scrap:
+    label: Scrapped pieces
+    fields:
+      item: {label: Item, type: text, required: true, synonyms: ["item #", item no, item, sku, item code]}
+      qty: {label: How many, type: number, required: true, synonyms: [qty, quantity]}
+      scrapped_on: {label: Scrapped on, type: date, required: true, synonyms: [date scrapped, scrapped on, date]}
+      po: {label: Purchase order, type: text, synonyms: ["p o #", p o, po, po no]}
+      lot: {label: Lot number, type: text, synonyms: ["lot #", lot no, lot]}
+      product: {label: Product, type: text, synonyms: [product name, product]}
+      supplier: {label: Supplier, type: text, synonyms: [supplier name, supplier, vendor]}
+      reason: {label: Why, type: text, synonyms: [reason, why]}
+      ncr: {label: Nonconformance number, type: text, synonyms: [ncr, nc dr no, dr no]}
+      adjusted: {label: Taken out of stock, type: yesno, synonyms: [adjusted out, stock adjusted, adjusted]}
+      note: {label: Note, type: longtext, synonyms: [note, notes, comments]}

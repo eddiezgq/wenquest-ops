@@ -6,16 +6,20 @@ rejecting are signed with the person's password.
 
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from wqops import i18n as I18N
 from wqops.hub import drafts as D
 from wqops.hub import permissions as P
+from wqops.hub.docs import lists as DL
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import iqc as I
 from wqops.hub.quality import iqc_spec as SP
+from wqops.hub.quality import logs as LOG
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import sampling as S
 from wqops.i18n import say
@@ -69,6 +73,18 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model=None) -> None:  # noq
                 "rows": I.rows(c), "levels": I.levels(c), "rules": I.switch_rules(c), "settings": I.settings(c),
                 "setting_labels": {k: I18N.label(v[1]) for k, v in I.SETTINGS.items()}, "conditions": S.CONDITIONS,
                 "items": I.items(c), "suppliers": I.suppliers(c), **can(u)}
+
+    @app.get("/api/quality-logs/{what}.xlsx")
+    def logs(what: str, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The inspection log and the nonconformance log, made from the records (ADR-0061)."""
+        need(u, "quality:view")
+        make = {"inspection-log": LOG.inspection_book, "nonconformance-log": LOG.ncr_book}.get(what)
+        if make is None:
+            raise HTTPException(404, say("not found"))
+        mine, today = (company()[0] or {}).get("company") or {}, OA.today(company()[0])
+        return Response(make(c, mine.get("name", ""), today, ZoneInfo(mine.get("timezone") or "UTC")),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="{DL.file_name(what, today)}"'})
 
     # ------------------------------------------------ inspections
 

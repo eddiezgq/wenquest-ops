@@ -111,6 +111,7 @@ const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
       <span class="wq-muted">{{ t('Show') }}</span>
       <select v-model="filter" class="wq-select" :aria-label="t('Show')"><option value="active">{{ t('status::Open') }}</option><option value="closed">{{ t('Closed') }}</option>
         <option v-if="tab === 'ncrs'" value="cancelled">{{ t('Cancelled') }}</option><option value="all">{{ t('All') }}</option></select>
+      <a v-if="tab === 'ncrs'" href="/api/quality-logs/nonconformance-log.xlsx" class="wq-link ms-auto text-sm">{{ t('Nonconformance log (Excel)') }}</a>
     </div>
     <p v-if="!rows.length" class="wq-muted">{{ t('None.') }}</p>
     <div v-else data-help="quality-list" class="wq-panel overflow-x-auto">
