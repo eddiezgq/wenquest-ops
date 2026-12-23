@@ -51,6 +51,11 @@ def with_language(system: str) -> str:
     return f"{system}\n\n{rule}" if rule else system
 
 
+def _wait(http: httpx.Client, max_tokens: int) -> float:
+    """How long to wait for an answer: longer when a long one was asked for."""
+    return max(http.timeout.read or 0, max_tokens / 25)
+
+
 def from_env(env=None):
     """The provider this deployment uses (see the module notes)."""
     env = os.environ if env is None else env
@@ -94,7 +99,7 @@ class Anthropic:
             r = self.http.post(
                 API,
                 headers={"x-api-key": self.key, "anthropic-version": VERSION, "content-type": "application/json"},
-                json=body,
+                json=body, timeout=_wait(self.http, max_tokens),
             )
         except httpx.HTTPError as exc:
             raise LlmError(say("could not reach the model: {name}", name=type(exc).__name__)) from exc
@@ -196,7 +201,8 @@ class DeepSeek:
                 **to_openai(with_language(system), messages, tools, tool_choice)}
         try:
             r = self.http.post(DEEPSEEK_API, headers={"authorization": f"Bearer {self.key}",
-                                                      "content-type": "application/json"}, json=body)
+                                                      "content-type": "application/json"}, json=body,
+                               timeout=_wait(self.http, max_tokens))
         except httpx.HTTPError as exc:
             raise LlmError(say("could not reach the model: {name}", name=type(exc).__name__)) from exc
         if r.status_code >= 400:

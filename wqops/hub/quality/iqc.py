@@ -189,8 +189,9 @@ def archive_row(conn, email: str, row_id: int, active: bool) -> dict:
 
 # ---------------------------------------------------------------- inspection plans
 
-def _chars(raw) -> list[dict]:
-    """A draft's characteristics, checked; a draft may have none yet (enabling needs at least one)."""
+def _chars(raw, loose: bool = False) -> list[dict]:
+    """A draft's characteristics, checked; a draft may have none yet (enabling needs at least one). ``loose``: a draft
+    from a specification may still miss a limit (enabling needs it)."""
     if raw is None:
         raw = []
     if not isinstance(raw, list):
@@ -219,7 +220,8 @@ def _chars(raw) -> list[dict]:
             x[lim] = None if v in (None, "") else _num(v, say("{name}: the limit", name=x["name"])
                                                        if x["name"] else say("a characteristic: the limit"))
         out.append(x)
-    errs = S.check_characteristics(out)
+    errs = S.check_characteristics([{**x, "lsl": 0} if loose and x["kind"] == "measured" and x["lsl"] is None and
+                                    x["usl"] is None else x for x in out])
     if errs:
         raise IqcError(Q.join(errs, "; "))
     return out
@@ -243,11 +245,11 @@ def enabled_plan(conn, item_code: str) -> dict | None:
 
 
 def new_plan(conn, email: str, item_code: str, aql, characteristics, note: str = "", *,  # noqa: PLR0917
-             layers: list | None = None, accept: dict | None = None) -> dict:
+             layers: list | None = None, accept: dict | None = None, sources: dict | None = None) -> dict:
     item_code = str(item_code or "").strip()
     if not item_code:
         raise IqcError(say("which item is the plan for?"))
-    a, chars = _num(aql, say("the AQL")), _chars(characteristics)
+    a, chars = _num(aql, say("the AQL")), _chars(characteristics, bool(sources))
     if a <= 0:
         raise IqcError(say("the AQL is a number above 0"))
     with conn.transaction():
@@ -257,9 +259,10 @@ def new_plan(conn, email: str, item_code: str, aql, characteristics, note: str =
         v = conn.execute("select coalesce(max(version), 0) + 1 as v from iqc_plans where item_code = %s",
                          (item_code,)).fetchone()["v"]
         row = conn.execute("insert into iqc_plans (item_code, version, aql, characteristics, note, created_by, "
-                           "layers, accept) values (%s, %s, %s, %s, %s, %s, %s, %s) returning *",
+                           "layers, accept, sources) values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning *",
                            (item_code, v, a, Jsonb(chars), note.strip()[:1000], email,
-                            Jsonb(layers) if layers else None, Jsonb(accept) if layers else None)).fetchone()
+                            Jsonb(layers) if layers else None, Jsonb(accept) if layers else None,
+                            Jsonb(sources) if sources else None)).fetchone()
         log(conn, "plan", row["id"], email, "drafted", say("{item_code} version {v}", item_code=item_code, v=v))
     return row
 
@@ -272,6 +275,16 @@ def copy_plan(conn, email: str, plan_id: int, item_codes) -> list[dict]:
     with conn.transaction():
         return [new_plan(conn, email, code, float(p["aql"]), p["characteristics"], p["note"], layers=p["layers"],
                          accept=p["accept"]) for code in dict.fromkeys(str(x).strip() for x in item_codes)]
+
+
+def _typed(p: dict, chars: list[dict], email: str) -> dict:
+    """Limits a person changed no longer stand on the specification's words: who typed them is kept."""
+    was = {c["name"]: (c["lsl"], c["usl"]) for c in p["characteristics"]}
+    src = dict(p["sources"]["chars"])
+    for c in chars:
+        if c["name"] in src and c["name"] in was and (c["lsl"], c["usl"]) != was[c["name"]]:
+            src[c["name"]] = src[c["name"]] | {"typed_by": email, "problem": None}
+    return p["sources"] | {"chars": src}
 
 
 def _check_plan(p: dict) -> None:
@@ -289,15 +302,16 @@ def update_plan(conn, email: str, plan_id: int, *, aql=None, characteristics=Non
     if p["status"] != "draft":
         raise IqcError(say("the plan is {status}: make a new version to change it", status=Q.word(p['status'])))
     a = p["aql"] if aql is None else _num(aql, say("the AQL"))
-    chars = p["characteristics"] if characteristics is None else _chars(characteristics)
+    chars = p["characteristics"] if characteristics is None else _chars(characteristics, bool(p["sources"]))
     if float(a) <= 0:
         raise IqcError(say("the AQL is a number above 0"))
     ls, acc = (p["layers"], p["accept"]) if layers is None else LY.clean(layers, accept)
     with conn.transaction():
         row = conn.execute("update iqc_plans set aql = %s, characteristics = %s, note = %s, layers = %s, accept = %s, "
-                           "updated_at = now() where id = %s and status = 'draft' returning *",
+                           "sources = %s, updated_at = now() where id = %s and status = 'draft' returning *",
                            (a, Jsonb(chars), p["note"] if note is None else note.strip()[:1000],
-                            Jsonb(ls) if ls else None, Jsonb(acc) if ls else None, plan_id)).fetchone()
+                            Jsonb(ls) if ls else None, Jsonb(acc) if ls else None,
+                            Jsonb(_typed(p, chars, email)) if p["sources"] else None, plan_id)).fetchone()
         if row is None:
             raise IqcError(say("the plan changed meanwhile: open it again"))
         log(conn, "plan", plan_id, email, "changed")
@@ -365,7 +379,7 @@ def new_version(conn, email: str, plan_id: int) -> dict:
     if p["status"] not in ("enabled", "retired"):
         raise IqcError(say("a new version is made from a plan that was in use"))
     return new_plan(conn, email, p["item_code"], p["aql"], p["characteristics"], p["note"], layers=p["layers"],
-                    accept=p["accept"])
+                    accept=p["accept"], sources=p["sources"])
 
 
 # ---------------------------------------------------------------- inspection levels and switching

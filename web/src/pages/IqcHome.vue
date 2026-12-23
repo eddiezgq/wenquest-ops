@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
+import PlanFromSpec from '../components/PlanFromSpec.vue'
 import { api, objectPath } from '../api'
 import { ago } from '../format'
 import { t } from '../i18n'
@@ -157,6 +158,7 @@ function pickSwitch(x) { sw.value[key(x)] = { to: x.suggestion?.to || '', reason
         <label class="wq-field">AQL<input v-model="plan.aql" class="wq-input w-24" inputmode="decimal"></label>
         <Button type="submit" variant="solid" :label="t('Draft the plan')" :disabled="!plan.item_code || !(Number(plan.aql) > 0)" :loading="busy === 'plan'" />
       </form>
+      <PlanFromSpec :item="plan.item_code" :aql="plan.aql" />
     </section>
     <section data-help="iqc-plans" class="wq-panel p-5">
       <p v-if="!h.plans.length" class="wq-muted">{{ t('No plans yet.') }}</p>

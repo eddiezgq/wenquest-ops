@@ -89,6 +89,8 @@ blocks:
     test: tests/test_iqc_layers.py::test_only_what_is_wrong_is_entered_and_nothing_unchecked_passes
   - text: Another sample than the plan asks for needs a reason. With fewer units than the sampling table says, its Ac no longer counts.
     test: tests/test_iqc_layers.py::test_another_sample_than_planned_says_why
+  - text: A limit is filled in only when the specification's own words hold it; a missing tolerance or severity is left open, and the plan cannot be enabled until a person fills it.
+    test: tests/test_iqc_spec.py::test_what_the_words_do_not_hold_is_left_open
 questions:
   - q: Where do the sample size, Ac and Re come from?
     a: From the company's sampling table, for the plan's AQL, the lot size and the supplier's inspection level. WenQuest Ops does not supply these numbers.
@@ -130,3 +132,8 @@ To inspect by plan and sampling table instead, use **Incoming inspection** in th
   read piece by piece. The share of units with each defect goes into the nonconformance report.
 - **Several items in one delivery.** *Inspect a delivery of several items at once* starts an inspection for each line.
   Copy a plan to the other sizes of a product on the plan's page.
+
+- **A plan from the specification.** On *Plans*, choose the item and an AQL, then *Draft from the specification*. The
+  AI reads the chapters you choose and drafts the layers, checks, limits and defects, with the words each stands on. A
+  value those words do not hold is left open. The other items of the product take their numbers from their own row of
+  the same table, by code. When the specification gets a new revision, the plan says so.

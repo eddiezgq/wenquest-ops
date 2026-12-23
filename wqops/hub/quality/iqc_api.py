@@ -7,6 +7,7 @@ rejecting are signed with the person's password.
 from __future__ import annotations
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 
 from wqops import i18n as I18N
 from wqops.hub import drafts as D
@@ -14,12 +15,13 @@ from wqops.hub import permissions as P
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import iqc as I
+from wqops.hub.quality import iqc_spec as SP
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import sampling as S
 from wqops.i18n import say
 
 
-def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 - one route per action
+def mount(app: FastAPI, conn_dep, user_dep, company, model=None) -> None:  # noqa: PLR0915 - one route per action
     def need(u: dict, *perms: str) -> None:
         for perm in perms:
             if not P.allows(u["roles"], perm):
@@ -27,9 +29,18 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                                              PERMISSIONS=I18N.label(P.PERMISSIONS[perm])))
 
     def run(fn):
+        from wqops.hub.ai import agent as AG  # noqa: PLC0415 - the AI only where it is asked for
+        from wqops.hub.ai import llm as L  # noqa: PLC0415
+        from wqops.hub.quality import iqc_spec_ai as SAI  # noqa: PLC0415
+
         try:
             return fn()
-        except (I.IqcError, Q.QualityError, D.DraftError, S.SamplingError, CAL.CalError) as exc:
+        except AG.DailyLimit as exc:
+            raise HTTPException(429, str(exc)) from exc
+        except L.LlmError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        except (SAI.NoModel, SP.SpecError, I.IqcError, Q.QualityError, D.DraftError, S.SamplingError,
+                CAL.CalError) as exc:
             raise HTTPException(409, str(exc)) from exc
         except KeyError as exc:
             raise HTTPException(404, say("not found")) from exc
@@ -152,7 +163,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     def plan_page(c, u, pid: int) -> dict:
         p = run(lambda: I.plan(c, pid))
         return {**I._iso(p), "history": I.history(c, "plan", pid), "signatures": Q.signatures(c, "iqc_plan", pid),
-                "versions": I.plans(c, p["item_code"]), "settings": I.settings(c), **can(u)}
+                "versions": I.plans(c, p["item_code"]), "settings": I.settings(c), **can(u),
+                "outdated": SP.outdated(c, p["sources"])}
 
     @app.post("/api/iqc/plans", status_code=201)
     async def new_plan(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
@@ -161,6 +173,25 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         row = run(lambda: I.new_plan(c, u["email"], str(d.get("item_code") or ""), d.get("aql"),
                                      d.get("characteristics"), str(d.get("note") or "")))
         return {"id": row["id"]}
+
+    @app.get("/api/iqc/specification")
+    def specification(item: str = "", u=Depends(user_dep), c=Depends(conn_dep)):
+        """The product specification an item belongs to, for drafting its plan (ADR-0060)."""
+        need(u, "quality:edit")
+        return run(lambda: SP.chapters(c, u, item.strip())) | {
+            "can_ai": P.allows(u["roles"], "ai:use") and bool(model and model.configured())}
+
+    @app.post("/api/iqc/plans-from-specification", status_code=201)
+    async def from_specification(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        from wqops.hub.quality import iqc_spec_ai as SAI  # noqa: PLC0415
+
+        need(u, "quality:edit", "ai:use")
+        d = await body(request)
+        ids = [x for x in d.get("chapters") or [] if type(x) is int]
+        also = [str(x) for x in d.get("also") or []]
+        return await run_in_threadpool(lambda: run(lambda: SAI.draft(
+            c, u, str(d.get("item_code") or ""), d.get("aql"), model, also=also, chapters=ids,
+            today=OA.today(company()[0]))))
 
     @app.get("/api/iqc/plans/{pid}")
     def show_plan(pid: int, u=Depends(user_dep), c=Depends(conn_dep)):
