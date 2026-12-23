@@ -28,6 +28,7 @@ from wqops.hub.quality import calibration as CAL
 from wqops.hub.quality import incoming as IN
 from wqops.hub.quality import layer_rules as LR
 from wqops.hub.quality import layers as LY
+from wqops.hub.quality import ncr_lines as NL
 from wqops.hub.quality import records as Q
 from wqops.hub.quality import revision_gate as RG
 from wqops.hub.quality import sampling as S
@@ -890,12 +891,12 @@ def decide(conn, user: dict, ins_id: int, password: str, note: str = "", *, toda
                 else say("Incoming inspection {what}. Failed: {failed}.", what=what(), failed=Q.join(bad[:20]))
             if ins["lot_no"]:
                 desc += say(" Lot {lot_no}.", lot_no=ins["lot_no"])
-            ncr = Q.create_ncr(conn, user["email"], title=say("Rejected {item_code} ({name})",
+            ncr = NL.from_inspection(conn, user["email"], ins, found, desc) if ins["layered"] else Q.create_ncr(
+                               conn, user["email"], title=say("Rejected {item_code} ({name})",
                                                               item_code=ins["item_code"], name=ins["name"]),
                                description=desc,
                                item_code=ins["item_code"], receipt=ins["receipt"], supplier=ins["supplier"],
-                               quantity=ins["lot_qty"],
-                               severity="major" if any(r["severity"] != "minor" for r in found) else "minor")
+                               quantity=ins["lot_qty"])
             conn.execute("update iqc_inspections set ncr_id = %s where id = %s", (ncr["id"], ins_id))
         draft = None
         if ins["receipt"]:

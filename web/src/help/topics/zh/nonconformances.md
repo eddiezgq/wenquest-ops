@@ -68,6 +68,10 @@ blocks:
     test: tests/test_quality.py::test_ncr_without_approval
   - text: 只有八个部分都写完，才能用密码把 8D 标记为完成；之后不能再修改。
     test: tests/test_quality.py::test_8d_is_signed
+  - text: 致命缺陷让步接收时，除提交人外要两个人签，这条不能关。
+    test: tests/test_ncr_lines.py::test_a_critical_one_used_as_it_is_takes_two_people
+  - text: 每条不合格都填齐后才能一起提交处置。公司的风险分档不允许时，不能按偏差处理。
+    test: tests/test_ncr_lines.py::test_nothing_is_submitted_with_gaps
 questions:
   - q: 报告从哪里来？
     a: 来料检验被拒收时会自动开立报告，无论是在 ERPNext 中拒收，还是在 *来料检验* 中拒收批次。您也可以用 *新建不合格品* 手动开立。
@@ -98,3 +102,9 @@ questions:
 ## 纠正措施
 
 报告底部的 *创建纠正措施* 会开立一项与之关联的纠正或预防措施。一份报告同一时间只能有一项未关闭的纠正措施。
+
+**一份报告多条不合格。** 逐条写要求、严重程度、哪个货号有几件不合格。分层检验会自动填好，件数不能手改；同一采购单拒收的货号，
+在报告还没开始处理时并进同一份。逐条定处置，再一起提交。返工、返修要写作业说明；不合格品要继续用的，写明适用范围。
+
+**评审会与风险评分。** 在“质量 → 工作流程”里填谁来签需要批准的处置，以及贵公司程序里的风险分档。名单上的人除提交人外都要签。
+致命缺陷让步接收时，除提交人外一定要两个人签，并写明每件不合格品怎么处理、其余为什么可以放行。

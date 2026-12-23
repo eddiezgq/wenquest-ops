@@ -68,6 +68,10 @@ blocks:
     test: tests/test_quality.py::test_ncr_without_approval
   - text: An 8D is marked complete only when all eight sections are written, with your password; after that it cannot change.
     test: tests/test_quality.py::test_8d_is_signed
+  - text: A critical nonconformity used as it is needs two people to sign besides the one who submits it. This cannot be switched off.
+    test: tests/test_ncr_lines.py::test_a_critical_one_used_as_it_is_takes_two_people
+  - text: Dispositions are submitted together, once every nonconformity has what its disposition needs. Where the company's risk bands say so, a deviation is refused.
+    test: tests/test_ncr_lines.py::test_nothing_is_submitted_with_gaps
 questions:
   - q: Where do reports come from?
     a: A rejected incoming inspection opens one automatically, both one rejected in ERPNext and a lot rejected under *Incoming inspection*. You can also open one by hand with *New nonconformance*.
@@ -100,3 +104,13 @@ change.
 
 *Open corrective action* at the bottom of a report starts a corrective or preventive action linked to it. A report has
 one open corrective action at a time.
+
+**Several nonconformities in one report.** List each with its requirement, how severe it is and how many units of
+which item failed. An inspection in layers fills this in; its counts are not typed over, and the rejected items of one
+purchase order go into one report while it is still open. Decide each one, then submit them together. Rework and repair
+need work instructions; using product that does not conform needs what it is valid for.
+
+**Review board and risk scores.** On *Quality*, tab *Workflows*, name who signs dispositions that need approval and
+enter the risk bands of your own procedure. Everyone on the board signs except the person who submitted. A critical
+nonconformity used as it is always takes two signatures besides the submitter's, and says what happens with every
+nonconforming piece and why the rest may be released.
