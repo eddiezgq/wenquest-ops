@@ -37,6 +37,7 @@ SCOPES |= {"training:send": "Send course completions from the learning platform 
            "parts:send": "Send purchased parts from the parts library (ADR-0041 41d)",
            "process:send": "Send curves and process parameters from machines (ADR-0042 42e)",
            "chars:send": "问渠 CAD: send a drawing's characteristics, read back its first-article results (ADR-0038)",
+           "documents:send": "Send the files of a folder into the document library, for people to confirm (ADR-0056)",
            "readings:send": "Send temperature and humidity readings of the warehouse (ADR-0050)",
            "cam:send": "问渠 CAM: send released programs for approval, check a program at the machine (ADR-0043)"}
 MCP_SCOPES = {"mcp:read", "mcp:draft"}
@@ -120,7 +121,7 @@ def authenticate(conn, token: str | None) -> dict | None:
     if not token or not token.startswith(PREFIX) or len(token) > 200:
         return None
     row = conn.execute("update integration_tokens set last_used_at = now() where token_hash = %s and revoked_at is "
-                       "null returning *", (_hash(token),)).fetchone()
+                       "null and (expires_at is null or expires_at > now()) returning *", (_hash(token),)).fetchone()
     return row
 
 
