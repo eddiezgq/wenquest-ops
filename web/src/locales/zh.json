@@ -3355,5 +3355,14 @@
  "I sign them myself: they were approved before": "我自己签：这些以前已经批准过",
  "{n} you confirmed yourself: why one person is enough (kept with the signature)": "{n} 份是您自己确认的：为什么一个人就够（随签字留存）",
  "For example: approved and in use already; trial of the system": "例如：早已批准在用；系统试用",
- "Confirmed and signed by the same person: {reason}": "同一个人确认并签字：{reason}"
+ "Confirmed and signed by the same person: {reason}": "同一个人确认并签字：{reason}",
+ "Trigger-based (CAPA)": "触发评审（CAPA）",
+ "Trigger-based (audit)": "触发评审（审核）",
+ "Trigger-based (change)": "触发评审（变更）",
+ "Trigger-based (regulatory)": "触发评审（法规）",
+ "Trigger-based (complaint)": "触发评审（投诉）",
+ "Why it is reviewed": "为什么评审",
+ "Record behind it": "依据的记录",
+ "Review log (Excel)": "评审日志（Excel）",
+ "Master list (Excel)": "文件主清单（Excel）"
 }

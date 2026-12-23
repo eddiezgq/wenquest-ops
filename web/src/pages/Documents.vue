@@ -244,7 +244,7 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
     <p v-if="overview.totals.draft" class="mb-4 text-base text-ink-gray-7">
       {{ t('Drafts: {n}. Were they approved before, on paper or in another system?', { n: overview.totals.draft }) }}
       <RouterLink to="/documents/in-force" class="wq-link">{{ t('Take them in as already in force') }}</RouterLink></p>
-    <p class="mb-4 text-base"><RouterLink to="/documents/requests" class="wq-link">{{ t('Document change requests') }}</RouterLink> <RouterLink to="/documents/products" class="wq-link ms-4">{{ t('Specifications by product') }}</RouterLink></p>
+    <p class="mb-4 text-base"><RouterLink to="/documents/requests" class="wq-link">{{ t('Document change requests') }}</RouterLink> <RouterLink to="/documents/products" class="wq-link ms-4">{{ t('Specifications by product') }}</RouterLink> <a href="/api/doc-lists/master-list.xlsx" class="wq-link ms-4">{{ t('Master list (Excel)') }}</a></p>
     <h2 class="wq-h2">{{ t('By process and type') }}</h2>
     <p class="wq-muted mb-3">{{ t('Documents in the library (confirmed, drafts, waiting for approval, effective). Click a number to see them.') }}</p>
     <div data-help="docs-overview" class="wq-panel overflow-x-auto">

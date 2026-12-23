@@ -29,6 +29,7 @@ from wqops.hub.docs import classify as K
 from wqops.hub.docs import control as CTL
 from wqops.hub.docs import folders as FO
 from wqops.hub.docs import library as LIB
+from wqops.hub.docs import lists as DL
 from wqops.hub.docs import requests as RQ
 from wqops.hub.docs import sets as SETS
 from wqops.hub.docs import store as F
@@ -450,6 +451,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             "next_review": nxt.isoformat() if nxt else None,
             "review_overdue": bool(nxt and nxt < OA.today(company()[0])),
             "reviews": CTL.reviews(c, doc["id"]), "review_outcomes": CTL.OUTCOMES,
+            "review_why": CTL.WHY,
             "training": CTL.training(c, document_id=doc["id"], today=OA.today(company()[0])),
             "readers_now": CTL.readers(c, doc["trainees"]), "reads_first": CTL.reads_first(c, doc),
             "roles": sorted(P.ROLE_PERMISSIONS), "people": [r["email"] for r in c.execute(
@@ -616,7 +618,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
             raise HTTPException(400, say("revision_id is a document number"))
         run(lambda: CTL.record_review(c, u["email"], ident(doc_id), str(d.get("outcome") or ""),
                                       str(d.get("note") or ""), today=today_(), revision_id=rev,
-                                      next_due=d.get("next_due")))
+                                      next_due=d.get("next_due"), why=str(d.get("why") or "periodic"),
+                                      reference=str(d.get("reference") or "")))
         return doc_view(c, LIB.get(c, doc_id))
 
     @app.post("/api/doc-reviews/{rid}/{how}")
@@ -822,6 +825,18 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model, db_url: str | None) 
         return Response(TM.workbook(TM.matrix(c, today_())),
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="training-matrix-{today_()}.xlsx"'})
+
+    @app.get("/api/doc-lists/{what}.xlsx")
+    def doc_lists(what: str, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The master list and the review log as workbooks (ADR-0057)."""
+        need(u, "documents:view")
+        make = {"master-list": DL.master_book, "review-log": DL.review_book}.get(what)
+        if make is None:
+            raise HTTPException(404, say("not found"))
+        name = ((company()[0] or {}).get("company") or {}).get("name", "")
+        return Response(make(c, name, today_()),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="{DL.file_name(what, today_())}"'})
 
     @app.post("/api/training-matrix/import")
     async def training_import(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
