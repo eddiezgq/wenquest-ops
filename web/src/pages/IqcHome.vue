@@ -23,6 +23,7 @@ const ST = { in_progress: { theme: 'gray', label: 'in progress' }, judged: { the
   released: { theme: 'green', label: 'released' }, rejected: { theme: 'red', label: 'rejected' }, void: { theme: 'gray', label: 'void' } }
 const manual = ref({ item_code: '', lot_qty: '', supplier: '', lot_no: '' })
 const lotNo = ref({})
+const many = ref({ supplier: '', po_no: '', lot_no: '', mfg_date: '', exp_date: '', text: '' })
 const row = ref({ aql: '', level: 'normal', lot_min: '', lot_max: '', n: '', ac: '' })
 const source = ref({})
 const plan = ref({ item_code: '', aql: '' })
@@ -49,6 +50,12 @@ const start = (body) => run('start', async () => {
 }, '')
 const startLine = (x) => start({ item_code: x.item_code, receipt: x.receipt, lot_no: lotNo.value[x.receipt + x.item_code] || '' })
 const startManual = () => start({ ...manual.value, lot_qty: Number(manual.value.lot_qty) })
+// one line per item, "5035 6400"
+const manyLines = computed(() => many.value.text.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const m = /^(\S+)[\s:：]+([\d,]+)$/.exec(x); return m ? { item_code: m[1].replace(/[:：]$/, ''), lot_qty: Number(m[2].replace(/,/g, '')) } : { item_code: x, lot_qty: null } }))
+const startMany = () => run('many', async () => {
+  const { text, ...lot } = many.value
+  await api('/api/iqc/deliveries', { method: 'POST', body: { ...lot, lines: manyLines.value } }); many.value.text = ''
+}, t('Inspections started: they are in the list below.'))
 const addRow = () => run('row', () => api('/api/iqc/rows', { method: 'POST',
   body: { ...row.value, aql: Number(row.value.aql), lot_min: Number(row.value.lot_min), lot_max: Number(row.value.lot_max), n: Number(row.value.n), ac: Number(row.value.ac) } }), t('Row added.'))
 const rowAction = (r, action) => run(`r${r.id}`, () => api(`/api/iqc/rows/${r.id}/${action}`, { method: 'POST', body: { source: source.value[r.id] || '' } }),
@@ -110,6 +117,19 @@ function pickSwitch(x) { sw.value[key(x)] = { to: x.suggestion?.to || '', reason
           <Button type="submit" :label="t('Start inspection')" :disabled="!manual.item_code || !manual.supplier || !(Number(manual.lot_qty) > 0)" />
         </form>
       </details>
+      <details v-if="h.can_edit" class="many mt-3" data-help="iqc-delivery">
+        <summary class="cursor-pointer text-sm text-ink-gray-7">{{ t('Inspect a delivery of several items at once') }}</summary>
+        <form class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="startMany">
+          <label class="wq-field">{{ t('Supplier') }}<select v-model="many.supplier" class="wq-select w-48"><option value="" />
+            <option v-for="s in h.suppliers" :key="s.key" :value="s.key">{{ s.name }}</option></select></label>
+          <label class="wq-field">{{ t('Purchase order') }}<input v-model="many.po_no" class="wq-input w-36"></label>
+          <label class="wq-field">{{ t('Lot number') }}<input v-model="many.lot_no" class="wq-input w-36"></label>
+          <label class="wq-field">{{ t('Made on') }}<input v-model="many.mfg_date" type="date" class="wq-input"></label>
+          <label class="wq-field">{{ t('Expires on') }}<input v-model="many.exp_date" type="date" class="wq-input"></label>
+          <label class="wq-field w-full">{{ t('Items and quantities, one per line') }}<textarea v-model="many.text" rows="5" class="wq-input h-auto max-w-md font-mono" placeholder="1210 6400" /></label>
+          <Button type="submit" variant="solid" :label="t('Start {n} inspections', { n: manyLines.length })" :disabled="!many.supplier || !manyLines.length" :loading="busy === 'many'" />
+        </form>
+      </details>
     </section>
     <section data-help="iqc-inspections" class="wq-panel p-5">
       <div class="mb-3 flex flex-wrap items-center gap-3"><h2 class="wq-h2 m-0">{{ t('Inspections') }}</h2>
@@ -121,7 +141,7 @@ function pickSwitch(x) { sw.value[key(x)] = { to: x.suggestion?.to || '', reason
         <tbody><tr v-for="i in h.inspections" :key="i.id">
           <td><RouterLink :to="`/quality/iqc/${i.id}`" class="font-medium text-ink-gray-9 hover:underline">{{ i.name }}</RouterLink></td>
           <td>{{ i.item_code }}</td><td>{{ i.supplier }}</td><td>{{ i.lot_no }} <span class="text-ink-gray-5">({{ i.lot_qty }})</span></td>
-          <td><Badge :theme="LEVEL[i.level]" :label="t(i.level)" /></td><td>{{ i.n }} / {{ i.ac }} / {{ i.re }}</td>
+          <td><Badge :theme="LEVEL[i.level]" :label="t(i.level)" /></td><td>{{ i.layered ? t('in layers') : `${i.n} / ${i.ac} / ${i.re}` }}</td>
           <td><Badge v-bind="stBadge(i.status)" /> <Badge v-if="i.unverified" theme="amber" :label="t('table not checked')" /></td>
           <td class="whitespace-nowrap">{{ ago(i.created_at) }}</td></tr></tbody></table></div>
     </section>

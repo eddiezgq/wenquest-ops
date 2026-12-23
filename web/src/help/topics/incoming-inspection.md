@@ -85,6 +85,10 @@ blocks:
     test: tests/test_iqc.py::test_inspection_from_receipt_to_erpnext
   - text: A switch of inspection level needs a reason, and reduced cannot go straight to tightened.
     test: tests/test_iqc.py::test_switching_is_suggested_and_confirmed
+  - text: In a plan with layers, a layer nobody says is fully checked stops the signature; one critical or major defect rejects the lot unless the plan allows it.
+    test: tests/test_iqc_layers.py::test_only_what_is_wrong_is_entered_and_nothing_unchecked_passes
+  - text: Another sample than the plan asks for needs a reason. With fewer units than the sampling table says, its Ac no longer counts.
+    test: tests/test_iqc_layers.py::test_another_sample_than_planned_says_why
 questions:
   - q: Where do the sample size, Ac and Re come from?
     a: From the company's sampling table, for the plan's AQL, the lot size and the supplier's inspection level. WenQuest Ops does not supply these numbers.
@@ -118,3 +122,11 @@ To inspect by plan and sampling table instead, use **Incoming inspection** in th
   inspection from the lots decided at its current level. A person switches, with a reason. The starting rules are
   defaults: set them to what your procedure says. Who may do what (the "someone other" rules) can be switched off
   there too.
+
+- **In layers.** Where cartons, inner bags and pieces each have their own sample, choose *Inspect in layers* in the
+  plan. Give each layer its sample (from the sampling table, always the same number, or set when the lot arrives), and
+  each characteristic its layer, how bad failing it is, and its known defects. In the inspection you enter only what
+  is wrong, such as units *1-15, 20*, and then say that the whole layer was checked. Measured characteristics are still
+  read piece by piece. The share of units with each defect goes into the nonconformance report.
+- **Several items in one delivery.** *Inspect a delivery of several items at once* starts an inspection for each line.
+  Copy a plan to the other sizes of a product on the plan's page.

@@ -68,8 +68,35 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         row = run(lambda: I.start(c, u["email"], str(d.get("item_code") or ""), d.get("lot_qty"),
                                   receipt=str(d["receipt"]) if d.get("receipt") else None,
                                   supplier=str(d["supplier"]) if d.get("supplier") else None,
-                                  lot_no=str(d.get("lot_no") or ""), today=OA.today(company()[0])))
+                                  lot_no=str(d.get("lot_no") or ""), today=OA.today(company()[0]), **lot(d)))
         return {"id": row["id"], "name": row["name"]}
+
+    def lot(d: dict) -> dict:
+        return {"po_no": str(d.get("po_no") or ""), "mfg_date": d.get("mfg_date"), "exp_date": d.get("exp_date")}
+
+    @app.post("/api/iqc/deliveries", status_code=201)
+    async def start_many(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """One lot delivered in several items: an inspection for each (ADR-0058)."""
+        need(u, "quality:edit")
+        d = await body(request)
+        rows = run(lambda: I.start_many(c, u["email"], d.get("lines"), lot_no=str(d.get("lot_no") or ""), **lot(d),
+                                        supplier=str(d.get("supplier") or ""), today=OA.today(company()[0])))
+        return [{"id": r["id"], "name": r["name"]} for r in rows]
+
+    @app.put("/api/iqc/inspections/{iid}/lot")
+    async def set_lot(iid: int, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "quality:edit")
+        d = await body(request)
+        run(lambda: I.set_lot(c, u["email"], ident(iid), d, today=OA.today(company()[0])))
+        return page(c, u, iid)
+
+    @app.post("/api/iqc/inspections/{iid}/layers/{what}")
+    async def layer_step(iid: int, what: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """How many were sampled (n), all checked (checked), a defect on some units (defects), struck out (strike)."""
+        need(u, "quality:edit")
+        d = await body(request)
+        run(lambda: I.layer_step(c, u["email"], ident(iid), what, d))
+        return page(c, u, iid)
 
     def page(c, u, iid: int) -> dict:
         return {**run(lambda: I.view(c, iid, OA.today(company()[0]))), **can(u)}
@@ -145,7 +172,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         need(u, "quality:edit")
         d = await body(request)
         run(lambda: I.update_plan(c, u["email"], ident(pid), aql=d.get("aql"),
-                                  characteristics=d.get("characteristics"),
+                                  characteristics=d.get("characteristics"), layers=d.get("layers"),
+                                  accept=d.get("accept"),
                                   note=str(d["note"]) if isinstance(d.get("note"), str) else None))
         return plan_page(c, u, pid)
 
@@ -159,6 +187,10 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         elif action == "discard":
             need(u, "quality:edit")
             run(lambda: I.discard_plan(c, u["email"], ident(pid)))
+        elif action == "copy":
+            need(u, "quality:edit")
+            made = run(lambda: I.copy_plan(c, u["email"], ident(pid), d.get("items")))
+            return {**plan_page(c, u, pid), "copied": [{"id": r["id"], "item_code": r["item_code"]} for r in made]}
         elif action == "new-version":
             need(u, "quality:edit")
             row = run(lambda: I.new_version(c, u["email"], ident(pid)))

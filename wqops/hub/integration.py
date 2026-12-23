@@ -23,6 +23,7 @@ from psycopg.types.json import Jsonb
 from wqops import i18n as I18N
 from wqops.hub.quality import cal_rules as CALR
 from wqops.hub.quality import iqc as I
+from wqops.hub.quality import layers as LY
 from wqops.hub.quality import production as PRD
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -199,8 +200,8 @@ def receive_measurements(conn, tok: dict, d: dict) -> dict:
             if not isinstance(r, dict):
                 raise IntegrationError(say("an object"))
             s, ch = r.get("sample"), str(r.get("characteristic") or "")
-            if type(s) is not int or not 1 <= s <= ins["n"]:
-                raise IntegrationError(say("sample is 1 to {n}", n=ins['n']))
+            if type(s) is not int or not 1 <= s <= (n := LY.sampled(conn, ins, ch if ch in measured else None)):
+                raise IntegrationError(say("sample is 1 to {n}", n=n))
             if ch not in measured:
                 raise IntegrationError(say("{ch} is not a measured characteristic of the plan ({measured})",
                                            ch=repr(ch), measured=', '.join(sorted(measured)) or 'none'))
