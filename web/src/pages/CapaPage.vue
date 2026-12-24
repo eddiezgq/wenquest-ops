@@ -8,6 +8,7 @@ import PageTop from '../ui/PageTop.vue'
 import Trail from '../ui/Trail.vue'
 import OwnFields from '../components/OwnFields.vue'
 import CauseLinks from '../components/CauseLinks.vue'
+import CapaPlan from '../components/CapaPlan.vue'
 import { api } from '../api'
 import { ago } from '../format'
 import { t } from '../i18n'
@@ -106,7 +107,7 @@ const NEXT = { draft: ['submit', 'Start investigation'], investigation: ['plan',
       <table class="wq-table">
         <thead><tr><th>{{ t('Kind') }}</th><th>{{ t('Action') }}</th><th>{{ t('Owner') }}</th><th>{{ t('Due') }}</th><th>{{ t('Done') }}</th></tr></thead>
         <tbody><tr v-for="a in c.actions" :key="a.id">
-          <td class="text-sm capitalize">{{ t(a.kind) }}</td><td>{{ a.text }}</td><td class="text-sm text-ink-gray-6">{{ a.owner }}</td>
+          <td class="text-sm capitalize">{{ t(a.kind) }}</td><td>{{ a.text }}<div v-if="a.planned" class="text-sm text-ink-gray-5">{{ t('Evidence there will be: {text}', { text: a.planned }) }}</div></td><td class="text-sm text-ink-gray-6">{{ a.owner }}</td>
           <td class="whitespace-nowrap text-sm" :class="!a.done && a.due && a.due < today ? 'font-medium text-ink-red-7' : ''">{{ a.due }}
             <Badge v-if="!a.done && a.due && a.due < today" theme="red" :label="t('overdue')" class="ms-1" /></td>
           <td><template v-if="a.done"><span class="text-ink-green-7">✓</span> {{ a.done_by }} <div class="text-sm text-ink-gray-5">{{ a.evidence }}</div></template>
@@ -123,6 +124,7 @@ const NEXT = { draft: ['submit', 'Start investigation'], investigation: ['plan',
     <div v-if="canEdit && !['closed', 'cancelled'].includes(c.status)" class="mt-6 flex max-w-xl gap-2">
       <input v-model="cancel" class="wq-input flex-1" :placeholder="t('Reason to cancel')"><Button theme="red" :label="t('Cancel')" @click="step('cancel', { reason: cancel })" /></div>
 
+    <CapaPlan :record="c" :can-edit="canEdit" :can-approve="ws?.user.permissions.includes('qms:configure')" :me="me" @changed="load" />
     <OwnFields :record="c" kind="capa" :can-edit="canEdit" @changed="set" />
     <CauseLinks kind="capa" :id="c.id" :status="c.status" />
     <h2 data-help="capa-signatures" class="wq-h2 mt-8">{{ t('Signatures') }}</h2>

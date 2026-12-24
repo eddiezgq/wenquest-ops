@@ -18,6 +18,7 @@ from wqops.hub import drafts as D
 from wqops.hub import permissions as P
 from wqops.hub.ont import api as OA
 from wqops.hub.ont import project as OP
+from wqops.hub.quality import capa_plan as CPL
 from wqops.hub.quality import incoming as IN
 from wqops.hub.quality import ncr_lines as NL
 from wqops.hub.quality import records as Q
@@ -60,7 +61,9 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                           "c.id = l.capa_id where l.ncr_id = %s order by c.id", (row["id"],)).fetchall()
         types = Q.disposition_types(c, active_only=False)
         return _iso(row) | {"history": Q.history(c, "ncr", row["id"]), "signatures": Q.signatures(c, "ncr", row["id"]),
-                            "capas": capas, "eightd": _iso(e) if e else None,
+                            "capas": capas, "scars": c.execute("select id, name, status from scars where ncr_id = %s "
+                                                               "order by id", (row["id"],)).fetchall(),
+                            "eightd": _iso(e) if e else None,
                             "sections": {k: I18N.label(v) for k, v in Q.SECTIONS.items()},
                             "dispositions": {k: {"name": I18N.label(t["name"]),
                                                  "requires_approval": t["requires_approval"],
@@ -170,6 +173,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
         return _iso(row) | {"actions": [_iso(a) for a in Q.actions(c, row["id"])], "ncrs": Q.capa_ncrs(c, row["id"]),
                             "history": Q.history(c, "capa", row["id"]),
                             "signatures": Q.signatures(c, "capa", row["id"]), "workflow": wf_brief(c, "capa", row),
+                            "planning": CPL.view(c, row),
                             **own(c, "capa", row)}
 
     @app.get("/api/quality/capas")

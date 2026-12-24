@@ -63,7 +63,15 @@ blocks:
     test: tests/test_quality.py::test_capa_stages
   - text: Cancelling a corrective action needs a reason.
     test: tests/test_quality.py::test_capa_cancel_and_multiple_ncrs
+  - text: When the company asks for it, implementation waits for a signed plan. Any change of the plan after that ends the approval, and the owner cannot give it.
+    test: tests/test_capa_plan_scar.py::test_the_plan_is_approved_as_it_stands
+  - text: The result of the effectiveness check waits for an approved check plan; after a check that found it not effective, the next check is approved again.
+    test: tests/test_capa_plan_scar.py::test_the_check_is_approved_before_its_result
+  - text: Whoever entered a supplier's answer neither accepts it nor closes the request, and what a request asks is fixed once it is sent.
+    test: tests/test_capa_plan_scar.py::test_a_request_from_sent_to_closed
 questions:
+  - q: How do I ask a supplier for corrective action?
+    a: Choose *Ask … for corrective action* on the nonconformance report, or start one on *Quality*, tab *Supplier requests*. Fill it in, send the PDF to the supplier yourself and choose *It is sent*. Enter the answer when it comes; someone else accepts or returns it. WenQuest Ops does not write to suppliers.
   - q: Can one corrective action cover several reports?
     a: Yes. It can be linked to several nonconformance reports, as long as none of them already has another open corrective action.
   - q: What happens when the check finds it was not effective?
@@ -82,3 +90,7 @@ Open one from a nonconformance report with *Open corrective action*. All of them
 - Actions have an owner and a due date; the owner marks them done with evidence, even outside Quality.
 - Effectiveness check: *effective* closes it, signed by someone **other than the owner**; *not effective* sends it
   back to implementation with the reason.
+
+A company can ask for signed plans (*Quality*, tab *Workflows*, at the end). The **Plan** on the page of a corrective
+action then lists what is missing: an owner, a date and the evidence for each action, and the effect on requirements,
+safety and performance. The log of all corrective actions is an Excel file on the *Corrective actions* tab.

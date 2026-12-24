@@ -17,6 +17,7 @@ from wqops.hub import permissions as P
 from wqops.hub.docs import lists as DL
 from wqops.hub.ont import api as OA
 from wqops.hub.quality import calibration as CAL
+from wqops.hub.quality import capa_plan as CPL
 from wqops.hub.quality import iqc as I
 from wqops.hub.quality import iqc_spec as SP
 from wqops.hub.quality import logs as LOG
@@ -78,7 +79,8 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model=None) -> None:  # noq
     def logs(what: str, u=Depends(user_dep), c=Depends(conn_dep)):
         """The inspection log and the nonconformance log, made from the records (ADR-0061)."""
         need(u, "quality:view")
-        make = {"inspection-log": LOG.inspection_book, "nonconformance-log": LOG.ncr_book}.get(what)
+        make = {"inspection-log": LOG.inspection_book, "nonconformance-log": LOG.ncr_book,
+                "corrective-action-log": CPL.book}.get(what)
         if make is None:
             raise HTTPException(404, say("not found"))
         mine, today = (company()[0] or {}).get("company") or {}, OA.today(company()[0])

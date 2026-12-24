@@ -43,6 +43,9 @@ async function step(s, body = {}) {
   error.value = ''
   try { set(await api(`/api/quality/ncrs/${n.value.id}/${s}`, { method: 'POST', body })); return true } catch (e) { error.value = e.message; return false }
 }
+async function askSupplier() {
+  try { const x = await api('/api/scars', { method: 'POST', body: { ncr_id: n.value.id } }); router.push(`/quality/supplier-request/${x.id}`) } catch (e) { error.value = e.message }
+}
 async function newCapa() {
   error.value = ''
   try {
@@ -151,6 +154,8 @@ const label = (s) => s.replaceAll('_', ' ')
         <span class="text-sm capitalize text-ink-gray-5">{{ t(c.kind) }}</span>
         <Badge :theme="STATUS[c.status] || 'gray'" :label="t(label(c.status))" class="ms-auto" /></li>
     </ul>
+    <p v-for="x in n.scars" :key="x.id" class="mb-2 text-sm">{{ t('Supplier request') }} <RouterLink :to="`/quality/supplier-request/${x.id}`" class="wq-link">{{ x.name }}</RouterLink> ({{ t(x.status) }})</p>
+    <Button v-if="canEdit && n.supplier && !['closed', 'cancelled'].includes(n.status) && !n.scars.some((x) => !['closed', 'cancelled'].includes(x.status))" data-help="ncr-ask-supplier" class="mb-3" :label="t('Ask {supplier} for corrective action', { supplier: n.supplier })" @click="askSupplier" />
     <form v-if="canEdit && !['closed', 'cancelled'].includes(n.status)" data-help="ncr-open-capa" class="flex flex-wrap gap-2" @submit.prevent="newCapa">
       <select v-model="capa.kind" class="wq-select"><option value="corrective">{{ t('Corrective') }}</option><option value="preventive">{{ t('Preventive') }}</option></select>
       <input v-model="capa.title" class="wq-input max-w-64" :placeholder="t('Title')" required><input v-model="capa.description" class="wq-input max-w-80" :placeholder="t('Problem')">

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
 import { STATUS, label } from '../ui/themes'
+import CapaSettings from '../components/CapaSettings.vue'
 import { api, objectPath } from '../api'
 import { ago, fmt } from '../format'
 import { t } from '../i18n'
@@ -34,6 +35,7 @@ async function load() {
   try {
     if (tab.value === 'ncrs') rows.value = await api(`/api/quality/ncrs?status=${filter.value}`)
     if (tab.value === 'capas') rows.value = await api(`/api/quality/capas?status=${filter.value}`)
+    if (tab.value === 'scars') rows.value = await api(`/api/scars?status=${filter.value}`)
     if (tab.value === 'incoming') rows.value = await api('/api/quality/incoming')
     if (tab.value === 'suppliers') scores.value = await api('/api/quality/suppliers')
     if (tab.value === 'workflows') flows.value = await api('/api/quality/workflows')
@@ -72,6 +74,11 @@ async function newNcr() {
   try { const n = await api('/api/quality/ncrs', { method: 'POST', body }); router.push(`/quality/ncr/${n.id}`) }
   catch (e) { error.value = e.message }
 }
+const forSupplier = ref('')
+async function newScar() {
+  error.value = ''
+  try { const x = await api('/api/scars', { method: 'POST', body: { supplier: forSupplier.value } }); router.push(`/quality/supplier-request/${x.id}`) } catch (e) { error.value = e.message }
+}
 async function draftInspection(x) {
   error.value = ''
   try {
@@ -79,7 +86,7 @@ async function draftInspection(x) {
     router.push('/drafts')
   } catch (e) { error.value = e.message }
 }
-const TABS = { ncrs: 'Nonconformances', capas: 'Corrective actions', incoming: 'Incoming inspection', suppliers: 'Supplier quality', spc: 'SPC', workflows: 'Workflows' }
+const TABS = { ncrs: 'Nonconformances', capas: 'Corrective actions', scars: 'Supplier requests', incoming: 'Incoming inspection', suppliers: 'Supplier quality', spc: 'SPC', workflows: 'Workflows' }
 const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
 </script>
 
@@ -112,6 +119,7 @@ const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
       <select v-model="filter" class="wq-select" :aria-label="t('Show')"><option value="active">{{ t('status::Open') }}</option><option value="closed">{{ t('Closed') }}</option>
         <option v-if="tab === 'ncrs'" value="cancelled">{{ t('Cancelled') }}</option><option value="all">{{ t('All') }}</option></select>
       <a v-if="tab === 'ncrs'" href="/api/quality-logs/nonconformance-log.xlsx" class="wq-link ms-auto text-sm">{{ t('Nonconformance log (Excel)') }}</a>
+      <a v-if="tab === 'capas'" href="/api/quality-logs/corrective-action-log.xlsx" class="wq-link ms-auto text-sm">{{ t('Corrective action log (Excel)') }}</a>
     </div>
     <p v-if="!rows.length" class="wq-muted">{{ t('None.') }}</p>
     <div v-else data-help="quality-list" class="wq-panel overflow-x-auto">
@@ -125,6 +133,15 @@ const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
           <td class="text-sm text-ink-gray-6">{{ r.owner }}</td><td class="whitespace-nowrap text-sm text-ink-gray-5">{{ ago(r.created_at) }}</td></tr></tbody>
       </table>
     </div>
+  </template>
+
+  <template v-if="tab === 'scars'">
+    <form v-if="canEdit" data-help="scar-new" class="mb-4 flex flex-wrap gap-2" @submit.prevent="newScar"><input v-model="forSupplier" class="wq-input w-72" :placeholder="t('Supplier')" required><Button type="submit" icon-left="lucide-plus" :label="t('New supplier request')" /></form>
+    <div class="mb-3 flex items-center gap-2"><span class="wq-muted">{{ t('Show') }}</span><select v-model="filter" class="wq-select" :aria-label="t('Show')"><option value="active">{{ t('status::Open') }}</option><option value="closed">{{ t('Closed') }}</option><option value="all">{{ t('All') }}</option></select></div>
+    <p v-if="!rows.length" class="wq-muted">{{ t('None. Ask a supplier for corrective action here, or from a nonconformance report or a corrective action.') }}</p>
+    <div v-else data-help="scar-list" class="wq-panel overflow-x-auto"><table class="wq-table"><thead><tr><th>{{ t('Number') }}</th><th>{{ t('Supplier') }}</th><th>{{ t('What is wrong') }}</th><th>{{ t('Status') }}</th><th>{{ t('Answer due') }}</th></tr></thead>
+      <tbody><tr v-for="r in rows" :key="r.id"><td class="whitespace-nowrap"><RouterLink :to="`/quality/supplier-request/${r.id}`" class="font-medium text-ink-gray-9 hover:underline">{{ r.name }}</RouterLink></td><td>{{ r.supplier }}</td><td><span class="line-clamp-2">{{ r.issue }}</span></td>
+        <td><Badge :theme="STATUS[r.status] || 'gray'" :label="t(label(r.status))" /></td><td class="whitespace-nowrap">{{ r.due }} <Badge v-if="r.late?.answer" theme="red" :label="t('answer late')" /><Badge v-if="r.late?.containment" theme="red" :label="t('containment late')" /></td></tr></tbody></table></div>
   </template>
 
   <template v-if="tab === 'incoming'">
@@ -198,5 +215,6 @@ const r3 = (v) => (v === null || v === undefined ? t('unknown') : v.toFixed(2))
     <p class="wq-muted mb-4 max-w-3xl">{{ t('How nonconformance reports and corrective actions move, step by step. The workflow is configuration: these are the rules WenQuest Ops checks before every step. Signing, approval by someone else and the record history cannot be switched off.') }}</p>
     <Workflow v-for="(d, k) in flows" :key="k" :data="d" :kind="k" />
     <ReviewBoard />
+    <CapaSettings />
   </template>
 </template>

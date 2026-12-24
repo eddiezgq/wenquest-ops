@@ -11,6 +11,7 @@ import Assistant from './pages/Assistant.vue'
 import Quality from './pages/Quality.vue'
 import NcrPage from './pages/NcrPage.vue'
 import CapaPage from './pages/CapaPage.vue'
+import ScarPage from './pages/ScarPage.vue'
 import HelpHome from './pages/HelpHome.vue'
 import HelpTopic from './pages/HelpTopic.vue'
 import HelpChecklist from './pages/HelpChecklist.vue'
@@ -167,6 +168,7 @@ const router = createRouter({
     { path: '/quality/iqc/plans/:id', component: IqcPlan, meta: { title: 'Inspection plan' } },
     { path: '/quality/iqc/:id', component: IqcInspection, meta: { title: 'Incoming inspection' } },
     { path: '/quality/ncr/:id', component: NcrPage, meta: { title: 'Nonconformance' } },
+    { path: '/quality/supplier-request/:id', component: ScarPage, meta: { title: 'Supplier request' } },
     { path: '/quality/capa/:id', component: CapaPage, meta: { title: 'Corrective action' } },
     { path: '/quality/workflows/proposals/:id', component: WorkflowProposal, meta: { title: 'Suggested changes' } },
     { path: '/quality/workflows/:id', component: WorkflowEditor, meta: { title: 'Workflow' } },

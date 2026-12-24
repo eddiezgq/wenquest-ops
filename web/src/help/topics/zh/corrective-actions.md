@@ -63,7 +63,15 @@ blocks:
     test: tests/test_quality.py::test_capa_stages
   - text: 取消纠正措施需要写原因。
     test: tests/test_quality.py::test_capa_cancel_and_multiple_ncrs
+  - text: 企业要求时，计划要先签字批准才能实施。批准后计划有任何改动，批准就失效；负责人自己不能批准。
+    test: tests/test_capa_plan_scar.py::test_the_plan_is_approved_as_it_stands
+  - text: 有效性检查的计划批准后才能记录结果；判为无效以后，下一次检查要重新批准。
+    test: tests/test_capa_plan_scar.py::test_the_check_is_approved_before_its_result
+  - text: 录入供应商答复的人不能接受答复，也不能关闭；要求一旦发出，内容就不能再改。
+    test: tests/test_capa_plan_scar.py::test_a_request_from_sent_to_closed
 questions:
+  - q: 怎样要求供应商采取纠正措施？
+    a: 在不合格品报告上选择 *要求…采取纠正措施*，或在 *质量* 的 *供应商纠正措施要求* 页签新建。填好后自己把 PDF 发给供应商，再选择 *已经发出*。收到答复后录入，由另一个人接受或退回。WenQuest Ops 不会给供应商发信。
   - q: 一项纠正措施能覆盖多份报告吗？
     a: 能。它可以关联多份不合格品报告，只要其中没有一份已经有另一项未关闭的纠正措施。
   - q: 检查发现措施无效时怎么办？
@@ -80,3 +88,6 @@ questions:
 - 开始实施需要：隔离措施、根本原因和至少一项行动。
 - 每项行动都有负责人和到期日；由负责人附上证据标记完成，即使他不在质量部门。
 - 有效性检查：选“*有效*”即关闭，由**负责人以外**的人签字；选“*无效*”则写明原因，退回实施阶段。
+
+企业可以要求计划签字批准（*质量* 的 *工作流* 页签最下面）。打开后，纠正措施页面上的 **计划** 会列出还缺什么：每项措施的
+负责人、期限和证据，以及对要求、安全和性能的影响。全部纠正措施的台账在 *纠正措施* 页签，是一个 Excel 文件。
