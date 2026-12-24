@@ -31,11 +31,12 @@ const addBand = () => bands.value.push({ to: bands.value.length ? '' : Number(ma
   <section v-if="v" class="board wq-panel mt-6 p-5" data-help="ncr-board">
     <h2 class="wq-h2 mt-0">{{ t('Review board and risk scores') }}</h2>
     <p v-if="error" class="wq-error mb-3">{{ error }}</p><p v-if="done" class="mb-3 text-base text-ink-green-7">{{ done }}</p>
-    <p class="wq-muted mb-3 max-w-3xl">{{ t('Everyone on the board signs a disposition that needs approval, except the person who submitted it. With nobody here, any one other person approves it.') }}</p>
+    <p class="wq-muted mb-3 max-w-3xl">{{ t('Everyone on the board signs a disposition that needs approval, except the person who submitted it. Someone marked “only when needed” may sign and is not waited for. With nobody here, any one other person approves it.') }}</p>
     <fieldset :disabled="!v.can_configure">
       <div v-for="(b, i) in board" :key="i" class="mb-2 flex flex-wrap items-end gap-2">
         <label class="wq-field">{{ t('Person') }}<select v-model="b.email" class="wq-select w-56"><option value="" /><option v-for="p in v.people" :key="p.email" :value="p.email">{{ p.name }}</option></select></label>
         <label class="wq-field">{{ t('Function') }}<input v-model="b.function" class="wq-input w-56"></label>
+        <label class="flex items-center gap-1 pb-1 text-sm"><input v-model="b.optional" type="checkbox" class="form-checkbox">{{ t('only when needed') }}</label>
         <Button v-if="v.can_configure" size="sm" variant="ghost" :label="t('Remove')" @click="board.splice(i, 1)" /></div>
       <Button v-if="v.can_configure" size="sm" icon-left="lucide-plus" :label="t('Add a person')" @click="board.push({ email: '', function: '' })" />
       <h3 class="mb-1 mt-5 text-base font-medium">{{ t('Risk scores') }}</h3>

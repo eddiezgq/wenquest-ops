@@ -12,6 +12,8 @@ import Quality from './pages/Quality.vue'
 import NcrPage from './pages/NcrPage.vue'
 import CapaPage from './pages/CapaPage.vue'
 import ScarPage from './pages/ScarPage.vue'
+import FirstLots from './pages/FirstLots.vue'
+import FirstLotPage from './pages/FirstLotPage.vue'
 import Samples from './pages/Samples.vue'
 import SamplePage from './pages/SamplePage.vue'
 import HelpHome from './pages/HelpHome.vue'
@@ -173,6 +175,8 @@ const router = createRouter({
     { path: '/quality/supplier-request/:id', component: ScarPage, meta: { title: 'Supplier request' } },
     { path: '/quality/samples', component: Samples, meta: { title: 'Retained samples' } },
     { path: '/quality/samples/:id', component: SamplePage, meta: { title: 'Retained sample' } },
+    { path: '/quality/first-lots', component: FirstLots, meta: { title: 'First articles of deliveries' } },
+    { path: '/quality/first-lots/:id', component: FirstLotPage, meta: { title: 'First article' } },
     { path: '/quality/capa/:id', component: CapaPage, meta: { title: 'Corrective action' } },
     { path: '/quality/workflows/proposals/:id', component: WorkflowProposal, meta: { title: 'Suggested changes' } },
     { path: '/quality/workflows/:id', component: WorkflowEditor, meta: { title: 'Workflow' } },

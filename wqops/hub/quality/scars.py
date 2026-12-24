@@ -268,7 +268,7 @@ def pdf(conn, sid: int, company: str) -> bytes:
     done = next((a["data"] for a in reversed(answers(conn, sid)) if a["decision"] != "returned"), {})
     base = ParagraphStyle("b", fontName=f, fontSize=9.5, leading=13)
     title = ParagraphStyle("t", parent=base, fontSize=15, leading=20, spaceAfter=6)
-    head = ParagraphStyle("h", parent=base, fontSize=11.5, leading=16, spaceBefore=12, spaceAfter=4, keepWithNext=1)
+    head = ParagraphStyle("h", parent=base, fontSize=11.5, leading=16, spaceBefore=12, spaceAfter=4)
     grid = [("GRID", (0, 0), (-1, -1), .5, C.HexColor("#B8C0CC")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("BACKGROUND", (0, 0), (0, -1), C.HexColor("#F1F4F8"))]
 

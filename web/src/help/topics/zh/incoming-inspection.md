@@ -97,6 +97,8 @@ blocks:
     test: tests/test_samples.py::test_disposal_waits_for_its_time_and_for_open_matters
   - text: 取出留样要由申请人以外的人用密码批准。
     test: tests/test_samples.py::test_taking_pieces_out
+  - text: 有一张检验单不合格时，首件不能批准；检验过其中任何一张的人不能作结论。
+    test: tests/test_first_lot.py::test_a_failed_inspection_is_not_approved
 questions:
   - q: 样本量、Ac 和 Re 从哪里来？
     a: 来自公司的抽样表，依据检验计划的 AQL、批量和该供应商的检验等级确定。WenQuest Ops 不提供这些数值。
@@ -140,3 +142,7 @@ questions:
 - **留样。** 在检验单上选择 *登记留样*，或从 *来料检验* 上方进入 *留样*，登记留了几件、放在哪里。质量人员填写企业自己的
   保留年数和每种产品应留件数，保留到哪天由这些和有效期算出。要使用或丢弃时，在留样页面上申请；质量人员用密码批准，
   之后写明看到什么、放回几件。保留期已满和该检查的留样会列出来，台账是一个 Excel 文件。
+
+- **来货首件。** 记录里没有这个供应商的这个货号，或上一批已经很久时，检验单页面会提示。选择 *这是首件* 并注明原因；
+  它包括这张采购单的全部检验单。由没有检验过的质量人员用密码批准、有条件批准或拒收。各批仍在各自的检验单上放行或拒收。
+  报告是一份 PDF。

@@ -111,7 +111,8 @@ const label = (s) => s.replaceAll('_', ' ')
           <h3 class="text-base font-semibold text-ink-gray-9">{{ t('Approve the disposition') }}</h3>
           <ul v-if="n.nc.signed.length || n.nc.waiting_for?.board" class="mt-2 text-sm">
             <li v-for="s in n.nc.signed" :key="s.email" class="text-ink-green-7">{{ t('{who} signed {when}', { who: s.function || s.email, when: ago(s.at) }) }}{{ s.note ? `: ${s.note}` : '' }}</li>
-            <li v-for="p in n.nc.waiting_for.people" :key="p.email" class="text-ink-gray-6">{{ t('{who} still signs', { who: p.function ? `${p.function} (${p.email})` : p.email }) }}</li></ul>
+            <li v-for="p in n.nc.waiting_for.people" :key="p.email" class="text-ink-gray-6">{{ t('{who} still signs', { who: p.function ? `${p.function} (${p.email})` : p.email }) }}</li>
+            <li v-for="p in n.nc.waiting_for?.may || []" :key="p.email" class="text-ink-gray-5">{{ t('{who} may sign', { who: p.function || p.email }) }}</li></ul>
           <p v-if="n.nc.waiting_for?.more > 1" class="mt-1 text-sm text-ink-gray-6">{{ t('{n} signatures still needed.', { n: n.nc.waiting_for.more }) }}</p>
           <p v-if="iSigned" class="wq-muted mt-1">{{ t('You signed. The others sign next.') }}</p>
           <p v-else-if="n.nc.waiting_for?.people.length && !onBoard" class="wq-muted mt-1">{{ t('The review board signs this.') }}</p>

@@ -58,7 +58,8 @@ def inspections(conn, today: dt.date, tz: ZoneInfo) -> list[dict]:
     out = [{**e["values"], "from": say("old log, row {n}", n=e["source_row"]) if e["source_row"] else say("old log")}
            for e in reversed(RG.entries(conn, "past_inspections", with_void=False))]
     out += [{"po": i["po_no"], "lot": i["lot_no"], "item": i["item_code"], "supplier": i["supplier"],
-             "kind": "IQC", "inspected_on": i["signed_at"], "inspector": i["signed_by"], "made_on": i["mfg_date"],
+             "kind": "FAI" if i["first_lot_id"] else "IQC",
+             "inspected_on": i["signed_at"], "inspector": i["signed_by"], "made_on": i["mfg_date"],
              "expires_on": i["exp_date"], "defective": i["defectives"], "ncr": i["ncr"], "capa": i["capas"],
              "sample": "; ".join(str(y) for y in i["layer_n"]) if i["layer_n"] else i["n"], "mrb": i["board"],
              "result": Q.word(i["status"]), "verified_by": i["decided_by"], "verified_on": i["decided_at"],

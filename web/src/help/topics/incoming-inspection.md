@@ -97,6 +97,8 @@ blocks:
     test: tests/test_samples.py::test_disposal_waits_for_its_time_and_for_open_matters
   - text: Pieces of a retained sample are taken out only after someone other than the one who asked has approved it with a password.
     test: tests/test_samples.py::test_taking_pieces_out
+  - text: A first article is not approved while one of its inspections failed, and nobody who inspected any of it gives the verdict.
+    test: tests/test_first_lot.py::test_a_failed_inspection_is_not_approved
 questions:
   - q: Where do the sample size, Ac and Re come from?
     a: From the company's sampling table, for the plan's AQL, the lot size and the supplier's inspection level. WenQuest Ops does not supply these numbers.
@@ -155,3 +157,8 @@ To inspect by plan and sampling table instead, use **Incoming inspection** in th
   of each product are kept; the day a sample is kept until follows from them and from its expiry date. To use or
   dispose of pieces, ask on the page of the sample; Quality approves with a password, and you write what was seen and
   how many came back. Samples past their time and samples due to be looked at are listed, and the log is an Excel file.
+
+- **First article of a delivery.** The page of an inspection says when the records hold no earlier lot of the item from
+  this supplier, or when the last one is long ago. Choose *This is a first article* and why; it covers every inspection
+  of the purchase order. Someone in Quality who inspected none of it approves it, approves it with conditions or rejects
+  it, with a password. Each lot is still released or rejected on its own inspection. The report is a PDF.

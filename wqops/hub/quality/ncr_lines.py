@@ -54,13 +54,16 @@ def set_settings(conn, email: str, board, scale) -> dict:
         raise Q.QualityError(say("the board is a list of people"))
     people = {r["email"] for r in conn.execute("select email from users where active")}
     clean = [{"email": str(b.get("email") or "").strip().lower(),
-              "function": str(b.get("function") or "").strip()[:100]} for b in board]
+              "function": str(b.get("function") or "").strip()[:100],
+              **({"optional": True} if b.get("optional") is True else {})} for b in board]
     if [b for b in clean if b["email"] not in people]:
         raise Q.QualityError(say("everyone on the board has an account in use"))
     if len({b["email"] for b in clean}) != len(clean):
         raise Q.QualityError(say("someone is on the board twice"))
     if len(clean) == 1:
         raise Q.QualityError(say("a board has at least two people: the one who submits does not sign"))
+    if clean and all(b.get("optional") for b in clean):
+        raise Q.QualityError(say("at least one person on the board always signs"))
     if scale is not None:
         errs = check_scale(scale)
         if errs:
@@ -332,12 +335,14 @@ def signed(conn, ncr_id: int) -> list[dict]:
 
 
 def waiting_for(conn, row: dict) -> dict:
-    """Who still has to sign: the rest of the board, and how many signatures at least."""
+    """Who still has to sign: the rest of the board, and how many signatures at least. People who join when needed
+    may sign and are not waited for (ADR-0070)."""
     have = {s["email"] for s in signed(conn, row["id"])}
     board = [b for b in settings(conn)["board"] if b["email"] != row["disposition_by"]]
     least = 2 if _two(of(conn, row["id"]), Q.disposition_types(conn, False)) else 1
-    left = [b for b in board if b["email"] not in have]
-    return {"people": left, "more": max(len(left), least - len(have), 0), "board": bool(board)}
+    left = [b for b in board if b["email"] not in have and not b.get("optional")]
+    may = [b for b in board if b["email"] not in have and b.get("optional")]
+    return {"people": left, "may": may, "more": max(len(left), least - len(have), 0), "board": bool(board)}
 
 
 def on_board(conn, email: str) -> bool:
@@ -349,7 +354,7 @@ def sign(conn, row: dict, user: dict, note: str = "") -> bool:
     w = waiting_for(conn, row)
     if user["email"] in {s["email"] for s in signed(conn, row["id"])}:
         raise Q.QualityError(say("you signed this already"))
-    b = next((x for x in w["people"] if x["email"] == user["email"]), None)
+    b = next((x for x in [*w["people"], *w["may"]] if x["email"] == user["email"]), None)
     if w["people"] and b is None:
         raise PermissionError(say("the review board signs this: {people}",
                                   people=Q.join(x["email"] for x in w["people"])))
@@ -361,4 +366,6 @@ def sign(conn, row: dict, user: dict, note: str = "") -> bool:
                                      no=x["no"]))
     conn.execute("insert into ncr_board_signs (ncr_id, email, function, note) values (%s, %s, %s, %s)",
                  (row["id"], user["email"], b["function"] if b else "", note.strip()[:1000]))
+    if w["people"] and b["email"] not in {x["email"] for x in w["people"]}:
+        return False                                    # someone who joined when needed: the others still sign
     return w["more"] <= 1

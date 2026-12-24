@@ -111,6 +111,6 @@ purchase order go into one report while it is still open. Decide each one, then 
 need work instructions; using product that does not conform needs what it is valid for.
 
 **Review board and risk scores.** On *Quality*, tab *Workflows*, name who signs dispositions that need approval and
-enter the risk bands of your own procedure. Everyone on the board signs except the person who submitted. A critical
+enter the risk bands of your own procedure. Everyone on the board signs except the person who submitted; someone marked *only when needed* may sign too. A critical
 nonconformity used as it is always takes two signatures besides the submitter's, and says what happens with every
 nonconforming piece and why the rest may be released.
