@@ -4,7 +4,7 @@
 # Keeps the backups of the last WQO_KEEP_DAYS days (default 14; the newest is always kept), and at most WQO_KEEP files
 # when that is set. install.sh puts it in cron every night (ADR-0034 34c); by hand, e.g.:
 #   echo "30 2 * * * root /opt/wenquest-ops/backup.sh" > /etc/cron.d/wenquest-ops-backup
-# WQO_BACKUP_COPY_TO: also copy each backup there (another disk, a mounted bucket).
+# WQO_BACKUP_COPY_TO in .env: also copy each backup there (another disk, a mounted bucket). Nothing is deleted there.
 . "$(dirname "$0")/lib.sh"
 ts=$(date +%Y%m%d-%H%M%S)
 work=$(mktemp -d)
@@ -45,9 +45,12 @@ if [ "$(ls -1 backups/*.tar.gz | wc -l)" != "$before" ]; then      # a backup we
     for a in backups/*.tar.gz; do tar -xzOf "$a" ./hub-files.list 2>/dev/null || true; done | sort -u > "$work/keep"
     (cd backups/files && find . -type f) | sort | comm -23 - "$work/keep" | (cd backups/files && xargs -r -d '\n' rm -f)
 fi
-if [ -n "${WQO_BACKUP_COPY_TO:-}" ]; then
-    cp "backups/wqo-$ts.tar.gz" "$WQO_BACKUP_COPY_TO/"
-    mkdir -p "$WQO_BACKUP_COPY_TO/files" && cp -Rn backups/files/. "$WQO_BACKUP_COPY_TO/files/"
+to=${WQO_BACKUP_COPY_TO:-$(envval WQO_BACKUP_COPY_TO)}      # .env: the nightly run has no other way to know it
+if [ -n "$to" ]; then
+    [ -d "$to" ] || die "the backup is made, but not copied: $to is not there (is the disk or share mounted?)"
+    cp "backups/wqo-$ts.tar.gz" "$to/" && mkdir -p "$to/files" && cp -Rn backups/files/. "$to/files/" \
+        || die "the backup is made, but the copy to $to is not whole"
+    log "Copied to $to"
 fi
 log "Backup done: backups/wqo-$ts.tar.gz"
 echo "backups/wqo-$ts.tar.gz"

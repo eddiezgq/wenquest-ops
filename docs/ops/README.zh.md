@@ -206,7 +206,8 @@ Administrator 账号保留自己的密码。
 否则写当前用户的 crontab；日志在 `backups/backup.log`）。超过 14 天的备份自动删掉，最新一份总会保留；天数用
 `install.sh --keep-days N` 改（或 `.env` 里的 `WQO_KEEP_DAYS`）；`WQO_KEEP` 仍可限制份数。
 
-设置 `WQO_BACKUP_COPY_TO=/mnt/offsite` 可把每份备份再复制到另一个位置（另一块磁盘、挂载的存储桶）。
+在 `.env` 里写 `WQO_BACKUP_COPY_TO=/mnt/offsite`，每份备份连同文件会再抄到另一个位置（另一块磁盘、挂载的共享或存储桶）。
+那个位置不在时备份会报错；`status.sh` 发现两天内没有新的一份也会报错。那里的东西不会自动删。
 备份里有密码，请按保管密码的要求保管备份。
 
 ### 恢复

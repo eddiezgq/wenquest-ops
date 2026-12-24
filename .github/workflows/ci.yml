@@ -454,9 +454,10 @@ jobs:
           curl -fsk "${O[@]}" -b jar -F more=1 -F "files=@moved.txt" https://ops.localtest.me/api/docs/imports > /dev/null
           id=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select id from documents where original_name = 'moved.txt'")
           before=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select (select count(*) from documents), (select count(*) from ncr_records), (select count(*) from signatures)")
-          b=$("$WQO_DIR/backup.sh" | tail -n 1); t backup
-          M="$RUNNER_TEMP/moved"; mkdir -p "$M"                    # what is carried to the new server
-          cp "$WQO_DIR/$b" "$M/" && cp -R "$WQO_DIR/backups/files" "$M/files"
+          M="$RUNNER_TEMP/moved"; mkdir -p "$M"                    # the second place, and what is carried to the new server
+          echo "WQO_BACKUP_COPY_TO=$M" >> "$WQO_DIR/.env"
+          b=$(env -i PATH="$PATH" HOME="$HOME" "$WQO_DIR/backup.sh" | tail -n 1); t backup       # as cron starts it
+          "$WQO_DIR/status.sh" | grep -F "Copy of the backup in $M: ok"
           (cd "$WQO_DIR" && docker compose -p wqo down -v --remove-orphans)          # the old server is gone
           NEW="$RUNNER_TEMP/wqo-new"; mkdir -p "$NEW" && cp -R deploy/. "$NEW/"; T0=$(date +%s)
           WQO_HUB_IMAGE=wenquest-ops-hub:ci WQO_MIN_DISK_GB=8 WQO_OWNER_PASSWORD=Another-pass-2026 "$NEW/install.sh" \

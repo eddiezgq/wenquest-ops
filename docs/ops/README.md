@@ -152,8 +152,9 @@ every night at 02:30 (`/etc/cron.d/wenquest-ops-backup-<project>` when run as ro
 `backups/backup.log`). Backups older than 14 days are deleted, the newest is always kept: change the days with
 `install.sh --keep-days N` (or `WQO_KEEP_DAYS` in `.env`); `WQO_KEEP` still limits the number of files.
 
-Set `WQO_BACKUP_COPY_TO=/mnt/offsite` to copy each backup to a second location. A backup contains passwords:
-store it like one.
+Put `WQO_BACKUP_COPY_TO=/mnt/offsite` in `.env` to copy each backup, and the document files, to a second location (a
+mounted share or bucket). The backup says so and fails when that place is missing, and `status.sh` fails when it holds
+none from the last two days. Nothing is deleted there. A backup contains passwords: store it like one.
 
 ### Restore
 
