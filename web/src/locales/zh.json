@@ -3568,5 +3568,14 @@
  "Document number": "单号",
  "Which lots have open problems?": "哪些批次还有没解决的问题？",
  "Which supplier has the most lots with defects?": "哪家供应商有不良的批次最多？",
- "What do our procedures say about nonconforming goods?": "我们的程序文件对不合格品是怎么规定的？"
+ "What do our procedures say about nonconforming goods?": "我们的程序文件对不合格品是怎么规定的？",
+ "Evidence from your quality manual": "从质量手册找证据",
+ "Your manual follows the numbering of the standard. For each requirement without evidence, this is what its section says. Untick what does not fit, then sign once.": "您的手册按标准的条款编号。下面是每条还没有证据的要求在手册里的对应内容。不合适的取消勾选，然后签一次字。",
+ "No quality manual in force follows the numbering of the standard, so nothing can be proposed. Link documents one by one below.": "没有找到按标准条款编号的在用质量手册，无法给出建议。请在下面逐条关联文件。",
+ "Everything the manual shows is linked already.": "手册里能找到的证据都已关联。",
+ "The manual also names, but the library does not have: {list}": "手册还点名了下列文件，但文件库里没有：{list}",
+ "Applies": "适用",
+ "Says whether it applies": "是否适用",
+ "Confirm {n} (sign)": "确认 {n} 项（签字）",
+ "Evidence confirmed and checked again.": "证据已确认，并重新核对。"
 }

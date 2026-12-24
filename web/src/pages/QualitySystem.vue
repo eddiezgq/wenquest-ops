@@ -84,6 +84,26 @@ const ruleOf = (c) => c.result?.rule || c.rule
 const ruleOn = (c) => !c.switch || v.value.settings[c.switch]
 const link = (c, id, linked) => post(`/controls/${c.id}/evidence`, { document_id: Number(id), linked }, linked ? t('Document linked.') : t('Link removed.'))
 
+// ---- what the quality manual in force says about requirements without evidence (ADR-0066)
+const fm = ref(null)
+const fmPassword = ref('')
+async function fromManual() {
+  error.value = ''; done.value = ''; busy.value = true
+  try {
+    const r = await api(`/api/qms/${standard.value}/from-manual`)
+    r.links.forEach((x) => x.documents.forEach((d) => { d.on = d.tick }))
+    r.applies.forEach((x) => { x.on = true })
+    fm.value = r
+  } catch (e) { error.value = e.message } finally { busy.value = false }
+}
+const ticked = computed(() => (fm.value ? fm.value.links.reduce((n, x) => n + x.documents.filter((d) => d.on).length, 0) + fm.value.applies.filter((x) => x.on).length : 0))
+async function confirmManual() {
+  await post('/from-manual', { password: fmPassword.value, applies: fm.value.applies.filter((x) => x.on).map((x) => x.control),
+    links: fm.value.links.flatMap((x) => x.documents.filter((d) => d.on).map((d) => ({ control: x.control, document_id: d.id }))) }, t('Evidence confirmed and checked again.'))
+  fmPassword.value = ''
+  if (!error.value) fm.value = null
+}
+
 const docName = (d) => [d.number, d.title].filter(Boolean).join(' ') || d.original_name
 const shown = (c) => filter.value === 'all' || c.result?.status === filter.value
 const sorted = (cs) => [...cs].sort((a, b) => ORDER.indexOf(a.result?.status) - ORDER.indexOf(b.result?.status))
@@ -158,7 +178,35 @@ function to(p, c) {
         <button v-for="k in ['all', ...ORDER]" :key="k" class="rounded-3 border px-3 py-1.5 text-sm"
                 :class="filter === k ? 'border-outline-gray-4 bg-surface-gray-3 text-ink-gray-9' : 'border-outline-gray-2 text-ink-gray-7'" @click="filter = k">
           {{ k === 'all' ? t('All') : t(S[k].label) }} <span class="ms-1 font-semibold">{{ k === 'all' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[k] || 0 }}</span></button>
+        <Button v-if="can && canDocs && latest && !fm" data-help="qms-from-manual" :label="t('Evidence from your quality manual')" :loading="busy" @click="fromManual" />
       </div>
+    </section>
+
+    <section v-if="fm" data-help="qms-manual" class="wq-panel mb-5 p-5">
+      <div class="flex items-start gap-3"><h2 class="wq-h2 flex-1">{{ t('Evidence from your quality manual') }}</h2>
+        <Button size="sm" variant="ghost" :label="t('Close')" @click="fm = null" /></div>
+      <p v-if="!fm.manual" class="wq-muted">{{ t('No quality manual in force follows the numbering of the standard, so nothing can be proposed. Link documents one by one below.') }}</p>
+      <p v-else-if="!fm.links.length && !fm.applies.length" class="wq-muted">{{ t('Everything the manual shows is linked already.') }}</p>
+      <template v-else>
+        <p class="wq-muted mb-3">{{ t('Your manual follows the numbering of the standard. For each requirement without evidence, this is what its section says. Untick what does not fit, then sign once.') }}</p>
+        <article v-for="x in fm.links" :key="x.control" class="border-t border-outline-gray-1 py-3 text-sm">
+          <p class="text-base text-ink-gray-9">{{ x.summary }} <span class="text-ink-gray-5">{{ x.clauses.join(', ') }}</span></p>
+          <label v-for="d in x.documents" :key="d.id" class="mt-2 flex items-start gap-2">
+            <input v-model="d.on" type="checkbox" class="mt-1">
+            <span class="max-w-prose"><RouterLink :to="`/documents/${d.id}`" class="wq-link">{{ d.number }} {{ d.title }}</RouterLink>
+              <span class="block text-ink-gray-6">“{{ d.quote }}”</span></span></label>
+          <p v-if="x.missing.length" class="mt-2 text-ink-amber-7">{{ t('The manual also names, but the library does not have: {list}', { list: x.missing.join('; ') }) }}</p>
+        </article>
+        <h3 v-if="fm.applies.length" class="mt-4 text-base font-medium">{{ t('Says whether it applies') }}</h3>
+        <label v-for="x in fm.applies" :key="x.control" class="flex items-start gap-2 border-t border-outline-gray-1 py-3 text-sm">
+          <input v-model="x.on" type="checkbox" class="mt-1">
+          <span class="max-w-prose"><Badge :theme="x.applies ? 'gray' : 'blue'" :label="x.applies ? t('Applies') : t('Does not apply')" /> {{ x.summary }} <span class="text-ink-gray-5">{{ x.clauses.join(', ') }}</span>
+            <span class="block text-ink-gray-6">“{{ x.quote }}”</span></span></label>
+        <div class="mt-3 flex flex-wrap items-end gap-2 border-t border-outline-gray-1 pt-4">
+          <label class="wq-field">{{ t('Your password') }}<input v-model="fmPassword" type="password" class="wq-input w-44" autocomplete="current-password"></label>
+          <Button variant="solid" :label="t('Confirm {n} (sign)', { n: ticked })" :disabled="!ticked || !fmPassword" :loading="busy" @click="confirmManual" />
+        </div>
+      </template>
     </section>
 
     <section data-help="qms-registers" class="registers wq-panel mb-5 p-5">
