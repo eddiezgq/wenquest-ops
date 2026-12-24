@@ -16,18 +16,24 @@ const c = ref(null)
 const error = ref('')
 const done = ref('')
 const f = ref({})
-const a = ref({ answers: {}, reportable: null, reason: '', deadline_id: null, password: '' })
+const a = ref({ answers: {}, reportable: null, reason: '', deadline_id: null, report_to: [], password: '' })
 const x = ref({ reason: '', cancel: '', password: '' })
 const ST = { new: 'gray', investigation: 'amber', assessed: 'blue', closed: 'green', cancelled: 'gray' }
-const EDIT = ['owner', 'item_code', 'lot_no', 'quantity', 'injury', 'malfunction', 'description', 'root_cause', 'investigation', 'response', 'report_ref', 'reported_on']
+const EDIT = ['owner', 'item_code', 'lot_no', 'quantity', 'injury', 'malfunction', 'description', 'root_cause', 'investigation', 'response', 'report_ref', 'reported_on', 'risk_severity', 'risk_likelihood', 'no_capa_reason']
 const open = computed(() => c.value && !['closed', 'cancelled'].includes(c.value.status))
 const fixed = computed(() => c.value?.status === 'assessed')
-const anyYes = computed(() => Object.values(a.value.answers).includes('yes'))
+const anyYes = computed(() => !notDevice.value && Object.keys(c.value?.questions || {}).some((k) => a.value.answers[k] === 'yes'))
 const people = ref([])
+const table = computed(() => c.value?.settings.risk)
+const reports = ref({})
+const level = computed(() => table.value?.levels[(table.value.cells[f.value.risk_severity - 1]?.[f.value.risk_likelihood - 1] ?? 0) - 1])   // as chosen now; the server looks it up again
+const notDevice = computed(() => c.value?.settings.ask_device && a.value.answers.q_device === 'no')
+const RULE = { capa: 'a corrective action is required', reason: 'a corrective action, or the reason for none', none: 'no corrective action is required' }
 
 function set(v) {
   c.value = v
   f.value = Object.fromEntries(EDIT.map((k) => [k, v[k] ?? '']))
+  reports.value = Object.fromEntries(v.report_to.map((r) => [r, { ref: '', on: '', ...v.reports[r] }]))
 }
 async function load() {
   error.value = ''
@@ -46,8 +52,9 @@ function changes() {
 const save = () => call(`/api/complaints/${c.value.id}`, 'PUT', changes(), t('Saved.'))
 const act = (what, body, msg) => call(`/api/complaints/${c.value.id}/${what}`, 'POST', body, msg)
 const assess = () => act('assess', { answers: a.value.answers, reportable: a.value.reportable, reason: a.value.reason,
-  deadline_id: a.value.deadline_id || null, password: a.value.password }, t('Assessed and signed.'))
-const editable = (k) => open.value && c.value.can_edit && !(fixed.value && ['item_code', 'injury', 'malfunction', 'description', 'root_cause', 'investigation'].includes(k))
+  deadline_id: a.value.deadline_id || null, report_to: a.value.report_to, password: a.value.password }, t('Assessed and signed.'))
+const saveReports = () => call(`/api/complaints/${c.value.id}`, 'PUT', { reports: reports.value }, t('Saved.'))
+const editable = (k) => open.value && c.value.can_edit && !(fixed.value && ['item_code', 'injury', 'malfunction', 'description', 'root_cause', 'investigation', 'risk_severity', 'risk_likelihood'].includes(k))
 </script>
 
 <template>
@@ -72,6 +79,13 @@ const editable = (k) => open.value && c.value.can_edit && !(fixed.value && ['ite
           <label class="wq-field md:col-span-3">{{ t('Root cause') }}<textarea v-model="f.root_cause" rows="2" class="wq-input" :disabled="!editable('root_cause')" /></label>
           <label class="wq-field md:col-span-3">{{ t('Investigation and conclusion') }}<textarea v-model="f.investigation" rows="3" class="wq-input" :disabled="!editable('investigation')" /></label>
           <label class="wq-field md:col-span-3">{{ t('Reply to the customer') }}<textarea v-model="f.response" rows="2" class="wq-input" :disabled="!editable('response')" /></label>
+          <template v-if="table && !fixed && open">
+            <label v-for="[k, side, name] in [['risk_severity', 'severity', t('How bad it is')], ['risk_likelihood', 'likelihood', t('How likely it is')]]" :key="k" class="wq-field">{{ name }}<select v-model="f[k]" :data-help="k" class="wq-select" :disabled="!editable(k)"><option value="" /><option v-for="(x, i) in table[side]" :key="i" :value="i + 1">{{ x.name }}</option></select>
+              <span v-if="table[side][f[k] - 1]?.text" class="text-xs text-ink-gray-6">{{ table[side][f[k] - 1].text }}</span></label>
+            <p class="self-end pb-1 text-sm" data-help="complaint-risk"><template v-if="level">{{ t('Risk') }}: <b>{{ level.name }}</b>, {{ t(RULE[level.rule]) }}</template><span v-else class="text-ink-gray-5">{{ t('The company\'s table gives the risk.') }}</span></p>
+          </template>
+          <p v-else-if="c.risk_level" class="text-sm md:col-span-3">{{ t('Risk') }}: <b>{{ c.risk_level }}</b>, {{ t(RULE[c.risk_rule]) }}</p>
+          <label v-if="(fixed || !open ? c.risk_rule : level?.rule) === 'reason' && !c.capa" class="wq-field md:col-span-3">{{ t('Why no corrective action') }}<textarea v-model="f.no_capa_reason" rows="2" class="wq-input" :disabled="!editable('no_capa_reason')" /></label>
         </template>
       </div>
       <p v-if="!c.investigate" class="mt-2 text-sm text-ink-gray-7">{{ t('Not investigated: {reason} (approved by {name})', { reason: c.no_investigation_reason, name: c.no_investigation_by }) }}</p>
@@ -95,27 +109,38 @@ const editable = (k) => open.value && c.value.can_edit && !(fixed.value && ['ite
       <template v-if="c.status === 'investigation'">
         <p class="wq-muted mb-3">{{ t('Someone other than the owner answers and decides, with a password. WenQuest Ops does not decide: when a question is answered yes it usually means reporting, and it shows the deadline from the day the company first knew; check the time limits your regulations set.') }}</p>
         <template v-if="c.can_configure">
-          <div v-for="(q, k) in c.questions" :key="k" class="mb-2 text-sm"><p class="text-ink-gray-8">{{ q }}</p>
+          <div v-if="c.settings.ask_device" class="mb-2 text-sm" data-help="complaint-device"><p class="text-ink-gray-8">{{ c.device_question }}</p>
+            <label class="me-4"><input v-model="a.answers.q_device" type="radio" value="yes"> {{ t('yes') }}</label><label><input v-model="a.answers.q_device" type="radio" value="no"> {{ t('no') }}</label></div>
+          <p v-if="notDevice" class="mb-2 text-sm text-ink-gray-7">{{ t('The three questions do not apply. Give the reason; the complaint is handled as any other.') }}</p>
+          <div v-for="(q, k) in notDevice ? {} : c.questions" :key="k" class="mb-2 text-sm"><p class="text-ink-gray-8">{{ q }}</p>
             <label class="me-4"><input v-model="a.answers[k]" type="radio" value="yes"> {{ t('yes') }}</label><label><input v-model="a.answers[k]" type="radio" value="no"> {{ t('no') }}</label></div>
           <p v-if="anyYes" class="mb-2 rounded-3 bg-surface-amber-1 px-3 py-2 text-sm text-ink-amber-8">{{ t('A question is answered yes: this usually means it must be reported.') }}</p>
           <label v-if="anyYes || a.reportable === true" class="wq-field mb-2 w-fit">{{ t('Reporting deadline that applies') }}<select v-model="a.deadline_id" class="wq-select"><option :value="null">{{ t('Choose…') }}</option>
             <option v-for="d in c.deadlines.filter((d) => d.active)" :key="d.id" :value="d.id">{{ t('{label}: {n} days', { label: d.label, n: d.days }) }}</option></select></label>
+          <p v-if="a.reportable === true && c.settings.recipients.length" class="mb-2 flex flex-wrap gap-4 text-sm" data-help="complaint-recipients">{{ t('Reported to') }}
+            <label v-for="r in c.settings.recipients" :key="r"><input v-model="a.report_to" type="checkbox" :value="r" class="form-checkbox"> {{ r }}</label></p>
           <div class="flex flex-wrap items-end gap-2 text-sm">
-            <label class="me-2"><input v-model="a.reportable" type="radio" :value="true"> {{ t('must be reported') }}</label>
+            <label v-if="!notDevice" class="me-2"><input v-model="a.reportable" type="radio" :value="true"> {{ t('must be reported') }}</label>
             <label class="me-2"><input v-model="a.reportable" type="radio" :value="false"> {{ t('need not be reported') }}</label>
             <label class="wq-field grow">{{ t('Reason') }}<input v-model="a.reason" class="wq-input"></label>
             <input v-model="a.password" type="password" class="wq-input w-44" :placeholder="t('Your password')" autocomplete="current-password">
-            <Button variant="solid" :label="t('Decide (sign)')" :disabled="!a.password || a.reportable === null || !a.reason.trim() || ((anyYes || a.reportable) && !a.deadline_id)" @click="assess" />
+            <Button variant="solid" :label="t('Decide (sign)')" :disabled="!a.password || a.reportable === null || !a.reason.trim() || ((anyYes || a.reportable) && !a.deadline_id) || (a.reportable && c.settings.recipients.length > 0 && !a.report_to.length)" @click="assess" />
           </div>
           <p v-if="anyYes && a.reportable === false" class="mt-2 text-sm text-ink-amber-7">{{ t('A yes with a decision not to report is allowed, with the reason, and counted as an exception.') }}</p>
         </template>
       </template>
       <template v-else>
-        <ul class="mb-2 text-sm"><li v-for="(q, k) in c.questions" :key="k">{{ q }} <b>{{ t(c[k]) }}</b></li></ul>
+        <ul class="mb-2 text-sm"><li v-if="c.q_device">{{ c.device_question }} <b>{{ t(c.q_device) }}</b></li><template v-if="c.q_harm"><li v-for="(q, k) in c.questions" :key="k">{{ q }} <b>{{ t(c[k]) }}</b></li></template></ul>
         <p class="text-base"><b>{{ c.reportable ? t('Must be reported') : t('Need not be reported') }}</b> — {{ c.reportable_reason }} <span class="text-ink-gray-5">({{ c.assessed_by }})</span>
           <Badge v-if="c.exception" theme="amber" :label="t('exception: a yes, not reported')" /></p>
         <p v-if="c.deadline_on" class="text-sm" :class="c.report_late ? 'text-ink-red-7' : 'text-ink-gray-7'">{{ t('{label}: {n} days from {aware}, by {date}', { label: c.deadline_label, n: c.deadline_days, aware: c.aware_on, date: c.deadline_on }) }}{{ c.report_late ? t(' (late)') : '' }}</p>
-        <div v-if="c.reportable && open && c.can_edit" class="mt-2 grid gap-2 md:grid-cols-3">
+        <template v-if="c.report_to.length">
+          <div v-for="r in c.report_to" :key="r" class="mt-2 grid items-end gap-2 md:grid-cols-3"><b class="pb-1 text-sm">{{ r }}</b>
+            <label class="wq-field">{{ t('Report reference') }}<input v-model="reports[r].ref" class="wq-input" :disabled="!open || !c.can_edit"></label>
+            <label class="wq-field">{{ t('Reported on') }}<input v-model="reports[r].on" type="date" class="wq-input" :disabled="!open || !c.can_edit"></label></div>
+          <Button v-if="open && c.can_edit" class="mt-2" :label="t('Save the reports')" @click="saveReports" />
+        </template>
+        <div v-else-if="c.reportable && open && c.can_edit" class="mt-2 grid gap-2 md:grid-cols-3">
           <label class="wq-field">{{ t('Report reference') }}<input v-model="f.report_ref" class="wq-input"></label>
           <label class="wq-field">{{ t('Reported on') }}<input v-model="f.reported_on" type="date" class="wq-input"></label>
           <div class="flex items-end"><Button :label="t('Save')" :disabled="!Object.keys(changes()).length" @click="save" /></div>

@@ -65,7 +65,13 @@ blocks:
     test: tests/test_complaints.py::test_from_receipt_to_close
   - text: 重复的投诉只能附理由取消；不调查须附理由，并由负责人以外的人批准。
     test: tests/test_complaints.py::test_exceptions_no_investigation_and_cancel
+  - text: 设了风险表后，作决定之前要先选严重度和可能性。等级由表里查出，不能手填；等级要求纠正措施的投诉，没有纠正措施就不能关闭。
+    test: tests/test_complaints.py::test_risk_decides_what_a_complaint_needs
+  - text: 报给两个收件方时，两边都有编号和日期才算报完。
+    test: tests/test_complaints.py::test_not_a_medical_device_and_two_recipients
 questions:
+  - q: 风险等级从哪里来？
+    a: 来自企业自己的风险表，在清单下方的 *企业的投诉规则* 里，由质量人员填写。没有设表就不问风险。以后改表，不影响已经作出决定的投诉。
   - q: WenQuest Ops 会决定投诉是否须上报吗？
     a: 不会。它提出三个问题；如有回答“是”，会提示这通常意味着须上报，并显示截止日期。由人来决定并签字。回答了“是”却决定不上报也可以，但须写明理由，并计为例外。
   - q: 上报截止期限从哪里来？
@@ -86,3 +92,6 @@ questions:
 所需内容齐全后（结论、应上报时的报告、给客户的答复），由负责人以外的人用密码关闭投诉；WenQuest Ops 会一次
 列出所有缺项。可以从投诉开立不合格品报告或纠正措施。重复的投诉附理由取消；任何记录都不会删除。ISO 的投诉
 检查项既读取这些投诉，也读取投诉登记表。
+
+质量人员可以在投诉清单下方填写企业自己的规则：风险表（说明什么时候必须有纠正措施）、是否先问产品依法是否属于
+医疗器械，以及上报的收件方（各有编号和日期）。在清单上方选择 *必须上报*，只看要上报的投诉，按产品排列。

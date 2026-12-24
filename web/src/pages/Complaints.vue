@@ -5,6 +5,7 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Badge, Button } from 'frappe-ui'
 import PageTop from '../ui/PageTop.vue'
+import ComplaintSettings from '../components/ComplaintSettings.vue'
 import { api } from '../api'
 import { t } from '../i18n'
 
@@ -53,17 +54,19 @@ async function create() {
     <div class="flex items-end"><Button type="submit" variant="solid" :label="t('Record')" :disabled="!form.customer.trim() || !form.description.trim()" /></div>
   </form>
   <section v-if="v" data-help="complaints-list" class="wq-panel p-5">
-    <div class="mb-3 flex items-center gap-3"><select v-model="status" class="wq-select w-40"><option value="open">{{ t('status::Open') }}</option><option value="closed">{{ t('Closed') }}</option><option value="cancelled">{{ t('Cancelled') }}</option><option value="all">{{ t('All') }}</option></select></div>
+    <div class="mb-3 flex items-center gap-3"><select v-model="status" class="wq-select w-40"><option value="open">{{ t('status::Open') }}</option><option value="closed">{{ t('Closed') }}</option><option value="reportable">{{ t('Must be reported') }}</option><option value="cancelled">{{ t('Cancelled') }}</option><option value="all">{{ t('All') }}</option></select></div>
     <p v-if="!v.complaints.length" class="wq-muted">{{ t('None.') }}</p>
-    <table v-else class="wq-table text-sm"><thead><tr><th>{{ t('Number') }}</th><th>{{ t('Received') }}</th><th>{{ t('Customer') }}</th><th>{{ t('Product') }}</th><th>{{ t('Hurt') }}</th><th>{{ t('Status') }}</th><th>{{ t('Reporting') }}</th><th>{{ t('Owner') }}</th></tr></thead>
+    <table v-else class="wq-table text-sm"><thead><tr><th>{{ t('Number') }}</th><th>{{ t('Received') }}</th><th>{{ t('Customer') }}</th><th>{{ t('Product') }}</th><th>{{ t('Hurt') }}</th><th>{{ t('Status') }}</th><th v-if="v.settings.risk">{{ t('Risk') }}</th><th>{{ t('Reporting') }}</th><th>{{ t('Owner') }}</th></tr></thead>
       <tbody><tr v-for="c in v.complaints" :key="c.id">
         <td><RouterLink :to="`/quality/complaints/${c.id}`" class="font-medium text-ink-gray-9 hover:underline">{{ c.name }}</RouterLink></td>
         <td>{{ c.received_on }}</td><td>{{ c.customer }}</td><td>{{ c.item_code }}</td>
         <td><Badge v-if="c.injury === 'yes'" theme="red" :label="t('yes')" /><template v-else>{{ t(c.injury) }}</template></td>
         <td><Badge :theme="ST[c.status]" :label="t(c.status)" /></td>
+        <td v-if="v.settings.risk">{{ c.risk_level }}</td>
         <td><template v-if="c.reportable === true">{{ c.reported_on ? t('reportable, reported {date}', { date: c.reported_on }) : t('reportable, due {date}', { date: c.deadline_on || '–' }) }}</template>
           <template v-else-if="c.reportable === false">{{ t('not reportable') }}</template>
           <Badge v-if="c.report_late" theme="red" :label="t('report late')" /> <Badge v-if="c.exception" theme="amber" :label="t('exception')" /></td>
         <td>{{ c.owner }}</td></tr></tbody></table>
   </section>
+  <ComplaintSettings v-if="v?.can_configure" :value="v.settings" @saved="load" />
 </template>

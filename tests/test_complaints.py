@@ -185,3 +185,110 @@ def test_complaints_api(db_url):
     assert c.post(f"/api/complaints/{cid}/explode").status_code == 404
     assert c.get("/api/complaints?status=all").json()["complaints"][0]["name"] == "CMP-00001"
     c.__exit__(None, None, None)
+
+
+# ---------------------------------------------------------------- the company's risk table and recipients (ADR-0067)
+
+TABLE = {"severity": [{"name": "Slight"}, {"name": "Grave"}], "likelihood": [{"name": "Rare"}, {"name": "Often"}],
+         "levels": [{"name": "Green", "rule": "none"}, {"name": "Yellow", "rule": "reason"},
+                    {"name": "Red", "rule": "capa"}], "cells": [[1, 2], [2, 3]]}
+
+
+def test_risk_table_rules():
+    assert CR.check_risk(TABLE) == []
+    assert "every cell" in CR.check_risk({**TABLE, "cells": [[1, 2], [2, None]]})[0]
+    assert "every cell" in CR.check_risk({**TABLE, "cells": [[1, 2], [2, 4]]})[0]
+    assert "each with a name" in CR.check_risk({**TABLE, "severity": [{"name": "Slight"}]})[0]
+    assert "twice" in CR.check_risk({**TABLE, "likelihood": [{"name": "Rare"}, {"name": "rare "}]})[0]
+    assert CR.risk(TABLE, 2, 2) == {"level": "Red", "rule": "capa"} and CR.risk(TABLE, 1, 1)["rule"] == "none"
+    assert CR.risk(TABLE, 2, None) is None and CR.risk(TABLE, 3, 1) is None and CR.risk(None, 1, 1) is None
+
+
+def ready(world, severity=None, likelihood=None, **kw):
+    c = received(world, injury="no", owner=JORDAN, **kw)
+    C.start(world, LEE, c["id"])
+    return C.update(world, u(world, JORDAN), c["id"], {"investigation": "Speaker failed", "response": "Replaced",
+                                                       "risk_severity": severity, "risk_likelihood": likelihood},
+                    today=T)
+
+
+def test_risk_decides_what_a_complaint_needs(world):
+    C.set_settings(world, SAM, TABLE, False, [])
+    with pytest.raises(C.ComplaintError, match="no field"):
+        C.update(world, u(world, JORDAN), received(world)["id"], {"risk_level": "Green"}, today=T)   # looked up only
+    c = ready(world)
+    with pytest.raises(C.ComplaintError, match="choose the severity"):
+        C.assess(world, u(world, SAM), c["id"], PW, answers=NO, reportable=False, reason="No harm")
+    c = C.update(world, u(world, JORDAN), c["id"], {"risk_severity": 2, "risk_likelihood": 2}, today=T)
+    assert (c["risk_level"], c["risk_rule"]) == ("Red", "capa")
+    C.assess(world, u(world, SAM), c["id"], PW, answers=NO, reportable=False, reason="No harm")
+    # a later change of the table leaves this complaint as it was decided
+    C.set_settings(world, SAM, {**TABLE, "cells": [[1, 1], [1, 1]]}, False, [])
+    C.update(world, u(world, JORDAN), c["id"], {"no_capa_reason": "Not needed"}, today=T)
+    with pytest.raises(C.ComplaintError, match=r"a corrective action \(the risk is Red\)"):
+        C.close(world, u(world, SAM), c["id"], PW)
+    with pytest.raises(psycopg.errors.RaiseException, match="fixed"):
+        world.execute("update complaints set risk_rule = 'none' where id = %s", (c["id"],))
+    cp = C.open_capa(world, JORDAN, c["id"])
+    world.execute("update capas set status = 'cancelled', cancel_reason = 'x' where id = %s", (cp["id"],))
+    assert C.view(world, c["id"], T)["to_close"] == ["a corrective action (the risk is Red)"]
+    # the middle level: a corrective action or the reason for none
+    C.set_settings(world, SAM, TABLE, False, [])
+    c = ready(world, 1, 2)
+    C.assess(world, u(world, SAM), c["id"], PW, answers=NO, reportable=False, reason="No harm")
+    with pytest.raises(C.ComplaintError, match="or the reason for none"):
+        C.close(world, u(world, SAM), c["id"], PW)
+    C.update(world, u(world, JORDAN), c["id"], {"no_capa_reason": "One case in 900, watched in the trend"}, today=T)
+    assert C.close(world, u(world, SAM), c["id"], PW)["status"] == "closed"
+
+
+def test_not_a_medical_device_and_two_recipients(world):
+    C.set_settings(world, SAM, None, True, ["Regulator", "Manufacturer"])
+    c = ready(world)
+    with pytest.raises(C.ComplaintError, match="legally a medical device"):
+        C.assess(world, u(world, SAM), c["id"], PW, answers=NO, reportable=False, reason="x")
+    with pytest.raises(C.ComplaintError, match="not reported as one"):
+        C.assess(world, u(world, SAM), c["id"], PW, answers={"q_device": "no"}, reportable=True, reason="x")
+    a = C.assess(world, u(world, SAM), c["id"], PW, answers={"q_device": "no", "q_harm": "yes"}, reportable=False,
+                 reason="A storage rack")
+    assert (a["q_device"], a["q_harm"], a["exception"], a["deadline_on"]) == ("no", None, False, None)
+    assert C.close(world, u(world, SAM), c["id"], PW)["status"] == "closed"
+    c = ready(world)
+    yes = {**NO, "q_device": "yes", "q_harm": "yes"}
+    with pytest.raises(C.ComplaintError, match="choose who it is reported to"):
+        C.assess(world, u(world, SAM), c["id"], PW, answers=yes, reportable=True, reason="Harm", report_to=["Press"])
+    C.assess(world, u(world, SAM), c["id"], PW, answers=yes, reportable=True, reason="Harm",
+             report_to=["Manufacturer", "Regulator"])
+    j = u(world, JORDAN)
+    with pytest.raises(C.ComplaintError, match="under each recipient"):
+        C.update(world, j, c["id"], {"report_ref": "R-1"}, today=T)
+    with pytest.raises(C.ComplaintError, match="not reported to Press"):
+        C.update(world, j, c["id"], {"reports": {"Press": {"ref": "x"}}}, today=T)
+    with pytest.raises(C.ComplaintError, match="after today"):
+        C.update(world, j, c["id"], {"reports": {"Regulator": {"ref": "x", "on": str(T + dt.timedelta(1))}}}, today=T)
+    one = C.update(world, j, c["id"], {"reports": {"Regulator": {"ref": "R-1", "on": str(T)}}}, today=T)
+    assert one["reported_on"] is None                   # one of two is not reported yet
+    late = C.view(world, c["id"], one["deadline_on"] + dt.timedelta(1))
+    assert late["report_late"] is True and late["to_close"] == [
+        "the report to Manufacturer: its reference and the day it was made"]
+    both = C.update(world, j, c["id"], {"reports": {"Manufacturer": {"ref": "M-7",
+                                                                     "on": str(T - dt.timedelta(1))}}}, today=T)
+    assert (both["report_ref"], both["reported_on"]) == ("Regulator: R-1; Manufacturer: M-7", T)
+    assert [x["id"] for x in C.listing(world, "reportable", T)] == [c["id"]]
+    assert C.close(world, u(world, SAM), c["id"], PW)["status"] == "closed"
+
+
+def test_complaint_settings_api(db_url):
+    with TestClient(create_app({}, lambda: (DEMO, "ok"), db_url=db_url)) as c, DB.connect(db_url) as conn:
+        Acc.sync(conn, DEMO)
+        for e in (LEE, JORDAN):
+            Acc.set_password(conn, e, PW)
+        c.post("/api/login", json={"email": LEE, "password": PW})
+        assert c.put("/api/complaint-settings", json={"risk": None}).status_code == 403
+        c.post("/api/login", json={"email": JORDAN, "password": PW})
+        assert c.put("/api/complaint-settings", json={"risk": {**TABLE, "cells": []}}).status_code == 409
+        assert c.put("/api/complaint-settings", json={"risk": TABLE, "ask_device": True,
+                                                      "recipients": ["A", "a "]}).status_code == 409
+        r = c.put("/api/complaint-settings", json={"risk": TABLE, "ask_device": True, "recipients": ["Regulator", ""]})
+        assert r.json()["recipients"] == ["Regulator"] and r.json()["risk"]["levels"][2]["rule"] == "capa"
+        assert c.get("/api/complaints").json()["settings"]["ask_device"] is True
