@@ -11,6 +11,7 @@ Plain code: no AI, no network (tests/test_isolation.py)."""
 from __future__ import annotations
 
 from wqops import i18n as I18N
+from wqops.hub.quality import samples as SMP
 from wqops.hub.quality import trace as TRC
 from wqops.hub.quality import trace_rules as TR
 from wqops.hub.system import registers as RG
@@ -22,7 +23,8 @@ MAX_LOTS = 200
 
 
 def _book(conn, name: str) -> list[dict]:
-    return [{**e["values"], "id": e["id"]} for e in RG.entries(conn, name, with_void=False)]
+    rows = [{**e["values"], "id": e["id"]} for e in RG.entries(conn, name, with_void=False)]
+    return rows + SMP.for_lots(conn) if name == "retained_samples" else rows      # the old book and the records
 
 
 def _s(v) -> str:

@@ -137,7 +137,7 @@ function pickSwitch(x) { sw.value[key(x)] = { to: x.suggestion?.to || '', reason
         <select v-model="status" class="wq-select w-44"><option value="open">{{ t('status::Open') }}</option><option value="done">{{ t('Released or rejected') }}</option>
           <option value="void">{{ t('Void') }}</option><option value="all">{{ t('All') }}</option></select>
         <span class="ms-auto flex gap-4 text-sm"><a href="/api/quality-logs/inspection-log.xlsx" class="wq-link">{{ t('Inspection log (Excel)') }}</a>
-          <RouterLink to="/system/registers/past_inspections" class="wq-link">{{ t('Before this system') }}</RouterLink><RouterLink to="/system/registers/retained_samples" class="wq-link">{{ t('Retained samples') }}</RouterLink><RouterLink to="/system/registers/scrap" class="wq-link">{{ t('Scrapped pieces') }}</RouterLink></span></div>
+          <RouterLink to="/system/registers/past_inspections" class="wq-link">{{ t('Before this system') }}</RouterLink><RouterLink to="/quality/samples" class="wq-link">{{ t('Retained samples') }}</RouterLink><RouterLink to="/system/registers/scrap" class="wq-link">{{ t('Scrapped pieces') }}</RouterLink></span></div>
       <p v-if="!h.inspections.length" class="wq-muted">{{ t('None.') }}</p>
       <div v-else class="overflow-x-auto"><table class="wq-table text-sm">
         <thead><tr><th>{{ t('Number') }}</th><th>{{ t('Item') }}</th><th>{{ t('Supplier') }}</th><th>{{ t('Lot') }}</th><th>{{ t('Level') }}</th><th>n / Ac / Re</th><th>{{ t('Status') }}</th><th>{{ t('Started') }}</th></tr></thead>

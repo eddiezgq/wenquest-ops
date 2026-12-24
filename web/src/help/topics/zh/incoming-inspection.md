@@ -93,6 +93,10 @@ blocks:
     test: tests/test_iqc_spec.py::test_what_the_words_do_not_hold_is_left_open
   - text: 旧台账照原样带入；台账只指出哪里看着不对，不改数。
     test: tests/test_quality_logs.py::test_the_old_log_comes_in_as_it_is
+  - text: 没到保留期、保留到哪天不知道，或这一批还有未关闭的投诉或不合格品报告时，留样不能丢弃。
+    test: tests/test_samples.py::test_disposal_waits_for_its_time_and_for_open_matters
+  - text: 取出留样要由申请人以外的人用密码批准。
+    test: tests/test_samples.py::test_taking_pieces_out
 questions:
   - q: 样本量、Ac 和 Re 从哪里来？
     a: 来自公司的抽样表，依据检验计划的 AQL、批量和该供应商的检验等级确定。WenQuest Ops 不提供这些数值。
@@ -132,3 +136,7 @@ questions:
 - **台账。** 检验台账和不合格台账在下载时由记录生成，有一列写明这一行哪里看着不对。旧的 Excel 从“文件”带进来：打开文件，
   按“登记册：本系统之前的来料检验”“留样”或“报废”导入。各行照原样带入；没有货号或数量的行会列出来，不带入。
   在检验单上可以直接登记留样和报废，货号、批号已填好。
+
+- **留样。** 在检验单上选择 *登记留样*，或从 *来料检验* 上方进入 *留样*，登记留了几件、放在哪里。质量人员填写企业自己的
+  保留年数和每种产品应留件数，保留到哪天由这些和有效期算出。要使用或丢弃时，在留样页面上申请；质量人员用密码批准，
+  之后写明看到什么、放回几件。保留期已满和该检查的留样会列出来，台账是一个 Excel 文件。

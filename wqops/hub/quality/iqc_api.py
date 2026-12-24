@@ -22,6 +22,7 @@ from wqops.hub.quality import iqc as I
 from wqops.hub.quality import iqc_spec as SP
 from wqops.hub.quality import logs as LOG
 from wqops.hub.quality import records as Q
+from wqops.hub.quality import samples as SMP
 from wqops.hub.quality import sampling as S
 from wqops.i18n import say
 
@@ -80,7 +81,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model=None) -> None:  # noq
         """The inspection log and the nonconformance log, made from the records (ADR-0061)."""
         need(u, "quality:view")
         make = {"inspection-log": LOG.inspection_book, "nonconformance-log": LOG.ncr_book,
-                "corrective-action-log": CPL.book}.get(what)
+                "corrective-action-log": CPL.book, "retained-samples": SMP.book}.get(what)
         if make is None:
             raise HTTPException(404, say("not found"))
         mine, today = (company()[0] or {}).get("company") or {}, OA.today(company()[0])

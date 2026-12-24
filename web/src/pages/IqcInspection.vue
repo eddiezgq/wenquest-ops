@@ -125,8 +125,8 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
         <div v-if="v.mfg_date || v.exp_date"><dt class="inline text-ink-gray-5">{{ t('Made, expires') + ' ' }}</dt><dd class="inline">{{ v.mfg_date || '–' }}, {{ v.exp_date || '–' }}</dd></div>
         <div v-if="v.defectives !== null && !v.layered"><dt class="inline text-ink-gray-5">{{ t('Failing units') + ' ' }}</dt><dd class="inline">{{ t('{d} of {n}', { d: v.defectives, n: v.n }) }}</dd></div>
       </dl>
-      <p v-if="v.status !== 'void' && v.can_edit" class="mt-2 flex gap-4 text-sm"><RouterLink v-for="[k, l] in [['retained_samples', 'Record retained samples'], ['scrap', 'Record scrapped pieces']]" :key="k" class="wq-link"
-        :to="{ path: `/system/registers/${k}`, query: { item: v.item_code, lot: v.lot_no, po: v.po_no, supplier: v.supplier, ncr: v.ncr?.name } }">{{ t(l) }}</RouterLink></p>
+      <p v-if="v.status !== 'void' && v.can_edit" class="mt-2 flex gap-4 text-sm"><RouterLink :to="{ path: '/quality/samples', query: { inspection: v.id, item: v.item_code, lot: v.lot_no } }" class="wq-link">{{ t('Record retained samples') }}</RouterLink>
+        <RouterLink class="wq-link" :to="{ path: '/system/registers/scrap', query: { item: v.item_code, lot: v.lot_no, po: v.po_no, supplier: v.supplier, ncr: v.ncr?.name } }">{{ t('Record scrapped pieces') }}</RouterLink></p>
       <a v-if="open && v.can_edit && !lot" href="#" class="wq-link mt-2 inline-block text-sm" @click.prevent="editLot">{{ t('Change the lot number, purchase order or dates') }}</a>
       <form v-if="lot && open" class="mt-3 flex flex-wrap items-end gap-2" @submit.prevent="saveLot">
         <label class="wq-field">{{ t('Lot number') }}<input v-model="lot.lot_no" class="wq-input w-40"></label>
