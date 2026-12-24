@@ -152,8 +152,9 @@ every night at 02:30 (`/etc/cron.d/wenquest-ops-backup-<project>` when run as ro
 `backups/backup.log`). Backups older than 14 days are deleted, the newest is always kept: change the days with
 `install.sh --keep-days N` (or `WQO_KEEP_DAYS` in `.env`); `WQO_KEEP` still limits the number of files.
 
-Set `WQO_BACKUP_COPY_TO=/mnt/offsite` to copy each backup to a second location. A backup contains passwords:
-store it like one.
+Put `WQO_BACKUP_COPY_TO=/mnt/offsite` in `.env` to copy each backup, and the document files, to a second location (a
+mounted share or bucket). The backup says so and fails when that place is missing, and `status.sh` fails when it holds
+none from the last two days. Nothing is deleted there. A backup contains passwords: store it like one.
 
 ### Restore
 
@@ -161,6 +162,21 @@ store it like one.
 latest` the newest of all, or give the file. It asks for confirmation (or pass `--yes`), then restores the
 WenQuest Ops database, the document library files and ERPNext. The configuration inside the backup is unpacked into
 `backups/restore-<time>/` for comparison and is not copied over the current `.env`.
+
+### Move to another server
+
+For example from the WenQuest server to the company's own. Checked in CI on a clean machine with a new address.
+
+1. New server: install as in chapter 2, with the same modules, the same `company.yaml` and the new address. The new
+   version must be the same as the old one or newer.
+2. Old server: tell people to stop, then `./backup.sh`. Take the new `backups/wqo-<time>.tar.gz` **and** the whole
+   folder `backups/files` (the archive only lists the document files; each file is kept once in that folder).
+3. Put both into `backups/` on the new server, keeping the names, and run `./restore.sh backups/wqo-<time>.tar.gz`.
+4. People sign in at the new address with their old passwords; the password typed at the new installation no longer
+   counts. Compare the number of documents and open a few.
+5. What is in `.env` does not come along: the AI key, Microsoft or Google sign-in, outgoing mail. Set it again.
+   Programs that send files or readings need the new address; their tokens stay valid.
+6. Only then stop the old installation. Keep its last backup until the new server has made its own.
 
 ### Upgrade
 

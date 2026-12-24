@@ -441,10 +441,39 @@ jobs:
           WQO_NO_PULL=1 "$WQO_DIR/upgrade.sh" wenquest-ops-hub:ci
           healthy
           ls -l "$WQO_DIR"/backups/
+      - name: Move to another server - a new installation, another address, last night's backup (docs/ops, "Move to another server")
+        if: matrix.modules == 'quality'
+        run: |
+          exec > >(tee "$RUNNER_TEMP/move.log") 2>&1
+          set -x -o pipefail
+          t() { echo "TIME $1 $(( $(date +%s) - T0 )) s"; T0=$(date +%s); }; T0=$(date +%s)
+          O=(--resolve ops.localtest.me:443:127.0.0.1) N=(--resolve qms.localtest.me:443:127.0.0.1)
+          login() { curl -fsk "$@" -H 'content-type: application/json' -d '{"email":"dana@demo.example","password":"Ci-owner-pass-2026"}'; }
+          login "${O[@]}" -c jar https://ops.localtest.me/api/login > /dev/null
+          printf 'QP-MOVE rev A\nThis file has to arrive on the other server.\n' > moved.txt
+          curl -fsk "${O[@]}" -b jar -F more=1 -F "files=@moved.txt" https://ops.localtest.me/api/docs/imports > /dev/null
+          id=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select id from documents where original_name = 'moved.txt'")
+          before=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select (select count(*) from documents), (select count(*) from ncr_records), (select count(*) from signatures)")
+          M="$RUNNER_TEMP/moved"; mkdir -p "$M"                    # the second place, and what is carried to the new server
+          echo "WQO_BACKUP_COPY_TO=$M" >> "$WQO_DIR/.env"
+          b=$(env -i PATH="$PATH" HOME="$HOME" "$WQO_DIR/backup.sh" | tail -n 1); t backup       # as cron starts it
+          "$WQO_DIR/status.sh" | grep -F "Copy of the backup in $M: ok"
+          (cd "$WQO_DIR" && docker compose -p wqo down -v --remove-orphans)          # the old server is gone
+          NEW="$RUNNER_TEMP/wqo-new"; mkdir -p "$NEW" && cp -R deploy/. "$NEW/"; T0=$(date +%s)
+          WQO_HUB_IMAGE=wenquest-ops-hub:ci WQO_MIN_DISK_GB=8 WQO_OWNER_PASSWORD=Another-pass-2026 "$NEW/install.sh" \
+            --modules quality --company companies/demo-harbor-lane.yaml --domain qms.localtest.me --tls-internal --no-pull; t install
+          mkdir -p "$NEW/backups/files" && cp "$M"/wqo-*.tar.gz "$NEW/backups/" && cp -R "$M/files/." "$NEW/backups/files/"
+          "$NEW/restore.sh" "backups/$(basename "$b")" --yes
+          for _ in $(seq 1 30); do curl -fsk "${N[@]}" https://qms.localtest.me/api/health && break; sleep 5; done; t restore
+          rm -f jar; login "${N[@]}" -c jar https://qms.localtest.me/api/login > /dev/null      # the old password: people came along
+          after=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select (select count(*) from documents), (select count(*) from ncr_records), (select count(*) from signatures)")
+          echo "before $before after $after"; [ "$before" = "$after" ]
+          curl -fsk "${N[@]}" -b jar "https://qms.localtest.me/api/docs/$id/file" | cmp - moved.txt
+          "$NEW/backup.sh" | tail -n 1; "$NEW/status.sh"
       - name: Show the end of the logs as one annotation on failure
         if: failure()
         run: |
-          for f in "$RUNNER_TEMP/install.log" "$RUNNER_TEMP/check.log" "$RUNNER_TEMP/smoke.log" "$RUNNER_TEMP/upgrade.log"; do
+          for f in "$RUNNER_TEMP/install.log" "$RUNNER_TEMP/check.log" "$RUNNER_TEMP/smoke.log" "$RUNNER_TEMP/upgrade.log" "$RUNNER_TEMP/move.log"; do
             [ -f "$f" ] && echo "::error title=$(basename "$f")::$(tail -n 40 "$f" | tr -d '\r' | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           docker compose -p wqo --env-file "$WQO_DIR/.env" -f "$WQO_DIR/docker-compose.yml" logs --tail 60 hub || true

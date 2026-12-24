@@ -57,6 +57,25 @@ def test_backups_older_than_the_kept_days_go(tmp_path):
     assert "pg_dump" in log and "erp-backend" not in log                 # quality alone: no ERPNext part
 
 
+def test_the_nightly_backup_is_copied_to_the_second_place(tmp_path):
+    """The place is in .env: cron starts the script without any other settings."""
+    away = tmp_path / "away"
+    inst, e = _install(tmp_path, f"WQO_INSTALL=quality\nWQO_DOMAIN=x\nWQO_BACKUP_COPY_TO={away}\n")
+
+    def run(script: str):
+        return subprocess.run(["bash", str(inst / script)], env=e, capture_output=True, text=True, check=False)
+    r = run("backup.sh")
+    assert r.returncode != 0 and "not copied" in r.stderr                # not mounted: said, never silent
+    assert len(list((inst / "backups").glob("wqo-*.tar.gz"))) == 1       # the backup itself is there
+    away.mkdir()
+    assert "FAILED (none from the last two days)" in run("status.sh").stdout
+    (inst / "backups" / "files" / "ab").mkdir(parents=True, exist_ok=True)
+    r = run("backup.sh")
+    assert r.returncode == 0 and f"Copied to {away}" in r.stdout
+    assert len(list(away.glob("wqo-*.tar.gz"))) == 1 and (away / "files").is_dir()
+    assert f"Copy of the backup in {away}: ok" in run("status.sh").stdout
+
+
 def test_restore_picks_the_newest_backup_of_a_day(tmp_path):
     inst, e = _install(tmp_path, "WQO_INSTALL=quality\n")
     b = inst / "backups"
