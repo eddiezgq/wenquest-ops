@@ -116,7 +116,8 @@ def test_lots_inspected_here_are_read_without_an_erp(world):
     world.execute("insert into iqc_plans (id, item_code, version, status, aql, characteristics, created_by) values "
                   "(9, 'T-1', 1, 'draft', 1, '[]', %s)", (JORDAN,))
     world.execute("insert into iqc_inspections (name, plan_id, item_code, lot_qty, level, n, ac, re, unverified, "
-                  "layered, status, result, defectives, signed_by, signed_at, decided_by, decided_at, created_by) values ('IQC-1', 9, "
+                  "layered, status, result, defectives, signed_by, signed_at, "
+                  "decided_by, decided_at, created_by) values ('IQC-1', 9, "
                   "'T-1', 10, 'normal', 2, 0, 1, false, true, 'rejected', 'reject', 1, "
                   "%(e)s, %(t)s, %(o)s, %(t)s, %(e)s)",
                   {"e": SAM, "o": JORDAN, "t": f"{AS_OF} 15:00+00"})
