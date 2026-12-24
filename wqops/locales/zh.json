@@ -4574,5 +4574,10 @@
  "Quality, still open: {ncrs} nonconformance reports, {capas} corrective actions, {complaints} complaints, {recalls} recalls; {overdue} overdue.": "质量未关闭：不合格报告 {ncrs} 份，纠正措施 {capas} 项，投诉 {complaints} 件，召回 {recalls} 起；逾期 {overdue} 项。",
  "say which words to look for": "请说明要查找哪些词",
  "these records have no item; look for words instead": "这类记录没有物料号，请按词查找",
- "these records have no lot number; use lot_story": "这类记录没有批号，请用 lot_story"
+ "these records have no lot number; use lot_story": "这类记录没有批号，请用 lot_story",
+ "tick what is proposed": "请勾选列出的建议",
+ "the proposals changed meanwhile: load them again": "建议在此期间有变化，请重新载入",
+ "Evidence from the quality manual confirmed": "确认了质量手册给出的证据",
+ "{n} documents, {m} statements": "文件 {n} 份，适用声明 {m} 条",
+ "{n} of them were approved before this system; a signature here confirms that.": "其中 {n} 份在使用本系统之前已批准，并在这里签字确认。"
 }

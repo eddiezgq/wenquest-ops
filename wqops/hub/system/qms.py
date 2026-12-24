@@ -139,7 +139,7 @@ def applicability(conn, standard: str) -> dict[str, dict]:
 
 
 def declare(conn, user: dict, standard: str, control: str, applies: bool, reason: str, password: str,  # noqa: PLR0917
-            today: dt.date, tz: str = "UTC") -> dict:
+            today: dt.date, tz: str = "UTC", *, check: bool = True) -> dict:
     """Say, with a signature and a reason, whether a control point that may be excluded applies."""
     row = enabled(conn, standard)
     if row is None:
@@ -158,7 +158,8 @@ def declare(conn, user: dict, standard: str, control: str, applies: bool, reason
                            (standard, control, applies, reason.strip()[:1000], user["email"])).fetchone()
         Q._sign(conn, user, say("Applies") if applies else say("Does not apply"), "qms_applicability", out["id"],
                 f"{standard} {control}")
-    evaluate(conn, standard, today, "changed", user["email"], tz=tz)
+    if check:
+        evaluate(conn, standard, today, "changed", user["email"], tz=tz)
     return out
 
 
@@ -208,7 +209,7 @@ def evidence(conn, standard: str) -> dict[str, list[dict]]:
 
 
 def link(conn, email: str, standard: str, control: str, document_id: int, linked: bool, today: dt.date,  # noqa: PLR0917
-         note: str = "", tz: str = "UTC") -> dict:
+         note: str = "", tz: str = "UTC", *, check: bool = True) -> dict:
     row = enabled(conn, standard)
     if row is None:
         raise QmsError(say("adopt the standard first"))
@@ -228,7 +229,8 @@ def link(conn, email: str, standard: str, control: str, document_id: int, linked
         out = conn.execute("insert into qms_evidence (standard, control, document_id, linked, email, note) values "
                            "(%s, %s, %s, %s, %s, %s) returning *",
                            (standard, control, document_id, linked, email, note.strip()[:1000])).fetchone()
-    evaluate(conn, standard, today, "changed", email, tz=tz)
+    if check:
+        evaluate(conn, standard, today, "changed", email, tz=tz)
     return out
 
 
@@ -267,6 +269,13 @@ def facts(conn, pack: dict, standard: str, today: dt.date, tz: str = "UTC",  # n
         d = M._d(p.get("report_date"))
         if M._submitted(p) and p.get("inspection_type") == "Incoming" and d and since <= d <= today:
             lots.append({"key": q["key"], "item_code": p.get("item_code"), "rejected": p.get("status") == "Rejected"})
+    own_ncr = set()                      # decided here and not sent to ERPNext, where it would be read a second time
+    for q in conn.execute("select id, name, item_code, status, ncr_id, decided_at from iqc_inspections where draft_id "
+                          "is null and status in ('released', 'rejected') order by id").fetchall():
+        if since <= day(q["decided_at"]) <= today:
+            lots.append({"key": q["name"], "id": q["id"], "item_code": q["item_code"],
+                         "rejected": q["status"] == "rejected"})
+            own_ncr |= {q["name"]} if q["ncr_id"] in {n["id"] for n in ncrs if n["status"] != "cancelled"} else set()
     sup_of = {r["src_key"]: r["dst_key"] for r in conn.execute(
         "select src_key, dst_key from ont_links where src_type = 'PurchaseReceipt' and type = 'supplier'")}
     names = {o["key"]: o["props"].get("supplier_name") or o["key"] for o in M._objs(conn, "Supplier")}
@@ -290,6 +299,8 @@ def facts(conn, pack: dict, standard: str, today: dt.date, tz: str = "UTC",  # n
         "supplier_items_used": {k: sorted(v) for k, v in used_items.items()},
         "documents": [dict(d, name=LIB.name_of(d)) for d in state["docs"]], "document_issues": state["issues"],
         "document_approvals": {k[1] for k in sig if k[0] == "document"},
+        "document_adoptions": {d["id"] for d in conn.execute(          # signed (ADR-0046)
+            "select id from documents where adoption is not null")},
         "ncrs": ncrs, "capas": capas, "ncr_capas": linked,
         "capa_actions": [dict(a, done_on=day(a["done_at"])) for a in conn.execute(
             "select capa_id, text, due, done, done_at from capa_actions order by id")],
@@ -300,7 +311,7 @@ def facts(conn, pack: dict, standard: str, today: dt.date, tz: str = "UTC",  # n
         "doc_training": CTL.training_facts(conn),
         "asl": [{"id": r["id"], "supplier": r["supplier"], "item_code": r["item_code"], "status": r["status"],
                  "review_due": r["review_due"]} for r in conn.execute("select * from asl_entries order by id")],
-        "ncr_inspections": {n["inspection"] for n in ncrs if n["inspection"] and n["status"] != "cancelled"},
+        "ncr_inspections": own_ncr | {n["inspection"] for n in ncrs if n["inspection"] and n["status"] != "cancelled"},
         "applicability": applicability(conn, standard),
         "excludable": {c: x.get("short", c) for c, x in controls(pack).items() if x.get("may_exclude")},
         "evidence": evidence(conn, standard),

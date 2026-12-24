@@ -19,6 +19,7 @@ from wqops.hub.quality import records as Q
 from wqops.hub.quality import workflow_admin as WA
 from wqops.hub.quality import workflow_proposals as WP
 from wqops.hub.system import draft_ai as DAI
+from wqops.hub.system import from_manual as FM
 from wqops.hub.system import gaps as G
 from wqops.hub.system import qms as QMS
 from wqops.hub.system import registers as RG
@@ -122,6 +123,22 @@ def mount(app: FastAPI, conn_dep, user_dep, company, model=None,  # noqa: PLR091
             raise HTTPException(400, say("document_id is a document number and linked is true or false"))
         run(lambda: QMS.link(c, u["email"], standard, control, doc, d.get("linked", True), today(),
                              str(d.get("note") or ""), tz()))
+        return page(c, u, standard)
+
+    @app.get("/api/qms/{standard}/from-manual")
+    def from_manual(standard: str, u=Depends(user_dep), c=Depends(conn_dep)):
+        """What the quality manual in force says about each requirement still without evidence (ADR-0066)."""
+        need(u, "qms:configure")
+        need(u, "documents:view")
+        return run(lambda: FM.suggest(c, u, standard))
+
+    @app.post("/api/qms/{standard}/from-manual")
+    async def confirm_from_manual(standard: str, request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        need(u, "qms:configure")
+        need(u, "documents:view")
+        d = await body(request)
+        run(lambda: FM.accept(c, u, standard, d.get("links"), d.get("applies"), str(d.get("password") or ""),
+                              today=today(), tz=tz()))
         return page(c, u, standard)
 
     # ---------------------------------------------------------------- registers (16b)

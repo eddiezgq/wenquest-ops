@@ -109,7 +109,7 @@ def documents_approved(facts: dict, settings: dict) -> dict:
     effective = [d for d in docs if d["status"] == "effective"]
     waiting = [d for d in docs if d["status"] != "effective"]
     unsigned = [ref("document", d, say("in effect without a recorded approval")) for d in effective
-                if d["id"] not in facts["document_approvals"]]
+                if d["id"] not in facts["document_approvals"] and d["id"] not in facts.get("document_adoptions", ())]
     if unsigned:
         n = len(unsigned)
         return result(NOT_MET, _pick(n, say("{n} document in effect without a recorded approval.", n=n),
@@ -122,6 +122,10 @@ def documents_approved(facts: dict, settings: dict) -> dict:
     w = len(waiting)
     note = _sp() + _pick(w, say("{n} other not approved yet, so not in use.", n=w),
                          say("{n} others not approved yet, so not in use.", n=w)) if waiting else ""
+    before = len({d["id"] for d in effective} & set(facts.get("document_adoptions", ())) - facts["document_approvals"])
+    if before:
+        note = _sp() + say("{n} of them were approved before this system; a signature here confirms that.",
+                           n=before) + note
     n = len(effective)
     return result(MET, _pick(n, say("{n} document in effect, each approved with a signature.", n=n),
                              say("{n} documents in effect, each approved with a signature.", n=n)) + note,
@@ -265,7 +269,7 @@ def rejected_lots_have_ncr(facts: dict, settings: dict) -> dict:
     if not lots:
         return result(UNKNOWN, say("No incoming inspections in the last {days} days.", days=settings["window_days"]))
     rejected = [q for q in lots if q["rejected"]]
-    missing = [{"kind": "inspection", "id": q["key"], "label": q["key"],
+    missing = [{"kind": "iqc" if q.get("id") else "inspection", "id": q.get("id") or q["key"], "label": q["key"],
                 "why": say("rejected {item} without a nonconformance report", item=q["item_code"])
                 if q.get("item_code") else say("rejected without a nonconformance report")}
                for q in rejected if q["key"] not in facts["ncr_inspections"]]
