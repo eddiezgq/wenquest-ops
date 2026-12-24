@@ -542,10 +542,18 @@ def submit_capa(conn, capa_id: int, email: str) -> dict:
         return _move(conn, c, W.target(cfg, "submit"), email)
 
 
+def _gate(conn, c: dict, step: str) -> None:
+    """The approvals a company asks for before a corrective action moves on (ADR-0068)."""
+    from wqops.hub.quality import capa_plan  # noqa: PLC0415 - it builds on this module
+
+    capa_plan.gate(conn, c, step)
+
+
 def plan_actions(conn, capa_id: int, email: str) -> dict:
     """Investigation -> implementation: needs containment, root cause and at least one action."""
     c = capa(conn, capa_id)
     cfg, _ = _step(conn, "capa", c, "plan", email, {"actions": bool(actions(conn, capa_id))})
+    _gate(conn, c, "plan")
     with conn.transaction():
         return _move(conn, c, W.target(cfg, "plan"), email)
 
@@ -600,6 +608,7 @@ def to_effectiveness(conn, capa_id: int, email: str) -> dict:
     open_ = [a["text"] for a in actions(conn, capa_id) if not a["done"]]
     cfg, _ = _step(conn, "capa", c, "to_effectiveness", email, {"actions_done": not open_},
                    {"actions_done": say("actions not done yet: {list}", list=join(open_, "; "))})
+    _gate(conn, c, "to_effectiveness")
     with conn.transaction():
         return _move(conn, c, W.target(cfg, "to_effectiveness"), email)
 
@@ -614,6 +623,7 @@ def effectiveness(conn, capa_id: int, user: dict, password: str, result: str, ev
         raise QualityError(say("give the evidence (data, period) for the effectiveness check"))
     step = "effective" if result == "effective" else "not_effective"
     cfg, _ = _step(conn, "capa", c, step, user["email"], {"evidence": evidence.strip()})
+    _gate(conn, c, "result")
     now = dt.datetime.now(dt.UTC)
     if result == "ineffective":
         with conn.transaction():

@@ -51,7 +51,7 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
     @app.get("/api/complaints")
     def listing(status: str = "open", u=Depends(user_dep), c=Depends(conn_dep)):
         need(u, "quality:view")
-        return {"complaints": C.listing(c, status, today()), "deadlines": C.deadlines(c),
+        return {"complaints": C.listing(c, status, today()), "deadlines": C.deadlines(c), "settings": C.settings(c),
                 "people": [r["email"] for r in c.execute("select email from users where active order by email")],
                 "can_edit": P.allows(u["roles"], "quality:edit"),
                 "can_configure": P.allows(u["roles"], "qms:configure")}
@@ -94,12 +94,21 @@ def mount(app: FastAPI, conn_dep, user_dep, company) -> None:  # noqa: PLR0915 -
                   "assess": lambda: C.assess(c, u, cid, str(d.get("password") or ""),
                                              answers=d.get("answers") if isinstance(d.get("answers"), dict) else {},
                                              reportable=d.get("reportable"), reason=str(d.get("reason") or ""),
-                                             deadline_id=dl),
+                                             deadline_id=dl, report_to=d.get("report_to")
+                                             if isinstance(d.get("report_to"), list) else None),
                   "close": lambda: C.close(c, u, cid, str(d.get("password") or ""))}[action]
         else:
             raise HTTPException(404, say("not found"))
         run(fn)
         return page(c, u, cid)
+
+    @app.put("/api/complaint-settings")
+    async def settings(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):
+        """The company's risk table, the question about medical devices, and who reports go to (ADR-0067)."""
+        need(u, "qms:configure")
+        d = await body(request)
+        return run(lambda: C.set_settings(c, u["email"], d.get("risk"), d.get("ask_device", False),
+                                          d.get("recipients") or []))
 
     @app.post("/api/complaint-deadlines")
     async def deadline(request: Request, u=Depends(user_dep), c=Depends(conn_dep)):

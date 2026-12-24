@@ -65,7 +65,13 @@ blocks:
     test: tests/test_complaints.py::test_from_receipt_to_close
   - text: A duplicate is cancelled only with a reason, and not investigating needs a reason approved by someone other than the owner.
     test: tests/test_complaints.py::test_exceptions_no_investigation_and_cancel
+  - text: With a risk table set, the decision waits for how bad and how likely it is. The level is looked up, never typed, and a complaint whose level requires a corrective action is not closed without one.
+    test: tests/test_complaints.py::test_risk_decides_what_a_complaint_needs
+  - text: A report to two recipients counts as made only when both have a reference and a date.
+    test: tests/test_complaints.py::test_not_a_medical_device_and_two_recipients
 questions:
+  - q: Where does the risk level come from?
+    a: From the company's own table, under *The company's rules for complaints* at the end of the list. Quality enters it. Without a table no risk is asked. A later change of the table leaves decided complaints as they were.
   - q: Does WenQuest Ops decide whether a complaint must be reported?
     a: No. It asks three questions and, when one is answered yes, shows that this usually means reporting and the deadline. A person decides and signs. A yes with a decision not to report is allowed with the reason and counted as an exception.
   - q: Where do the reporting deadlines come from?
@@ -90,3 +96,7 @@ Someone other than the owner closes the complaint with a password once everythin
 report if one was due, the reply to the customer); WenQuest Ops lists what is missing all at once. A nonconformance
 report or a corrective action can be opened from a complaint. A duplicate is cancelled with a reason; nothing is
 deleted. The ISO complaint checks read these complaints as well as the complaints register.
+
+Quality can enter the company's own rules at the end of the complaints list: a risk table that says when a corrective
+action is required, whether to ask first if the product is legally a medical device, and who reports go to (each with
+its own reference and date). Choose *Must be reported* above the list to see only those complaints, by product.

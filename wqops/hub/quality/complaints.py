@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import datetime as dt
 
+from psycopg.types.json import Jsonb
+
 from wqops import i18n as I18N
+from wqops.hub import accounts as A
 from wqops.hub.quality import complaint_rules as CR
 from wqops.hub.quality import records as Q
 from wqops.i18n import say
@@ -22,11 +25,11 @@ SOURCES = ("customer", "distributor", "field", "other")
 YNU = ("yes", "no", "unknown")
 EDITABLE = {"received_on", "aware_on", "source", "customer", "contact", "item_code", "lot_no", "quantity",
             "description", "injury", "malfunction", "owner", "root_cause", "investigation", "response", "report_ref",
-            "reported_on"}
+            "reported_on", "risk_severity", "risk_likelihood", "no_capa_reason", "reports"}
 REQUIRED = ("received_on", "aware_on", "customer", "description")
-TRACED = {"owner", "report_ref", "reported_on", "responded_on"}             # old and new values are logged
+TRACED = {"owner", "report_ref", "reported_on", "responded_on", "risk_level"}  # old and new values are logged
 BEFORE_ASSESSMENT = {"received_on", "aware_on", "description", "injury", "malfunction", "item_code", "root_cause",
-                     "investigation"}
+                     "investigation", "risk_severity", "risk_likelihood"}
 
 
 class ComplaintError(ValueError):
@@ -72,6 +75,57 @@ def get(conn, cid: int) -> dict:
     return row
 
 
+def settings(conn) -> dict:
+    """The company's risk table, whether to ask if the product is legally a medical device, and who reports go to."""
+    r = conn.execute("select risk, ask_device, recipients, set_by, set_at from complaint_settings").fetchone()
+    return {**r, "set_at": r["set_at"].isoformat()} if r else {"risk": None, "ask_device": False, "recipients": [],
+                                                              "set_by": None, "set_at": None}
+
+
+def set_settings(conn, email: str, risk, ask_device, recipients) -> dict:
+    if risk is not None:
+        errs = CR.check_risk(risk)
+        if errs:
+            raise ComplaintError(errs[0])
+        named = [{"name": str(x["name"]).strip()[:60], "text": str(x.get("text") or "").strip()[:600]}
+                 for x in risk["severity"]], [{"name": str(x["name"]).strip()[:60],
+                                               "text": str(x.get("text") or "").strip()[:600]}
+                                              for x in risk["likelihood"]]
+        risk = {"severity": named[0], "likelihood": named[1], "cells": risk["cells"],
+                "levels": [{"name": str(x["name"]).strip()[:60], "rule": x["rule"]} for x in risk["levels"]]}
+    if type(ask_device) is not bool:
+        raise ComplaintError(say("say whether to ask if the product is legally a medical device"))
+    if not isinstance(recipients, list) or len(recipients) > 6 or not all(isinstance(x, str) for x in recipients):
+        raise ComplaintError(say("reports go to at most 6 recipients, each with a name"))
+    names = [x.strip()[:80] for x in recipients if x.strip()]
+    if len({x.lower() for x in names}) != len(names):
+        raise ComplaintError(say("a recipient is there twice"))
+    with conn.transaction():
+        conn.execute("insert into complaint_settings (risk, ask_device, recipients, set_by) values (%s, %s, %s, %s) on "
+                     "conflict (only_one) do update set risk = excluded.risk, ask_device = excluded.ask_device, "
+                     "recipients = excluded.recipients, set_by = excluded.set_by, set_at = now()",
+                     (Jsonb(risk) if risk else None, ask_device, Jsonb(names), email))
+        A.event(conn, email, "complaint_settings_saved", f"{len(risk['levels']) if risk else 0} risk levels, "
+                                                         f"{len(names)} recipients")
+    return settings(conn)
+
+
+def _reports(v, c: dict, today: dt.date) -> dict:
+    """Each recipient's reference and day, as a person entered them; only those the report goes to."""
+    if not isinstance(v, dict) or not all(isinstance(x, dict) for x in v.values()):
+        raise ComplaintError(say("a report has a reference and a day for each recipient"))
+    if set(v) - set(c["report_to"]):
+        raise ComplaintError(say("this complaint is not reported to {who}",
+                                 who=sorted(set(v) - set(c["report_to"]))[0]))
+    out = {}
+    for who, x in v.items():
+        on = _day(x.get("on"), _field("reported_on"))
+        if on and on > today:
+            raise ComplaintError(say("{k} cannot be after today", k=_field("reported_on")))
+        out[who] = {"ref": str(x.get("ref") or "").strip()[:200], "on": on.isoformat() if on else None}
+    return out
+
+
 def _day(v, what: str) -> dt.date | None:
     if v in (None, ""):
         return None
@@ -109,6 +163,15 @@ def _clean(conn, data: dict, today: dt.date) -> dict:  # noqa: PLR0912 - one bra
                 if not q > 0:
                     raise ComplaintError(say("the quantity is above 0"))
                 out[k] = q
+        elif k in ("risk_severity", "risk_likelihood"):
+            if v in (None, ""):
+                out[k] = None
+            elif not str(v).isdigit() or not 1 <= int(v) <= 6:
+                raise ComplaintError(say("choose the severity and the likelihood from the company's table"))
+            else:
+                out[k] = int(v)
+        elif k == "reports":
+            out[k] = v                                  # checked in update(), against who the report goes to
         elif k == "owner":
             o = str(v or "").strip().lower() or None
             if o and not conn.execute("select 1 from users where email = %s and active", (o,)).fetchone():
@@ -120,7 +183,7 @@ def _clean(conn, data: dict, today: dt.date) -> dict:  # noqa: PLR0912 - one bra
 
 
 def create(conn, email: str, data: dict, *, today: dt.date) -> dict:
-    d = _clean(conn, data, today)
+    d = _clean(conn, {k: v for k, v in data.items() if k not in ("reports", "risk_severity", "risk_likelihood")}, today)
     for need, what in (("received_on", say("the day it was received")), ("customer", say("the customer")),
                        ("description", say("what happened"))):
         if not d.get(need):
@@ -140,6 +203,22 @@ def create(conn, email: str, data: dict, *, today: dt.date) -> dict:
     return row
 
 
+def _derived(conn, c: dict, d: dict, today: dt.date) -> None:
+    """What follows from the change: the report as a whole from its recipients, the level from the table."""
+    if c["report_to"] and set(d) & {"report_ref", "reported_on"}:
+        raise ComplaintError(say("enter the report under each recipient"))
+    if "reports" in d:
+        d["reports"] = {**c["reports"], **_reports(d["reports"], c, today)}
+        done = {**c, "reports": d["reports"]}
+        every = bool(c["report_to"]) and all(CR.reported(done, r) for r in c["report_to"])
+        d["report_ref"] = "; ".join(f"{r}: {d['reports'][r]['ref']}" for r in c["report_to"]) if every else ""
+        d["reported_on"] = dt.date.fromisoformat(max(d["reports"][r]["on"] for r in c["report_to"])) if every else None
+    if {"risk_severity", "risk_likelihood"} & set(d):
+        r = CR.risk(settings(conn)["risk"], d.get("risk_severity", c["risk_severity"]),
+                    d.get("risk_likelihood", c["risk_likelihood"]))
+        d["risk_level"], d["risk_rule"] = (r["level"], r["rule"]) if r else (None, None)
+
+
 def update(conn, user: dict, cid: int, data: dict, *, today: dt.date) -> dict:
     """Change details while the complaint is open; what the reporting decision rests on is fixed once assessed;
     the owner changes, once the investigation has started, only by someone who configures the quality system."""
@@ -156,6 +235,7 @@ def update(conn, user: dict, cid: int, data: dict, *, today: dt.date) -> dict:
         raise ComplaintError(say("the company knew of it on or before the day it was received"))
     if c["status"] == "assessed" and set(d) & (BEFORE_ASSESSMENT | {"owner"}):
         raise ComplaintError(say("the complaint is assessed: what the decision rests on, and its owner, are fixed"))
+    _derived(conn, c, d, today)
     d = {k: v for k, v in d.items() if v != c[k]}
     if "owner" in d and c["status"] != "new":
         if not P.allows(user["roles"], "qms:configure"):
@@ -169,7 +249,8 @@ def update(conn, user: dict, cid: int, data: dict, *, today: dt.date) -> dict:
     with conn.transaction():
         row = conn.execute("update complaints set " + ", ".join(f"{k} = %({k})s" for k in d)  # noqa: S608
                            + ", updated_at = now() where id = %(id)s and status = %(st)s returning *",
-                           {**d, "id": cid, "st": c["status"]}).fetchone()
+                           {**d, **({"reports": Jsonb(d["reports"])} if "reports" in d else {}), "id": cid,
+                            "st": c["status"]}).fetchone()
         if row is None:
             raise ComplaintError(say("the complaint changed meanwhile: open it again"))
         log(conn, cid, user["email"], say("changed"), "; ".join(
@@ -227,8 +308,29 @@ def save_deadline(conn, email: str, did: int | None, label: str, days, *, active
     return deadlines(conn)
 
 
+def _decision(conn, c: dict, answers: dict, *, reportable, reason: str, report_to: list | None) -> tuple:
+    """The answers that count, the risk from the company's table and who it is reported to; or what is missing."""
+    st = settings(conn)
+    a = CR.assessment(answers, reportable, reason, ask_device=st["ask_device"])
+    if a["errors"]:
+        raise ComplaintError(_join(a["errors"]))
+    if not st["ask_device"]:
+        answers = {**answers, "q_device": None}
+    elif answers["q_device"] == "no":
+        answers = {"q_device": "no"}
+    risk = CR.risk(st["risk"], c["risk_severity"], c["risk_likelihood"])
+    if st["risk"] and risk is None:
+        raise ComplaintError(say("choose the severity and the likelihood from the company's table"))
+    to = []
+    if reportable and st["recipients"]:
+        to = [r for r in st["recipients"] if r in (report_to or [])]
+        if not to:
+            raise ComplaintError(say("choose who it is reported to"))
+    return a, answers, risk, to
+
+
 def assess(conn, user: dict, cid: int, password: str, *, answers: dict, reportable, reason: str,
-           deadline_id: int | None = None) -> dict:
+           deadline_id: int | None = None, report_to: list | None = None) -> dict:
     """Someone other than the owner answers the three questions and decides, signed. When a question is answered
     yes, the deadline the assessor chooses (company configuration) is counted from the day the company knew."""
     c = get(conn, cid)
@@ -236,9 +338,8 @@ def assess(conn, user: dict, cid: int, password: str, *, answers: dict, reportab
         raise ComplaintError(say("assess a complaint under investigation"))
     if user["email"] == c["owner"]:
         raise PermissionError(say("someone other than the owner assesses it"))
-    a = CR.assessment(answers or {}, reportable, reason)
-    if a["errors"]:
-        raise ComplaintError(_join(a["errors"]))
+    a, answers, risk, to = _decision(conn, c, answers or {}, reportable=reportable, reason=reason,
+                                       report_to=report_to)
     if c["investigate"] and not c["investigation"].strip():
         raise ComplaintError(say("record the investigation's conclusion first (or have not investigating approved)"))
     dl = None
@@ -254,11 +355,14 @@ def assess(conn, user: dict, cid: int, password: str, *, answers: dict, reportab
         row = conn.execute(
             "update complaints set status = 'assessed', q_harm = %s, q_malfunction = %s, q_recall = %s, "
             "reportable = %s, reportable_reason = %s, exception = %s, deadline_label = %s, deadline_days = %s, "
-            "deadline_on = %s, assessed_by = %s, assessed_at = now(), updated_at = now() where id = %s and "
+            "deadline_on = %s, q_device = %s, risk_level = %s, risk_rule = %s, report_to = %s, "
+            "assessed_by = %s, assessed_at = now(), updated_at = now() where id = %s and "
             "status = 'investigation' and owner is distinct from assessed_by returning *",
-            (answers["q_harm"], answers["q_malfunction"], answers["q_recall"], reportable, reason.strip()[:2000],
-             a["exception"], dl["label"] if dl else None, dl["days"] if dl else None,
-             c["aware_on"] + dt.timedelta(days=dl["days"]) if dl else None, user["email"], cid)).fetchone()
+            (answers.get("q_harm"), answers.get("q_malfunction"), answers.get("q_recall"), reportable,
+             reason.strip()[:2000], a["exception"], dl["label"] if dl else None, dl["days"] if dl else None,
+             c["aware_on"] + dt.timedelta(days=dl["days"]) if dl else None,
+             answers["q_device"], risk["level"] if risk else None,
+             risk["rule"] if risk else None, Jsonb(to), user["email"], cid)).fetchone()
         if row is None:
             raise ComplaintError(say("the complaint changed meanwhile: open it again"))
         Q._sign(conn, user, say("Reportable") if reportable else say("Not reportable"), "complaint", cid, c["name"])
@@ -272,8 +376,13 @@ def assess(conn, user: dict, cid: int, password: str, *, answers: dict, reportab
     return row
 
 
+def _with_capa(conn, c: dict) -> dict:
+    r = conn.execute("select status from capas where id = %s", (c["capa_id"],)).fetchone() if c["capa_id"] else None
+    return {**c, "capa_status": r["status"] if r else None}
+
+
 def close(conn, user: dict, cid: int, password: str) -> dict:
-    c = get(conn, cid)
+    c = _with_capa(conn, get(conn, cid))
     missing = CR.to_close(c)
     if missing:
         raise ComplaintError(say("still needed: {list}", list=_join(missing)))
@@ -343,8 +452,9 @@ def open_capa(conn, email: str, cid: int) -> dict:
 
 def listing(conn, status: str = "open", today: dt.date | None = None) -> list[dict]:
     where = {"open": "status in ('new', 'investigation', 'assessed')", "closed": "status = 'closed'",
-             "cancelled": "status = 'cancelled'", "all": "true"}.get(status, "true")
-    rows = conn.execute(f"select * from complaints where {where} order by id desc limit 500").fetchall()  # noqa: S608
+             "reportable": "reportable", "cancelled": "status = 'cancelled'", "all": "true"}.get(status, "true")
+    rows = conn.execute(f"select * from complaints where {where} order by "  # noqa: S608
+                        f"{'item_code nulls last, ' if status == 'reportable' else ''}id desc limit 500").fetchall()
     out = []
     for r in rows:
         late = bool(r["deadline_on"] and r["reportable"] and not r["reported_on"] and today
@@ -354,13 +464,15 @@ def listing(conn, status: str = "open", today: dt.date | None = None) -> list[di
 
 
 def view(conn, cid: int, today: dt.date) -> dict:
-    c = get(conn, cid)
+    c = _with_capa(conn, get(conn, cid))
+    st = settings(conn)
     ncr = conn.execute("select id, name, status from ncr_records where id = %s", (c["ncr_id"],)).fetchone() \
         if c["ncr_id"] else None
     capa = conn.execute("select id, name, status from capas where id = %s", (c["capa_id"],)).fetchone() \
         if c["capa_id"] else None
     return {**_iso(c), "history": history(conn, cid), "signatures": Q.signatures(conn, "complaint", cid),
-            "questions": CR.questions(), "to_investigate": CR.to_investigate(c), "to_close": CR.to_close(c),
+            "questions": CR.questions(), "device_question": say(CR.DEVICE), "settings": st,
+            "to_investigate": CR.to_investigate(c), "to_close": CR.to_close(c),
             "deadlines": deadlines(conn), "ncr": ncr, "capa": capa,
             "report_late": bool(c["deadline_on"] and c["reportable"] and not c["reported_on"]
                                 and c["deadline_on"] < today)}
