@@ -109,7 +109,7 @@ const menu = computed(() => [
         </div>
         <RouterView />
       </main>
-      <FeedbackButton />
+      <FeedbackButton :beside="can('ai:use')" />
       <Tour v-if="touring" :permissions="ws.user.permissions" :steps="tourSteps" :name="tourName" @done="tourDone" />
       <ChatPanel v-if="can('ai:use')" ref="chat" v-model:open="chatOpen" />
     </DesktopShell>
