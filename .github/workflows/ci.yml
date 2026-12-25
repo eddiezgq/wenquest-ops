@@ -452,22 +452,34 @@ jobs:
           login "${O[@]}" -c jar https://ops.localtest.me/api/login > /dev/null
           printf 'QP-MOVE rev A\nThis file has to arrive on the other server.\n' > moved.txt
           curl -fsk "${O[@]}" -b jar -F more=1 -F "files=@moved.txt" https://ops.localtest.me/api/docs/imports > /dev/null
+          # the library of a real company: 371 files, 695 MB (made up here, tools/fill_files.py), sent 25 at a time
+          python tools/fill_files.py "$RUNNER_TEMP/library" 371 695; T0=$(date +%s)
+          (cd "$RUNNER_TEMP/library" && ls | split -l 25 - ../batch- && for x in ../batch-*; do
+              args=(); while IFS= read -r f; do args+=(-F "files=@$f"); done < "$x"
+              curl -fsk "${O[@]}" -b "$GITHUB_WORKSPACE/jar" -F more=1 "${args[@]}" https://ops.localtest.me/api/docs/imports > /dev/null || exit 1
+          done); t upload
+          rm -r "$RUNNER_TEMP/library"
           id=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select id from documents where original_name = 'moved.txt'")
+          # every file of the library: its name is the hash of what is in it, so a wrong or missing one shows
+          whole() { docker exec wqo-hub-1 sh -c 'cd /data/files && find . -type f ! -name "*.part" -exec sha256sum {} +' | awk '{n=$2; sub(/.*\//, "", n); if ($1 == n) ok++; else bad++} END {print ok+0, "whole,", bad+0, "damaged"}'; }
+          files=$(whole); echo "library $files"
           before=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select (select count(*) from documents), (select count(*) from ncr_records), (select count(*) from signatures)")
           M="$RUNNER_TEMP/moved"; mkdir -p "$M"                    # the second place, and what is carried to the new server
           echo "WQO_BACKUP_COPY_TO=$M" >> "$WQO_DIR/.env"
+          T0=$(date +%s)
           b=$(env -i PATH="$PATH" HOME="$HOME" "$WQO_DIR/backup.sh" | tail -n 1); t backup       # as cron starts it
           "$WQO_DIR/status.sh" | grep -F "Copy of the backup in $M: ok"
           (cd "$WQO_DIR" && docker compose -p wqo down -v --remove-orphans)          # the old server is gone
           NEW="$RUNNER_TEMP/wqo-new"; mkdir -p "$NEW" && cp -R deploy/. "$NEW/"; T0=$(date +%s)
           WQO_HUB_IMAGE=wenquest-ops-hub:ci WQO_MIN_DISK_GB=8 WQO_OWNER_PASSWORD=Another-pass-2026 "$NEW/install.sh" \
             --modules quality --company companies/demo-harbor-lane.yaml --domain qms.localtest.me --tls-internal --no-pull; t install
-          mkdir -p "$NEW/backups/files" && cp "$M"/wqo-*.tar.gz "$NEW/backups/" && cp -R "$M/files/." "$NEW/backups/files/"
+          mkdir -p "$NEW/backups/files" && cp "$M"/wqo-*.tar.gz "$NEW/backups/" && cp -R "$M/files/." "$NEW/backups/files/"; t copy
           "$NEW/restore.sh" "backups/$(basename "$b")" --yes
           for _ in $(seq 1 30); do curl -fsk "${N[@]}" https://qms.localtest.me/api/health && break; sleep 5; done; t restore
           rm -f jar; login "${N[@]}" -c jar https://qms.localtest.me/api/login > /dev/null      # the old password: people came along
           after=$(docker exec wqo-db-1 psql -U wqo -d wqo -At -c "select (select count(*) from documents), (select count(*) from ncr_records), (select count(*) from signatures)")
           echo "before $before after $after"; [ "$before" = "$after" ]
+          now=$(whole); echo "FILES before: $files; after: $now"; [ "$files" = "$now" ]; [ "${now%% *}" -ge 371 ]
           curl -fsk "${N[@]}" -b jar "https://qms.localtest.me/api/docs/$id/file" | cmp - moved.txt
           "$NEW/backup.sh" | tail -n 1; "$NEW/status.sh"
       - name: Show the end of the logs as one annotation on failure

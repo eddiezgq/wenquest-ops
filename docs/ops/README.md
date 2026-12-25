@@ -165,7 +165,8 @@ WenQuest Ops database, the document library files and ERPNext. The configuration
 
 ### Move to another server
 
-For example from the WenQuest server to the company's own. Checked in CI on a clean machine with a new address.
+For example from the WenQuest server to the company's own. Checked in CI on a clean machine with a new address
+and a library of 371 files, 695 MB: afterwards every file is there and unchanged.
 
 1. New server: install as in chapter 2, with the same modules, the same `company.yaml` and the new address. The new
    version must be the same as the old one or newer.
