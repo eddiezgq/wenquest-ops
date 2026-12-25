@@ -66,7 +66,7 @@ const act = async (a, body, msg) => { if (await call(`/api/production/records/${
         <tbody><tr v-for="st in r.steps" :key="st.id" :class="st.seq === r.next_step ? 'bg-surface-gray-2' : ''">
           <td>{{ st.seq }}</td><td>{{ st.name }}<p v-if="st.instruction" class="text-xs text-ink-gray-5">{{ st.instruction }}</p></td><td>{{ st.limits }}</td>
           <td><template v-if="st.verdict"><span v-if="st.kind === 'measure'">{{ st.value }} {{ st.unit }} </span><span v-if="st.kind === 'record'">{{ st.text_value }} </span><Badge :theme="VT[st.verdict]" :label="t(st.verdict)" /></template></td>
-          <td>{{ st.gauge_code }}</td><td>{{ st.done_by }}<span v-if="st.done_at" class="text-xs text-ink-gray-5"> {{ st.done_at.slice(0, 16).replace('T', ' ') }}</span></td>
+          <td>{{ st.gauge_code }}</td><td>{{ st.done_by }}<span v-if="st.done_at" class="text-xs text-ink-gray-5">{{ ' ' + st.done_at.slice(0, 16).replace('T', ' ') }}</span></td>
           <td><RouterLink v-if="st.ncr_id" :to="`/quality/ncr/${st.ncr_id}`" class="wq-link me-2">{{ st.ncr_name }} ({{ t(st.ncr_status) }})</RouterLink>
             <Button v-if="st.verdict === 'fail' && (!st.ncr_id || st.ncr_status === 'cancelled') && r.can_edit && ['in_production', 'qa_review'].includes(r.status)" size="sm" :label="t('Open a nonconformance')" @click="call(`/api/production/records/${r.id}/steps/${st.seq}/ncr`, 'POST', null, t('Nonconformance report opened.'))" /></td>
         </tr></tbody></table>

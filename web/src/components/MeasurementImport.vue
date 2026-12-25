@@ -92,6 +92,6 @@ async function save() {
     </template>
     <ul v-if="imports.length" class="mt-4 text-sm text-ink-gray-7">
       <li v-for="m in imports" :key="m.id"><a :href="`/api/measurements/${m.id}/file`" class="wq-link">{{ m.file_name }}</a>:
-        {{ t('{n} readings by {who}', { n: m.readings, who: m.imported_by }) }}<template v-if="m.gauge_code"> {{ t('with {gauge}', { gauge: m.gauge_code }) }}</template>, {{ m.imported_at.slice(0, 16).replace('T', ' ') }}</li></ul>
+        {{ t('{n} readings by {who}', { n: m.readings, who: m.imported_by }) }}<template v-if="m.gauge_code">{{ ' ' + t('with {gauge}', { gauge: m.gauge_code }) }}</template>, {{ m.imported_at.slice(0, 16).replace('T', ' ') }}</li></ul>
   </section>
 </template>

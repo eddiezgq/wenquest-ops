@@ -203,7 +203,7 @@ const when = (s) => (s ? s.slice(0, 16).replace('T', ' ') : '–')
         <tbody><tr v-for="x in qb.to_push" :key="x.doctype + x.name">
           <td><input v-model="qbPick[x.doctype + x.name]" type="checkbox" :disabled="!qb.is_owner || x.missing.length > 0"></td>
           <td>{{ x.name }}</td><td>{{ x.party }}</td><td>{{ x.date }}</td><td>{{ x.total }}</td>
-          <td class="text-ink-red-6">{{ x.missing.join('; ') }}<span v-if="x.last_error && !x.missing.length"> {{ t('last try') }}: {{ x.last_error }}</span></td>
+          <td class="text-ink-red-6">{{ x.missing.join('; ') }}<span v-if="x.last_error && !x.missing.length">{{ ' ' + t('last try') }}: {{ x.last_error }}</span></td>
         </tr></tbody></table>
       <Button v-if="qb.is_owner && qb.to_push.length" class="mt-2" variant="solid" :label="t('Send the ticked ones')" :disabled="!Object.values(qbPick).some(Boolean)" @click="qbPush" />
     </template>

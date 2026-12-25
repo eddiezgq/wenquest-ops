@@ -123,7 +123,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
           <Button :label="t('Discard the draft')" @click="discard" />
         </div>
         <div v-if="p.can_configure" data-help="iqc-plan-enable" class="mt-5 flex flex-wrap items-end gap-2 border-t border-outline-gray-1 pt-4">
-          <p class="wq-muted w-full">{{ t('Save first. Enabling freezes the plan and retires the version in use.') }}<template v-if="p.settings.plan_by_other"> {{ t('Someone other than {who} enables it.', { who: p.created_by }) }}</template></p>
+          <p class="wq-muted w-full">{{ t('Save first. Enabling freezes the plan and retires the version in use.') }}<template v-if="p.settings.plan_by_other">{{ ' ' + t('Someone other than {who} enables it.', { who: p.created_by }) }}</template></p>
           <label class="wq-field">{{ t('Your password') }}<input v-model="password" type="password" class="wq-input w-48" autocomplete="current-password"></label>
           <Button variant="solid" :label="t('Enable (sign)')" :disabled="!password" :loading="busy" @click="enable" />
         </div>

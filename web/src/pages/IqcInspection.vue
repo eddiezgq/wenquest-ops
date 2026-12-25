@@ -137,7 +137,7 @@ const limits = (c) => c.kind === 'attribute' ? t('pass / fail') : [c.lsl !== nul
         <label class="wq-field">{{ t('Expires on') }}<input v-model="lot.exp_date" type="date" class="wq-input"></label>
         <Button type="submit" :label="t('Save')" :loading="busy === 'lot'" /><Button variant="ghost" :label="t('Cancel')" @click="lot = null" /></form>
       <p v-if="v.sampling_row?.verified_by" class="mt-1 text-sm text-ink-gray-5">{{ t('Table row checked against {source}.', { source: v.sampling_row.source }) }}</p>
-      <p v-if="v.draft" class="mt-2 text-sm">ERPNext: <RouterLink to="/drafts" class="wq-link">{{ t('draft #{id}', { id: v.draft.id }) }}</RouterLink> {{ t(v.draft.status) }}<template v-if="v.draft.erp_name"> {{ t('as {name}', { name: v.draft.erp_name }) }}</template></p>
+      <p v-if="v.draft" class="mt-2 text-sm">ERPNext: <RouterLink to="/drafts" class="wq-link">{{ t('draft #{id}', { id: v.draft.id }) }}</RouterLink> {{ t(v.draft.status) }}<template v-if="v.draft.erp_name">{{ ' ' + t('as {name}', { name: v.draft.erp_name }) }}</template></p>
       <p v-if="v.ncr" class="mt-1 text-sm">{{ t('Nonconformance:') }} <RouterLink :to="`/quality/ncr/${v.ncr.id}`" class="wq-link">{{ v.ncr.name }}</RouterLink> ({{ t(v.ncr.status) }})</p>
       <p v-if="v.void_reason" class="mt-1 text-sm text-ink-red-7">{{ t('Void: {reason}', { reason: v.void_reason }) }}</p>
     </section>

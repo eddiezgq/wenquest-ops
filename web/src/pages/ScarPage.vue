@@ -61,7 +61,7 @@ async function call(what, body, message) {
         <tbody><tr v-for="(r, i) in f.items" :key="i"><template v-if="draft && s.can_edit"><td><input v-model="r.item" class="wq-input w-32"></td><td><input v-model="r.description" class="wq-input w-full min-w-48"></td><td><input v-model="r.defective" class="wq-input w-28"></td><td><Button size="sm" variant="ghost" :label="t('Remove')" @click="f.items.splice(i, 1)" /></td></template>
           <template v-else><td>{{ r.item }}</td><td>{{ r.description }}</td><td>{{ r.defective }}</td></template></tr></tbody></table>
         <Button v-if="draft && s.can_edit" class="mt-2" size="sm" icon-left="lucide-plus" :label="t('Add an item')" @click="f.items.push({ item: '', description: '', defective: '' })" /></div>
-      <p v-if="s.sent_on" class="mt-3 text-sm text-ink-gray-7">{{ t('Sent {date} by {name}.', { date: s.sent_on, name: s.sent_by }) }}<template v-if="s.contain_due"> {{ t('Containment answer due {date}.', { date: s.contain_due }) }}</template><template v-if="s.contained_on"> {{ t('Containment received {date}.', { date: s.contained_on }) }}</template></p>
+      <p v-if="s.sent_on" class="mt-3 text-sm text-ink-gray-7">{{ t('Sent {date} by {name}.', { date: s.sent_on, name: s.sent_by }) }}<template v-if="s.contain_due">{{ ' ' + t('Containment answer due {date}.', { date: s.contain_due }) }}</template><template v-if="s.contained_on">{{ ' ' + t('Containment received {date}.', { date: s.contained_on }) }}</template></p>
       <div v-if="s.can_edit && open" class="mt-4 flex flex-wrap items-end gap-2">
         <Button :label="t('Save')" :disabled="!Object.keys(changed()).length" @click="call('', changed(), t('Saved.'))" />
         <template v-if="draft"><label class="wq-field">{{ t('Sent on') }}<input v-model="x.on" type="date" class="wq-input"></label>
@@ -83,7 +83,7 @@ async function call(what, body, message) {
     <section v-for="r in [...s.answers].reverse()" :key="r.id" class="wq-panel mb-5 p-5">
       <h2 class="wq-h2 mt-0">{{ t('Answer of {date}', { date: r.answered_on }) }} <Badge v-if="r.decision" :theme="r.decision === 'accepted' ? 'green' : 'amber'" :label="t(r.decision)" /></h2>
       <dl class="wq-dl"><template v-for="(name, k) in s.answer_fields" :key="k"><template v-if="r.data[k]"><dt>{{ name }}</dt><dd class="whitespace-pre-line">{{ r.data[k] }}</dd></template></template></dl>
-      <p class="mt-2 text-sm text-ink-gray-6">{{ t('Entered by {name}.', { name: r.entered_by }) }}<template v-if="r.decided_by"> {{ r.decision === 'accepted' ? t('Accepted by {name}.', { name: r.decided_by }) : t('Returned by {name}: {note}', { name: r.decided_by, note: r.note }) }}</template></p>
+      <p class="mt-2 text-sm text-ink-gray-6">{{ t('Entered by {name}.', { name: r.entered_by }) }}<template v-if="r.decided_by">{{ ' ' + (r.decision === 'accepted' ? t('Accepted by {name}.', { name: r.decided_by }) : t('Returned by {name}: {note}', { name: r.decided_by, note: r.note })) }}</template></p>
     </section>
 
     <section v-if="s.can_decide && ['answered', 'accepted'].includes(s.status)" data-help="scar-decide" class="wq-panel mb-5 p-5">

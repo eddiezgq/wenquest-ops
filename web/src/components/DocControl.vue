@@ -97,7 +97,7 @@ async function doWaive(tr) {
         <Button type="submit" :label="t('Record the review')" />
       </form>
       <ul v-if="d.reviews.length" class="mt-3 text-sm text-ink-gray-6"><li v-for="r in d.reviews" :key="r.id">
-        {{ r.reviewed_on }} · {{ t(d.review_why[r.why]) }}{{ r.reference ? ` (${r.reference})` : '' }} · {{ t('{outcome} by {who}', { outcome: t(d.review_outcomes[r.outcome]), who: r.reviewed_by }) }} · {{ t(r.status) }}<template v-if="r.approved_by"> {{ t('by {who}', { who: r.approved_by }) }}</template>{{ r.note ? ` · ${r.note}` : '' }}</li></ul>
+        {{ r.reviewed_on }} · {{ t(d.review_why[r.why]) }}{{ r.reference ? ` (${r.reference})` : '' }} · {{ t('{outcome} by {who}', { outcome: t(d.review_outcomes[r.outcome]), who: r.reviewed_by }) }} · {{ t(r.status) }}<template v-if="r.approved_by">{{ ' ' + t('by {who}', { who: r.approved_by }) }}</template>{{ r.note ? ` · ${r.note}` : '' }}</li></ul>
     </template>
   </section>
 </template>

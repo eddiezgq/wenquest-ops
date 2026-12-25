@@ -97,7 +97,7 @@ const limits = (s) => s.kind !== 'measure' ? '' : [s.low ?? '…', s.high ?? '�
       <details v-if="tpl.status === 'draft' || tpl.can_configure" class="mt-3"><summary class="cursor-pointer text-sm text-ink-gray-7">{{ tpl.status === 'draft' ? t('Withdraw the draft') : t('Retire this version') }}</summary>
         <div class="mt-2 flex gap-2"><input v-model="x.reason" class="wq-input w-96" :placeholder="t('Why')"><Button :label="tpl.status === 'draft' ? t('Withdraw') : t('Retire')" :disabled="!x.reason.trim()" @click="call(`/api/production/templates/${tpl.id}/end`, 'POST', { reason: x.reason }, t('Done.'))" /></div></details>
     </section>
-    <p v-if="tpl.fingerprint" class="mb-4 text-xs text-ink-gray-5">{{ t('Fingerprint {code}', { code: tpl.fingerprint }) }}<span v-if="tpl.intact === false" class="text-ink-red-7"> {{ t('(no longer matches)') }}</span></p>
+    <p v-if="tpl.fingerprint" class="mb-4 text-xs text-ink-gray-5">{{ t('Fingerprint {code}', { code: tpl.fingerprint }) }}<span v-if="tpl.intact === false" class="text-ink-red-7">{{ ' ' + t('(no longer matches)') }}</span></p>
     <h2 class="wq-h2 mt-6">{{ t('Versions') }}</h2>
     <ul class="mb-4 text-sm"><li v-for="ver in tpl.versions" :key="ver.id"><RouterLink :to="`/quality/production/templates/${ver.id}`" class="hover:underline">v{{ ver.version }}</RouterLink> · {{ t(ver.status) }}<span v-if="ver.activated_by"> · {{ ver.activated_by }} {{ ver.activated_at?.slice(0, 10) }}</span></li></ul>
     <h2 class="wq-h2 mt-6">{{ t('Signatures') }}</h2>

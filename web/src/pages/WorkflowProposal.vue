@@ -89,7 +89,7 @@ function state(it) {
       <p class="wq-muted mb-3">{{ t('For a person to handle another way, or to change in the procedure.') }}</p>
       <div v-for="(c, i) in p.cannot" :key="i" class="mb-3">
         <blockquote class="mb-1 border-s-2 border-outline-gray-3 ps-3 text-sm italic text-ink-gray-8">“{{ c.quote }}”</blockquote>
-        <p class="text-sm text-ink-gray-6"><span v-if="c.document">{{ c.document.name }}<span v-if="!c.verified" class="text-ink-red-7"> {{ t('(quote not found)') }}</span> · </span>{{ c.why }}</p>
+        <p class="text-sm text-ink-gray-6"><span v-if="c.document">{{ c.document.name }}<span v-if="!c.verified" class="text-ink-red-7">{{ ' ' + t('(quote not found)') }}</span> · </span>{{ c.why }}</p>
       </div>
     </section>
   </template>
