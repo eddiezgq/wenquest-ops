@@ -109,7 +109,7 @@ const chartOf = computed(() => Object.fromEntries((v.value?.panels || []).map((p
             <div v-for="f in figs(p).slice(0, 5)" :key="f.label" class="fig"><p class="f-value">{{ value(f) }}</p><p class="f-label">{{ t(f.label) }}</p></div>
           </div>
           <template v-if="chartOf[p.key]">
-            <p class="s-label">{{ t(chartOf[p.key].label) }}<span v-if="chartOf[p.key].scaled"> {{ t('(shape only)') }}</span></p>
+            <p class="s-label">{{ t(chartOf[p.key].label) }}<span v-if="chartOf[p.key].scaled">{{ ' ' + t('(shape only)') }}</span></p>
             <OvChart :key="`${p.key}-${chartOf[p.key].scaled}`" :option="chartOf[p.key].option" height="34vh" />
           </template>
           <div v-for="r in p.lists?.iso || []" :key="r.standard" class="iso">

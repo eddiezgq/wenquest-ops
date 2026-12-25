@@ -64,7 +64,7 @@ function what(x) {
         <td><Button size="sm" variant="ghost" :label="open === x.id ? t('Close') : t('Open')" @click="show(x)" /></td></tr>
         <tr v-if="open === x.id && detail"><td colspan="5" class="bg-surface-gray-1">
           <template v-if="['training', 'part'].includes(detail.kind)">
-            <p class="mb-2 text-sm">{{ t('Accepting writes {what}.', { what: detail.will }) }}<span v-if="detail.note" class="text-ink-amber-8"> {{ detail.note }}</span></p>
+            <p class="mb-2 text-sm">{{ t('Accepting writes {what}.', { what: detail.will }) }}<span v-if="detail.note" class="text-ink-amber-8">{{ ' ' + detail.note }}</span></p>
             <pre v-if="detail.description" class="mb-2 whitespace-pre-wrap rounded-3 bg-surface-white p-3 text-xs">{{ detail.description }}</pre>
             <div v-if="detail.kind === 'part' && detail.status === 'pending'" class="mb-2 flex flex-wrap gap-3">
               <label class="wq-field">{{ t('Item code') }}<input v-model="choice.item_code" class="wq-input w-48 font-mono"></label>

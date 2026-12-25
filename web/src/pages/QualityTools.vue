@@ -290,7 +290,7 @@ function showPareto(form) { par.value = { ...par.value, source: 'check_sheet', b
         <td><RouterLink :to="`/quality/${REF_PAGE[x.ref_kind]}/${x.ref_id}`" class="wq-link">{{ x.ref_name }}</RouterLink></td>
         <td><Badge :theme="CA_THEME[x.status]" :label="t(x.status)" /></td>
         <td class="max-w-md">{{ x.conclusion || x.problem }}</td>
-        <td>{{ x.accepted }}<span v-if="x.proposed" class="text-ink-amber-7"> {{ t('+ {n} to decide', { n: x.proposed }) }}</span></td></tr></tbody></table>
+        <td>{{ x.accepted }}<span v-if="x.proposed" class="text-ink-amber-7">{{ ' ' + t('+ {n} to decide', { n: x.proposed }) }}</span></td></tr></tbody></table>
   </template>
 
   <template v-if="tab === 'sheets' && cs">

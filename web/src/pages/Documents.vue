@@ -341,7 +341,7 @@ const toLibrary = (p, t) => { f.value = { ...f.value, process: p || '', type: t 
             <Badge v-if="d.duplicate_of" theme="gray" :label="t('same file as another')" class="mt-1" /></td>
           <td class="whitespace-nowrap">{{ typeName(d.doc_type) }}</td>
           <td class="whitespace-nowrap">{{ procName(d.process) }}</td>
-          <td class="whitespace-nowrap">{{ d.number || '—' }}<span v-if="d.revision" class="text-ink-gray-5"> {{ t('rev {rev}', { rev: d.revision }) }}</span></td>
+          <td class="whitespace-nowrap">{{ d.number || '—' }}<span v-if="d.revision" class="text-ink-gray-5">{{ ' ' + t('rev {rev}', { rev: d.revision }) }}</span></td>
           <td>{{ d.title }}</td>
           <td class="whitespace-nowrap"><Badge :theme="CONF[d.confidence] || 'gray'" :label="`${t(d.confidence || 'low')} · ${how(d)}`" />
             <div v-if="unverified(d)" class="mt-1 text-sm text-ink-amber-7">{{ t('{n} not found in the file', { n: unverified(d) }) }}</div></td>

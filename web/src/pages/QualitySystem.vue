@@ -301,7 +301,7 @@ function to(p, c) {
       <table class="wq-table text-sm"><thead><tr><th>{{ t('Day') }}</th><th>{{ t('Why') }}</th><th>{{ t('Met') }}</th><th>{{ t('Not met') }}</th><th>{{ t('Unknown') }}</th><th>{{ t('Does not apply') }}</th></tr></thead>
         <tbody><tr v-for="h in v.history.slice(0, 30)" :key="h.id" class="cursor-pointer" @click="router.push(`/system?evaluation=${h.id}`)">
           <td><RouterLink :to="`/system?evaluation=${h.id}`" class="wq-link">{{ h.day }}</RouterLink> <span class="text-ink-gray-5">{{ ago(h.at) }}</span></td>
-          <td>{{ t(h.trigger) }}<span v-if="h.email" class="text-ink-gray-5"> {{ t('by {email}', { email: h.email }) }}</span></td>
+          <td>{{ t(h.trigger) }}<span v-if="h.email" class="text-ink-gray-5">{{ ' ' + t('by {email}', { email: h.email }) }}</span></td>
           <td>{{ h.counts.met }}</td><td>{{ h.counts.not_met }}</td><td>{{ h.counts.unknown }}</td><td>{{ h.counts.not_applicable }}</td></tr></tbody></table>
     </section>
   </template>
