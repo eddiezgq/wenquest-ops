@@ -454,7 +454,7 @@ jobs:
           curl -fsk "${O[@]}" -b jar -F more=1 -F "files=@moved.txt" https://ops.localtest.me/api/docs/imports > /dev/null
           # the library of a real company: 371 files, 695 MB (made up here, tools/fill_files.py), sent 25 at a time
           python tools/fill_files.py "$RUNNER_TEMP/library" 371 695; T0=$(date +%s)
-          (cd "$RUNNER_TEMP/library" && ls | split -l 25 - ../batch- && for x in ../batch-*; do
+          (cd "$RUNNER_TEMP/library" && find . -type f | sort | split -l 25 - ../batch- && for x in ../batch-*; do
               args=(); while IFS= read -r f; do args+=(-F "files=@$f"); done < "$x"
               curl -fsk "${O[@]}" -b "$GITHUB_WORKSPACE/jar" -F more=1 "${args[@]}" https://ops.localtest.me/api/docs/imports > /dev/null || exit 1
           done); t upload
